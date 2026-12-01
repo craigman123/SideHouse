@@ -56,7 +56,7 @@
                     <header class="membership-modal-header">
                         <div>
                             <p class="membership-eyebrow">Side House community</p>
-                            <h2 id="membership-perks-title">Members perks</h2>
+                            <h2 id="membership-perks-title">Buy perks</h2>
                         </div>
                         <button class="membership-modal-close" type="button" data-membership-perks-close aria-label="Close members perks">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
