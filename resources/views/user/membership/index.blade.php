@@ -107,7 +107,7 @@
                     </svg>
                 </span>
                 <h2 id="membership-empty-title">Not a member yet</h2>
-                <p>Join Side House to see upcoming open plays.</p>
+                <p>Join Side House to see other members and competitions.</p>
                 <button class="membership-button" type="button" data-membership-open>Be a member</button>
             </section>
 
