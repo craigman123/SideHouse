@@ -91,7 +91,7 @@
                         data-deactivate-url="{{ route($membershipDeactivateRoute, ['membershipPlan' => $membershipPlan->id]) }}"
                     >
                         @if ($membershipPlan->type === 'coupon')
-                            <span class="membership-type-icon-box" aria-hidden="true">
+                            <span class="membership-type-icon-box membership-type-icon-box--coupon" aria-hidden="true">
                                 <svg class="membership-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                                     <path d="M4 5h16v4a3 3 0 0 0 0 6v4H4v-4a3 3 0 0 0 0-6V5Z"></path>
                                     <path d="M13 8v1m0 3v1m0 3v1"></path>
@@ -113,6 +113,7 @@
                                 height="256"
                             >
                         </div>
+                        <span class="membership-card-divider" aria-hidden="true"></span>
 
                         <div class="membership-card-content">
                             <div class="membership-card-title-row">
