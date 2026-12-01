@@ -174,13 +174,6 @@ document.addEventListener('DOMContentLoaded', function () {
         submitObserver.observe(authSubmitBtn, { attributes: true, attributeFilter: ['disabled'] });
     }
 
-    window.addEventListener('pageshow', function (event) {
-        if (!event.persisted) return;
-        authFormInFlight = false;
-        resetGoogleLoading();
-        unlockGoogleButton();
-    });
-
     // Only allow same-site paths ("/something", never "//host" or "/\host",
     // which browsers treat as protocol-relative → external redirect) —
     // same guard used in mfa-modal.js and book.js.
@@ -205,7 +198,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 body: JSON.stringify({ id_token: response.credential }),
             });
 
-            var data = await res.json().catch(function () { return {}; });
+            var data = await window.SideHouseAuthSession.readJson(res);
 
             if (!res.ok) {
                 showToast(data.message || (btnEl.dataset.buttonText === 'signup_with'
@@ -233,8 +226,10 @@ document.addEventListener('DOMContentLoaded', function () {
             window.location.href = safeRedirectPath(data.redirect, redirectFallback);
             redirectFallbackTimer = setTimeout(resetGoogleLoading, 10000);
         } catch (err) {
-            console.error(err);
-            showToast('Something went wrong. Please try again.', 'error');
+            if (!window.SideHouseAuthSession.handleExpired(err)) {
+                console.error(err);
+                showToast(err.message || "Couldn't complete Google sign-in. Please try again.", 'error');
+            }
             resetGoogleLoading();
         }
     }

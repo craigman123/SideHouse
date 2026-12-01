@@ -87,6 +87,7 @@
         </div>
     </div>
 
+    <script src="{{ asset('js/auth/auth-session.js') }}?v={{ filemtime(public_path('js/auth/auth-session.js')) }}" defer></script>
     <script src="{{ asset('js/payment/register-form.js') }}" defer></script>
     <script src="{{ asset('js/auth/google-signin.js') }}?v={{ filemtime(public_path('js/auth/google-signin.js')) }}" defer></script>
 

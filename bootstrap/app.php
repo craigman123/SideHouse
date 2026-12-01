@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\PreventBackHistory;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -67,12 +68,26 @@ return Application::configure(basePath: dirname(__DIR__))
             if (
                 $exception->getStatusCode() === 419
                 && $exception->getPrevious() instanceof TokenMismatchException
-                && config('auth.multi_guard')
-                && $request->routeIs('login.submit', 'auth.google')
+                && $request->routeIs(
+                    'login.submit',
+                    'auth.google',
+                    'logout',
+                    '*.logout',
+                    'mfa.*',
+                    '*.mfa.*',
+                )
             ) {
-                return redirect()->route('login')->withErrors([
-                    'username' => 'Your page expired. Please try again.',
-                ]);
+                if ($request->expectsJson()) {
+                    return PreventBackHistory::addNoStoreHeaders(response()->json([
+                        'message' => 'Your page expired. Please reload and try again.',
+                    ], 419));
+                }
+
+                return PreventBackHistory::addNoStoreHeaders(
+                    redirect()->route('login')->withErrors([
+                        'username' => 'Your page expired. Please try again.',
+                    ]),
+                );
             }
 
             return null;

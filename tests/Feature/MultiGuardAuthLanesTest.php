@@ -119,25 +119,69 @@ class MultiGuardAuthLanesTest extends TestCase
         $this->assertSame($customer->user_id, Auth::guard('customer')->user()?->user_id);
     }
 
-    public function test_csrf_mismatches_redirect_only_for_login_routes_when_multi_guard_is_enabled(): void
+    public function test_auth_csrf_mismatches_return_json_or_friendly_redirects_in_both_guard_modes(): void
     {
         $session = app('session.store');
         $session->start();
         $session->put('_token', str_repeat('a', 40));
 
-        foreach ([['/login', []], ['/login', ['_token' => str_repeat('b', 40)]]] as [$uri, $input]) {
-            $response = $this->csrfMismatchResponse($uri, $input, $session);
+        $originalMultiGuard = config('auth.multi_guard');
+        try {
+            foreach ([false, true] as $multiGuardEnabled) {
+                config(['auth.multi_guard' => $multiGuardEnabled]);
 
-            $this->assertSame(302, $response->getStatusCode());
-            $this->assertSame(route('login'), $response->headers->get('Location'));
-            $this->assertSame(
-                'Your page expired. Please try again.',
-                $session->get('_flash.new') ? $session->get('errors')->first() : null,
-            );
-            $this->assertGuest('customer');
+                foreach ([
+                    '/login',
+                    '/auth/google',
+                    '/logout',
+                    '/admin/logout',
+                    '/mfa/verify',
+                    '/admin/mfa/verify',
+                ] as $uri) {
+                    $jsonResponse = $this->csrfMismatchResponse(
+                        $uri,
+                        [],
+                        $session,
+                        ['HTTP_ACCEPT' => 'application/json'],
+                    );
+
+                    $this->assertSame(419, $jsonResponse->getStatusCode());
+                    $this->assertSame(
+                        ['message' => 'Your page expired. Please reload and try again.'],
+                        json_decode($jsonResponse->getContent(), true),
+                    );
+                    $this->assertNoStoreHeaders($jsonResponse);
+
+                    $formResponse = $this->csrfMismatchResponse($uri, [], $session);
+                    $this->assertSame(302, $formResponse->getStatusCode());
+                    $this->assertSame(route('login'), $formResponse->headers->get('Location'));
+                    $this->assertSame(
+                        'Your page expired. Please try again.',
+                        $session->get('errors')->first('username'),
+                    );
+                    $this->assertNoStoreHeaders($formResponse);
+                }
+
+                $this->assertSame(419, $this->csrfMismatchResponse('/register', [], $session)->getStatusCode());
+            }
+        } finally {
+            config(['auth.multi_guard' => $originalMultiGuard]);
         }
+    }
 
-        $this->assertSame(419, $this->csrfMismatchResponse('/register', [], $session)->getStatusCode());
+    public function test_login_mfa_pages_and_logout_redirect_are_not_cached(): void
+    {
+        $this->assertNoStoreHeaders($this->get('/login')->assertOk());
+
+        $customer = $this->user('user');
+        $this->postJson('/login', [
+            'username' => $customer->username,
+            'password' => 'password',
+        ])->assertOk();
+
+        $this->assertNoStoreHeaders($this->get('/mfa/setup')->assertOk());
+        $this->assertNoStoreHeaders($this->get('/mfa/challenge')->assertOk());
+        $this->assertNoStoreHeaders($this->post('/logout')->assertRedirect(route('login')));
     }
 
     public function test_wrong_username_and_password_return_the_same_generic_error(): void
@@ -370,9 +414,9 @@ class MultiGuardAuthLanesTest extends TestCase
         ]);
     }
 
-    private function csrfMismatchResponse(string $uri, array $input, $session)
+    private function csrfMismatchResponse(string $uri, array $input, $session, array $server = [])
     {
-        $request = Request::create($uri, 'POST', $input);
+        $request = Request::create($uri, 'POST', $input, [], [], $server);
         $request->setLaravelSession($session);
         $route = app('router')->getRoutes()->match($request);
         $request->setRouteResolver(fn () => $route);
@@ -392,6 +436,16 @@ class MultiGuardAuthLanesTest extends TestCase
                 ->make(\Illuminate\Contracts\Debug\ExceptionHandler::class)
                 ->render($request, $exception);
         }
+    }
+
+    private function assertNoStoreHeaders($response): void
+    {
+        $cacheControl = $response->headers->get('Cache-Control');
+        foreach (['no-store', 'no-cache', 'must-revalidate', 'max-age=0'] as $directive) {
+            $this->assertStringContainsString($directive, $cacheControl);
+        }
+        $this->assertSame('no-cache', $response->headers->get('Pragma'));
+        $this->assertSame('0', $response->headers->get('Expires'));
     }
 
     private function fakeGoogleToken(string $email, string $name): string
