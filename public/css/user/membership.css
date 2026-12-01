@@ -405,7 +405,7 @@
 }
 
 .user-membership-page .membership-perks-modal {
-    width: min(760px, 100%);
+    width: min(450px, 100%);
     max-height: min(90vh, calc(100vh - var(--s4) * 2));
     max-height: min(90dvh, calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - var(--s4) * 2));
     overflow-y: auto;
@@ -471,7 +471,7 @@
     gap: var(--s3);
     box-sizing: border-box;
     min-width: 0;
-    min-height: 220px;
+    max-height: 190px;
     padding: var(--s4);
     border: 1px solid color-mix(in srgb, var(--brand) 42%, var(--border));
     border-radius: var(--r-lg);
