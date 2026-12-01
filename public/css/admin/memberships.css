@@ -137,14 +137,14 @@
 .membership-card--coupon {
     --coupon-divider-offset: calc(var(--s4) + 96px + var(--s4) + 0.5px);
     --coupon-divider-position: var(--coupon-divider-offset);
-    --coupon-pad-top: 68px;
+    --coupon-pad-top: 30px;
     --coupon-pad-bottom: var(--s4);
     --coupon-shape-mask:
         radial-gradient(circle 7px at 0 15px, transparent 6.5px, #000 7.5px) left top / 100% 30px repeat-y,
         radial-gradient(circle 7px at 100% 15px, transparent 6.5px, #000 7.5px) right top / 100% 30px repeat-y,
         radial-gradient(circle 10px at var(--coupon-divider-position) 0, transparent 9px, #000 10px) left top / 100% 100% no-repeat,
         radial-gradient(circle 10px at var(--coupon-divider-position) 100%, transparent 9px, #000 10px) left top / 100% 100% no-repeat;
-    min-height: 220px;
+    min-height: 0;
     grid-template-columns: minmax(84px, 96px) 1px minmax(0, 1fr);
     align-content: center;
     gap: var(--s4);
@@ -153,6 +153,7 @@
     border-radius: 0;
     background: transparent;
     box-shadow: none;
+    max-width: 20em;
 }
 
 .membership-card--coupon::before,
@@ -192,7 +193,8 @@
 }
 
 .membership-card--card {
-    min-height: 176px;
+    min-height: 0;
+    max-width: 25em;
     grid-column: span 2;
 }
 
@@ -253,7 +255,7 @@
     top: calc(0px - var(--coupon-pad-top) + 10px);
     bottom: calc(0px - var(--coupon-pad-bottom) + 10px);
     left: 0;
-    width: 1px;
+    width: 2px;
     background: repeating-linear-gradient(
         to bottom,
         var(--brand) 0 4px,
