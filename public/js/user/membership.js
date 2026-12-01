@@ -36,8 +36,33 @@ document.addEventListener('DOMContentLoaded', () => {
     const perksModal = document.getElementById('membershipPerksModal');
     if (perksOpenButton && perksModal) {
         const perksCloseButtons = perksModal.querySelectorAll('[data-membership-perks-close]');
+        const perksViews = perksModal.querySelectorAll('[data-perks-view]');
         let perksReturnFocus = null;
         let perksPreviousOverflow = '';
+        let selectedPlanId = null;
+        let selectedPlanTile = null;
+
+        function perksView(name, planId = null) {
+            return Array.from(perksViews).find((view) => (
+                view.dataset.perksView === name
+                && (name === 'list' || view.dataset.planId === planId)
+            )) ?? null;
+        }
+
+        function showPerksView(name, planId = null, focusSelector = null) {
+            const activeView = perksView(name, planId);
+            perksViews.forEach((view) => {
+                view.hidden = view !== activeView;
+            });
+            perksModal.scrollTop = 0;
+            if (focusSelector) activeView?.querySelector(focusSelector)?.focus();
+        }
+
+        function resetPerksView() {
+            selectedPlanId = null;
+            selectedPlanTile = null;
+            showPerksView('list');
+        }
 
         function perksFocusableElements() {
             return Array.from(perksModal.querySelectorAll(
@@ -52,6 +77,7 @@ document.addEventListener('DOMContentLoaded', () => {
             document.body.style.overflow = 'hidden';
             perksModal.hidden = false;
             perksModal.setAttribute('aria-hidden', 'false');
+            resetPerksView();
             perksModal.querySelector('[data-membership-perks-close]')?.focus();
         }
 
@@ -60,11 +86,35 @@ document.addEventListener('DOMContentLoaded', () => {
             perksModal.hidden = true;
             perksModal.setAttribute('aria-hidden', 'true');
             document.body.style.overflow = perksPreviousOverflow;
+            resetPerksView();
             perksReturnFocus?.focus();
         }
 
         perksOpenButton.addEventListener('click', openPerksModal);
         perksCloseButtons.forEach((button) => button.addEventListener('click', closePerksModal));
+        perksModal.querySelectorAll('[data-card-plan-open]').forEach((tile) => {
+            tile.addEventListener('click', () => {
+                selectedPlanId = tile.dataset.planId;
+                selectedPlanTile = tile;
+                showPerksView('details', selectedPlanId, '[data-perks-view-heading]');
+            });
+        });
+        perksModal.querySelectorAll('[data-card-plan-back]').forEach((button) => {
+            button.addEventListener('click', () => {
+                showPerksView('list');
+                selectedPlanTile?.focus();
+            });
+        });
+        perksModal.querySelectorAll('[data-card-plan-acquire]').forEach((button) => {
+            button.addEventListener('click', () => {
+                showPerksView('summary', selectedPlanId, '[data-perks-view-heading]');
+            });
+        });
+        perksModal.querySelectorAll('[data-card-plan-summary-back]').forEach((button) => {
+            button.addEventListener('click', () => {
+                showPerksView('details', selectedPlanId, '[data-card-plan-acquire]');
+            });
+        });
         perksModal.addEventListener('click', (event) => {
             if (event.target === perksModal) closePerksModal();
         });
@@ -84,10 +134,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const first = focusable[0];
             const last = focusable[focusable.length - 1];
-            if (event.shiftKey && (document.activeElement === first || !perksModal.contains(document.activeElement))) {
+            const activeIndex = focusable.indexOf(document.activeElement);
+            if (activeIndex === -1) {
+                const position = event.shiftKey
+                    ? Node.DOCUMENT_POSITION_PRECEDING
+                    : Node.DOCUMENT_POSITION_FOLLOWING;
+                const candidates = event.shiftKey ? [...focusable].reverse() : focusable;
+                const nextFocusable = candidates.find((element) => document.activeElement.compareDocumentPosition(element) & position);
+                event.preventDefault();
+                (nextFocusable ?? (event.shiftKey ? last : first)).focus();
+                return;
+            }
+            if (event.shiftKey && (activeIndex === 0 || !perksModal.contains(document.activeElement))) {
                 event.preventDefault();
                 last.focus();
-            } else if (!event.shiftKey && (document.activeElement === last || !perksModal.contains(document.activeElement))) {
+            } else if (!event.shiftKey && (activeIndex === focusable.length - 1 || !perksModal.contains(document.activeElement))) {
                 event.preventDefault();
                 first.focus();
             }

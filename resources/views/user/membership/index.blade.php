@@ -58,36 +58,127 @@
                             <p class="membership-eyebrow">Side House community</p>
                             <h2 id="membership-perks-title">Buy perks</h2>
                         </div>
-                        <button class="membership-modal-close" type="button" data-membership-perks-close aria-label="Close members perks">
+                        <button class="membership-modal-close" type="button" data-membership-perks-close aria-label="Close Buy perks">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                                 <path d="m6 6 12 12M18 6 6 18"/>
                             </svg>
                         </button>
                     </header>
-                    <p class="membership-modal-description" id="membership-perks-description">Discounts available with active Card plans.</p>
+                    <p class="membership-modal-description" id="membership-perks-description">Explore Card plans, their benefits, and online purchase availability.</p>
 
-                    @if ($cardPerks->isEmpty())
-                        <p class="membership-perks-empty">No card perks available right now.</p>
-                    @else
-                        <div class="membership-perks-list">
-                            @foreach ($cardPerks as $cardPerk)
-                                <article class="membership-perk">
-                                    <div class="membership-perk-heading">
-                                        <h3>{{ $cardPerk->name }}</h3>
-                                        <span class="membership-perk-discount">{{ $cardPerk->discount_label }}</span>
+                    <div class="membership-perks-view" data-perks-view="list">
+                        @if ($cardPlans->isEmpty())
+                            <p class="membership-perks-empty">No card perks available right now.</p>
+                        @else
+                            <div class="membership-card-grid">
+                                @foreach ($cardPlans as $cardPlan)
+                                    <button
+                                        class="membership-card-tile"
+                                        type="button"
+                                        data-card-plan-open
+                                        data-plan-id="{{ $cardPlan->id }}"
+                                        aria-label="View {{ $cardPlan->name }} card details"
+                                    >
+                                        <span class="membership-card-tile-top">
+                                            <span class="membership-card-chip" aria-hidden="true">
+                                                <svg viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                                                    <rect x="1" y="1" width="22" height="18" rx="4"/>
+                                                    <path d="M7 6a5 5 0 0 1 0 8M10 4a8 8 0 0 1 0 12"/>
+                                                </svg>
+                                            </span>
+                                            <span class="membership-card-tile-type">Card</span>
+                                        </span>
+                                        <span class="membership-card-tile-name">{{ $cardPlan->name }}</span>
+                                        <span class="membership-card-tile-discount">{{ $cardPlan->discount_label }}</span>
+                                        <span class="membership-card-tile-validity">{{ $cardPlan->validity_label }}</span>
+                                        <span class="membership-card-tile-wordmark">Side House</span>
+                                    </button>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+
+                    @foreach ($cardPlans as $cardPlan)
+                        <section
+                            class="membership-perks-view membership-card-plan-view"
+                            data-perks-view="details"
+                            data-plan-id="{{ $cardPlan->id }}"
+                            aria-labelledby="membership-card-details-title-{{ $cardPlan->id }}"
+                            hidden
+                        >
+                            <button class="membership-perks-back" type="button" data-card-plan-back aria-label="Back to card plans">
+                                <span aria-hidden="true">←</span> Back to cards
+                            </button>
+                            <p class="membership-eyebrow">Card details</p>
+                            <h3 class="membership-card-view-title" id="membership-card-details-title-{{ $cardPlan->id }}" data-perks-view-heading tabindex="-1">{{ $cardPlan->name }}</h3>
+                            <dl class="membership-card-facts">
+                                <div>
+                                    <dt>Discount</dt>
+                                    <dd>{{ $cardPlan->discount_label }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Validity</dt>
+                                    <dd>{{ $cardPlan->validity_label }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Price</dt>
+                                    <dd>₱{{ number_format((float) $cardPlan->price, 2) }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Applies to</dt>
+                                    <dd>Standard court bookings</dd>
+                                </div>
+                            </dl>
+                            @if ($cardPlan->online_purchase_available)
+                                <button class="membership-button membership-card-acquire" type="button" data-card-plan-acquire aria-label="Acquire {{ $cardPlan->name }}">Acquire</button>
+                            @else
+                                <p class="membership-card-sale-note" role="status">Not available for online purchase yet.</p>
+                            @endif
+                        </section>
+
+                        @if ($cardPlan->online_purchase_available)
+                            <section
+                                class="membership-perks-view membership-card-plan-view"
+                                data-perks-view="summary"
+                                data-plan-id="{{ $cardPlan->id }}"
+                                aria-labelledby="membership-card-summary-title-{{ $cardPlan->id }}"
+                                hidden
+                            >
+                                <button class="membership-perks-back" type="button" data-card-plan-summary-back aria-label="Back to card details">
+                                    <span aria-hidden="true">←</span> Back to details
+                                </button>
+                                <p class="membership-eyebrow">Final summary</p>
+                                <h3 class="membership-card-view-title" id="membership-card-summary-title-{{ $cardPlan->id }}" data-perks-view-heading tabindex="-1">{{ $cardPlan->name }}</h3>
+                                <dl class="membership-card-facts">
+                                    <div>
+                                        <dt>Discount</dt>
+                                        <dd>{{ $cardPlan->discount_label }}</dd>
                                     </div>
-                                    <p class="membership-perk-validity">
-                                        @if ($cardPerk->expiry_date)
-                                            <span>Valid through</span>
-                                            <time datetime="{{ $cardPerk->expiry_date->toDateString() }}">{{ $cardPerk->expiry_date->format('M j, Y') }}</time>
-                                        @else
-                                            <span>No expiry</span>
-                                        @endif
-                                    </p>
-                                </article>
-                            @endforeach
-                        </div>
-                    @endif
+                                    <div>
+                                        <dt>Validity</dt>
+                                        <dd>{{ $cardPlan->validity_label }}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Price</dt>
+                                        <dd>₱{{ number_format((float) $cardPlan->price, 2) }}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Buyer</dt>
+                                        <dd>{{ $profile->contact_name }}</dd>
+                                    </div>
+                                </dl>
+                                <p class="membership-card-checkout-note" id="membership-card-checkout-note-{{ $cardPlan->id }}">Online checkout will be available in the next step.</p>
+                                <button
+                                    class="membership-button membership-card-confirm"
+                                    type="button"
+                                    data-card-plan-confirm
+                                    aria-label="Confirm and pay for {{ $cardPlan->name }}"
+                                    aria-describedby="membership-card-checkout-note-{{ $cardPlan->id }}"
+                                    disabled
+                                >Confirm and pay</button>
+                            </section>
+                        @endif
+                    @endforeach
                 </section>
             </div>
 

@@ -404,6 +404,14 @@
     box-shadow: var(--shadow-card);
 }
 
+.user-membership-page .membership-perks-modal {
+    width: min(760px, 100%);
+}
+
+.user-membership-page .membership-perks-view[hidden] {
+    display: none;
+}
+
 .user-membership-page .membership-modal-header {
     display: flex;
     align-items: flex-start;
@@ -430,26 +438,124 @@
     height: 20px;
 }
 
-.user-membership-page .membership-perks-list {
+.user-membership-page .membership-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: var(--s3);
+}
+
+.user-membership-page .membership-card-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--s3);
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 220px;
+    padding: var(--s4);
+    border: 1px solid color-mix(in srgb, var(--brand) 42%, var(--border));
+    border-radius: var(--r-lg);
+    background:
+        linear-gradient(145deg, color-mix(in srgb, var(--brand) 12%, var(--surface)), var(--surface-2));
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.user-membership-page .membership-card-tile:hover {
+    border-color: var(--brand-hover);
+    box-shadow: var(--shadow-card);
+    transform: translateY(-2px);
+}
+
+.user-membership-page .membership-card-tile:focus-visible {
+    outline: 2px solid var(--brand-hover);
+    outline-offset: 3px;
+}
+
+.user-membership-page .membership-card-tile-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.user-membership-page .membership-card-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 30px;
+    border: 1px solid color-mix(in srgb, var(--brand-hover) 65%, var(--border));
+    border-radius: var(--r-sm);
+    background: color-mix(in srgb, var(--brand) 16%, var(--surface));
+    color: var(--brand-hover);
+}
+
+.user-membership-page .membership-card-chip svg {
+    width: 26px;
+    height: 22px;
+}
+
+.user-membership-page .membership-card-tile-type {
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-button);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.user-membership-page .membership-card-tile-name {
+    overflow-wrap: anywhere;
+    color: var(--text);
+    font-size: var(--font-size-h3);
+    font-weight: var(--font-weight-h3);
+}
+
+.user-membership-page .membership-card-tile-discount {
+    color: var(--brand-hover);
+    font-size: var(--font-size-h3);
+    font-weight: var(--font-weight-h3);
+}
+
+.user-membership-page .membership-card-tile-validity {
+    margin-top: auto;
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+}
+
+.user-membership-page .membership-card-tile-wordmark {
+    align-self: flex-end;
+    color: var(--text-muted);
+    font-size: 10px;
+    font-weight: var(--font-weight-button);
+    letter-spacing: .14em;
+    text-transform: uppercase;
+}
+
+.user-membership-page .membership-card-plan-view {
     display: grid;
     gap: var(--s3);
 }
 
-.user-membership-page .membership-perk {
-    padding: var(--s4);
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
-    background: var(--surface-2);
+.user-membership-page .membership-perks-back {
+    justify-self: start;
+    min-height: 44px;
+    padding: 0 var(--s2);
+    border: 1px solid transparent;
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--text-muted);
+    font: var(--font-weight-button) var(--font-size-small)/var(--line-height-body) var(--font-family);
+    cursor: pointer;
 }
 
-.user-membership-page .membership-perk-heading {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--s3);
+.user-membership-page .membership-perks-back:hover {
+    color: var(--brand-hover);
 }
 
-.user-membership-page .membership-perk-heading h3 {
+.user-membership-page .membership-card-view-title {
     margin: 0;
     color: var(--text);
     font-size: var(--font-size-h3);
@@ -457,18 +563,48 @@
     overflow-wrap: anywhere;
 }
 
-.user-membership-page .membership-perk-discount {
-    flex: 0 0 auto;
-    padding: var(--s1) var(--s2);
-    border: 1px solid color-mix(in srgb, var(--brand) 45%, var(--border));
-    border-radius: var(--r-pill);
-    background: color-mix(in srgb, var(--brand) 10%, var(--surface));
-    color: var(--text);
+.user-membership-page .membership-card-facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s3);
+    margin: 0;
+}
+
+.user-membership-page .membership-card-facts > div {
+    min-width: 0;
+    padding: var(--s3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+}
+
+.user-membership-page .membership-card-facts dt {
+    margin-bottom: var(--s1);
+    color: var(--text-muted);
     font-size: var(--font-size-small);
     font-weight: var(--font-weight-button);
 }
 
-.user-membership-page .membership-perk-validity,
+.user-membership-page .membership-card-facts dd {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--font-size-body);
+    font-weight: var(--font-weight-small);
+    overflow-wrap: anywhere;
+}
+
+.user-membership-page .membership-card-acquire,
+.user-membership-page .membership-card-confirm {
+    justify-self: end;
+}
+
+.user-membership-page .membership-card-sale-note,
+.user-membership-page .membership-card-checkout-note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+}
+
 .user-membership-page .membership-perks-empty {
     margin: var(--s3) 0 0;
     color: var(--text-muted);
@@ -480,6 +616,11 @@
     border: 1px dashed var(--border);
     border-radius: var(--r-md);
     text-align: center;
+}
+
+.user-membership-page .membership-card-confirm:disabled {
+    cursor: not-allowed;
+    opacity: .58;
 }
 
 .user-membership-page .membership-form {
@@ -667,7 +808,8 @@
     }
 
     .user-membership-page .membership-preferences,
-    .user-membership-page .membership-form {
+    .user-membership-page .membership-form,
+    .user-membership-page .membership-card-facts {
         grid-template-columns: minmax(0, 1fr);
     }
 
@@ -705,12 +847,14 @@
 @media (prefers-reduced-motion: reduce) {
     .user-membership-page .membership-button,
     .user-membership-page .open-play-item-link,
-    .user-membership-page .open-play-link-arrow {
+    .user-membership-page .open-play-link-arrow,
+    .user-membership-page .membership-card-tile {
         transition: none;
     }
 
     .user-membership-page .open-play-item-link:hover,
-    .user-membership-page .open-play-item-link:hover .open-play-link-arrow {
+    .user-membership-page .open-play-item-link:hover .open-play-link-arrow,
+    .user-membership-page .membership-card-tile:hover {
         transform: none;
     }
 }

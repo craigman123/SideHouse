@@ -39,18 +39,31 @@ class MembershipProfileController extends Controller
             ->where('user_id', auth()->id())
             ->first();
 
-        $cardPerks = collect();
+        $cardPlans = collect();
         if ($profile) {
-            $cardPerks = MembershipPlan::query()
+            $cardPlans = MembershipPlan::query()
                 ->where('type', 'card')
-                ->where('status', 'active')
                 ->orderBy('name')
                 ->get()
-                ->filter(
-                    static fn (MembershipPlan $plan): bool => MembershipPlanExpiry::resolve($plan->expiry_date)['status'] !== 'expired'
-                )
                 ->map(static function (MembershipPlan $plan): MembershipPlan {
+                    $expiry = MembershipPlanExpiry::resolve($plan->expiry_date);
+                    $expiryLabel = $plan->expiry_date?->format('M j, Y');
+                    $durationDays = (int) $plan->duration_days;
+
                     $plan->setAttribute('discount_label', MembershipPlanDiscountLabel::format($plan));
+                    $plan->setAttribute(
+                        'validity_label',
+                        $expiryLabel
+                            ? ($expiry['status'] === 'expired' ? 'Expired '.$expiryLabel : 'Valid through '.$expiryLabel)
+                            : ($durationDays > 0 ? $durationDays.' days from payment' : 'Validity not set')
+                    );
+                    $plan->setAttribute(
+                        'online_purchase_available',
+                        $plan->status === 'active'
+                            && (float) $plan->price > 0
+                            && $plan->discount_type === 'percentage'
+                            && $expiry['status'] !== 'expired'
+                    );
 
                     return $plan;
                 })
@@ -61,7 +74,7 @@ class MembershipProfileController extends Controller
             'profile' => $profile,
             'openPlays' => $profile ? $upcomingOpenPlays->forNext30Days() : [],
             'canJoinOpenPlays' => ! $isAdminViewingAsCustomer,
-            'cardPerks' => $cardPerks,
+            'cardPlans' => $cardPlans,
             'userName' => $user->name,
             'playingDays' => self::PLAYING_DAYS,
             'skillLevels' => [
