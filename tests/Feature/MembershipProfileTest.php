@@ -8,6 +8,7 @@ use App\Models\CourtBlock;
 use App\Models\MembershipPlan;
 use App\Models\MembershipProfile;
 use App\Models\User;
+use App\Support\GuardSessionState;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -329,6 +330,36 @@ class MembershipProfileTest extends TestCase
         $this->assertDatabaseCount('membership_profiles', 0);
     }
 
+    public function test_admin_in_view_as_sees_open_plays_without_join_links(): void
+    {
+        $timezone = 'Asia/Manila';
+        $this->travelTo(Carbon::parse('2026-12-01 14:00:00', $timezone));
+        $admin = $this->makeUser('admin');
+        $court = $this->makeCourt('Main Court');
+        $date = Carbon::now($timezone)->addDay()->toDateString();
+
+        $this->createProfile($admin);
+        $this->makeOpenPlay($admin, $court->id, $date, '18:00:00', 4, 200, 'View-as open play');
+
+        $guard = config('auth.multi_guard') ? 'admin' : 'web';
+        $bookingUrl = route('book.index', [
+            'date' => $date,
+            'time' => '18:00',
+            'court' => (string) $court->id,
+        ]);
+        $this->actingAs($admin, $guard)->withSession([
+            GuardSessionState::key('access_version_user_id', $guard) => $admin->user_id,
+            GuardSessionState::key('access_version', $guard) => (int) $admin->access_version,
+            GuardSessionState::key('mfa_passed_at', $guard) => now()->timestamp,
+            GuardSessionState::key('mfa_passed_user_id', $guard) => $admin->user_id,
+            GuardSessionState::key('view_as', $guard) => 'customer',
+        ])->get(route('user.membership'))
+            ->assertOk()
+            ->assertSee('Switch back to your own account to join open plays.')
+            ->assertSee('aria-disabled="true"', false)
+            ->assertDontSee('href="'.e($bookingUrl).'"', false);
+    }
+
     public function test_open_plays_exclude_started_events_and_show_full_and_free_events(): void
     {
         $timezone = 'Asia/Manila';
@@ -345,7 +376,17 @@ class MembershipProfileTest extends TestCase
         $this->makeOpenPlay($creator, $court->id, $tomorrow, '20:00:00', 1, 500, 'Full game');
         $this->addBooking($member, $court, $tomorrow, '20:00:00');
 
-        $this->signIn($member)->get(route('user.membership'))
+        $freePlayUrl = route('book.index', [
+            'date' => $tomorrow,
+            'time' => '18:00',
+            'court' => (string) $court->id,
+        ]);
+        $fullPlayUrl = route('book.index', [
+            'date' => $tomorrow,
+            'time' => '20:00',
+            'court' => (string) $court->id,
+        ]);
+        $response = $this->signIn($member)->get(route('user.membership'))
             ->assertOk()
             ->assertSee('Free game')
             ->assertSee('Free')
@@ -354,6 +395,17 @@ class MembershipProfileTest extends TestCase
             ->assertSee('0 of 1 left')
             ->assertSee('Full')
             ->assertDontSee('Already started');
+
+        $response->assertSee('href="'.e($freePlayUrl).'"', false)
+            ->assertDontSee('href="'.e($fullPlayUrl).'"', false)
+            ->assertSee('aria-disabled="true"', false)
+            ->assertSee('This open play is full.', false);
+
+        $this->get($freePlayUrl)
+            ->assertOk()
+            ->assertSee('data-deep-link-date="'.$tomorrow.'"', false)
+            ->assertSee('data-deep-link-time="18:00"', false)
+            ->assertSee('data-deep-link-court="'.$court->id.'"', false);
     }
 
     public function test_any_court_open_play_uses_the_best_per_court_remaining_count(): void
@@ -371,13 +423,26 @@ class MembershipProfileTest extends TestCase
         $this->addBooking($member, $courtOne, $date, '18:00:00');
         $this->addBooking($member, $courtOne, $date, '18:00:00');
         $this->addBooking($member, $courtOne, $date, '18:00:00');
+        $this->addBooking($member, $courtOne, $date, '18:00:00');
         $this->addBooking($member, $courtTwo, $date, '18:00:00');
 
-        $this->signIn($member)->get(route('user.membership'))
+        $bookingUrl = route('book.index', [
+            'date' => $date,
+            'time' => '18:00',
+            'court' => (string) $courtTwo->id,
+        ]);
+        $response = $this->signIn($member)->get(route('user.membership'))
             ->assertOk()
             ->assertSee('All-court event')
             ->assertSee('Any court')
             ->assertSee('3 of 4 left');
+
+        $response->assertSee('href="'.e($bookingUrl).'"', false);
+        $this->get($bookingUrl)
+            ->assertOk()
+            ->assertSee('data-deep-link-date="'.$date.'"', false)
+            ->assertSee('data-deep-link-time="18:00"', false)
+            ->assertSee('data-deep-link-court="'.$courtTwo->id.'"', false);
     }
 
     public function test_open_play_list_is_capped_at_twenty_entries(): void
@@ -395,7 +460,7 @@ class MembershipProfileTest extends TestCase
         }
 
         $response = $this->signIn($member)->get(route('user.membership'))->assertOk();
-        $this->assertSame(20, substr_count($response->getContent(), 'class="open-play-item"'));
+        $this->assertSame(20, substr_count($response->getContent(), 'class="open-play-item'));
         $response->assertSee('Open play 20')->assertDontSee('Open play 21');
     }
 

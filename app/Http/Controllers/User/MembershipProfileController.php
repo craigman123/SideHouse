@@ -8,6 +8,7 @@ use App\Models\MembershipPlan;
 use App\Models\MembershipProfile;
 use App\Models\User;
 use App\Services\UpcomingOpenPlays;
+use App\Support\GuardSessionState;
 use App\Support\MembershipPlanDiscountLabel;
 use App\Support\MembershipPlanExpiry;
 use Carbon\CarbonImmutable;
@@ -27,8 +28,12 @@ class MembershipProfileController extends Controller
         7 => 'Sunday',
     ];
 
-    public function index(UpcomingOpenPlays $upcomingOpenPlays)
+    public function index(Request $request, UpcomingOpenPlays $upcomingOpenPlays)
     {
+        $user = $request->user();
+        $isAdminViewingAsCustomer = $user?->role === 'admin'
+            && $request->session()->get(GuardSessionState::key('view_as', 'admin')) === 'customer';
+
         $profile = MembershipProfile::query()
             ->with('days')
             ->where('user_id', auth()->id())
@@ -55,8 +60,9 @@ class MembershipProfileController extends Controller
         return view('user.membership.index', [
             'profile' => $profile,
             'openPlays' => $profile ? $upcomingOpenPlays->forNext30Days() : [],
+            'canJoinOpenPlays' => ! $isAdminViewingAsCustomer,
             'cardPerks' => $cardPerks,
-            'userName' => auth()->user()->name,
+            'userName' => $user->name,
             'playingDays' => self::PLAYING_DAYS,
             'skillLevels' => [
                 'beginner' => 'Beginner',

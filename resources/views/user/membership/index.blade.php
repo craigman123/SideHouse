@@ -100,12 +100,30 @@
                     <span class="open-plays-window">Next 30 days</span>
                 </div>
 
+                @if (! $canJoinOpenPlays)
+                    <p class="open-plays-view-as-notice" role="status">Switch back to your own account to join open plays.</p>
+                @endif
+
                 @if (empty($openPlays))
                     <p class="open-plays-empty">No open plays right now.</p>
                 @else
                     <div class="open-plays-list">
                         @foreach ($openPlays as $openPlay)
-                            <article class="open-play-item">
+                            @php
+                                $canJoinOpenPlay = $canJoinOpenPlays && ! $openPlay['is_full'];
+                                $bookingParams = [
+                                    'date' => $openPlay['date'],
+                                    'time' => $openPlay['start_time'],
+                                ];
+                                if ($openPlay['booking_court_id'] !== null) {
+                                    $bookingParams['court'] = (string) $openPlay['booking_court_id'];
+                                }
+                            @endphp
+                            @if ($canJoinOpenPlay)
+                                <a class="open-play-item open-play-item-link" href="{{ route('book.index', $bookingParams) }}" aria-label="Join {{ $openPlay['title'] }} on {{ $openPlay['date_label'] }} at {{ $openPlay['time_label'] }}, {{ $openPlay['court_label'] }}">
+                            @else
+                                <article class="open-play-item open-play-item--disabled" aria-disabled="true" aria-label="{{ $openPlay['title'] }}, {{ $openPlay['date_label'] }}, {{ $openPlay['time_label'] }}, {{ $openPlay['court_label'] }}. {{ $openPlay['is_full'] ? 'This open play is full.' : 'Switch back to your own account to join.' }}">
+                            @endif
                                 <div class="open-play-date">
                                     <span class="open-play-date-icon" aria-hidden="true">
                                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -117,6 +135,13 @@
                                         <h3>{{ $openPlay['title'] }}</h3>
                                         <p>{{ $openPlay['date_label'] }} · {{ $openPlay['time_label'] }}</p>
                                     </div>
+                                    @if ($canJoinOpenPlay)
+                                        <span class="open-play-link-arrow" aria-hidden="true">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                                <path d="m9 18 6-6-6-6"/>
+                                            </svg>
+                                        </span>
+                                    @endif
                                 </div>
                                 <dl class="open-play-details">
                                     <div>
@@ -143,7 +168,11 @@
                                         </dd>
                                     </div>
                                 </dl>
-                            </article>
+                            @if ($canJoinOpenPlay)
+                                </a>
+                            @else
+                                </article>
+                            @endif
                         @endforeach
                     </div>
                 @endif

@@ -49,9 +49,14 @@ class UpcomingOpenPlays
                 $maxPlayers = max(0, (int) $event->max_players);
                 if ($event->court_id === null) {
                     $bestRemaining = 0;
+                    $bookingCourtId = null;
                     foreach ($courts as $court) {
                         $joined = $availability->joined($event, (int) $court->id);
-                        $bestRemaining = max($bestRemaining, $maxPlayers - $joined);
+                        $courtRemaining = max(0, $maxPlayers - $joined);
+                        if ($bookingCourtId === null || $courtRemaining > $bestRemaining) {
+                            $bestRemaining = $courtRemaining;
+                            $bookingCourtId = (int) $court->id;
+                        }
                     }
                     $courtLabel = 'Any court';
                     $remaining = $bestRemaining;
@@ -59,12 +64,16 @@ class UpcomingOpenPlays
                     $joined = $availability->joined($event, (int) $event->court_id);
                     $courtLabel = $event->court?->name ?? 'Court';
                     $remaining = $maxPlayers - $joined;
+                    $bookingCourtId = (int) $event->court_id;
                 }
 
                 $remaining = max(0, $remaining);
 
                 return [
                     'title' => $event->title,
+                    'date' => $date,
+                    'start_time' => $start->format('H:i'),
+                    'booking_court_id' => $bookingCourtId,
                     'date_label' => $start->format('D, M j, Y'),
                     'time_label' => $start->format('g:i A').' – '.$end->format('g:i A'),
                     'court_label' => $courtLabel,

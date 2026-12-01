@@ -155,11 +155,64 @@
     background: var(--surface-2);
 }
 
+.user-membership-page .open-play-item-link {
+    color: var(--text);
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.user-membership-page .open-play-item-link:hover {
+    border-color: color-mix(in srgb, var(--brand) 60%, var(--border));
+    background: color-mix(in srgb, var(--brand) 8%, var(--surface-2));
+    box-shadow: var(--shadow-card);
+    transform: translateY(-2px);
+}
+
+.user-membership-page .open-play-item-link:focus-visible {
+    outline: 2px solid var(--brand-hover);
+    outline-offset: 3px;
+    border-color: var(--brand-hover);
+}
+
+.user-membership-page .open-play-item--disabled {
+    cursor: not-allowed;
+    opacity: .72;
+}
+
 .user-membership-page .open-play-date {
     display: flex;
     align-items: center;
     gap: var(--s3);
     min-width: 0;
+}
+
+.user-membership-page .open-play-item-link .open-play-date > div {
+    min-width: 0;
+}
+
+.user-membership-page .open-play-link-arrow {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    margin-left: auto;
+    border-radius: var(--r-pill);
+    background: color-mix(in srgb, var(--brand) 12%, var(--surface));
+    color: var(--brand-hover);
+    transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.user-membership-page .open-play-link-arrow svg {
+    width: 20px;
+    height: 20px;
+}
+
+.user-membership-page .open-play-item-link:hover .open-play-link-arrow {
+    background: color-mix(in srgb, var(--brand) 20%, var(--surface));
+    transform: translateX(2px);
 }
 
 .user-membership-page .open-play-date-icon {
@@ -226,6 +279,17 @@
     border-radius: var(--r-md);
     color: var(--text-muted);
     text-align: center;
+}
+
+.user-membership-page .open-plays-view-as-notice {
+    margin: 0 0 var(--s3);
+    padding: var(--s3) var(--s4);
+    border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--warning) 8%, var(--surface-2));
+    color: var(--text);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-body);
 }
 
 .user-membership-page .membership-empty-state {
@@ -639,7 +703,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .user-membership-page .membership-button {
+    .user-membership-page .membership-button,
+    .user-membership-page .open-play-item-link,
+    .user-membership-page .open-play-link-arrow {
         transition: none;
+    }
+
+    .user-membership-page .open-play-item-link:hover,
+    .user-membership-page .open-play-item-link:hover .open-play-link-arrow {
+        transform: none;
     }
 }
