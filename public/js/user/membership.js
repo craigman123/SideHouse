@@ -84,7 +84,10 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             controlsBeforeBusy.forEach(([control, wasDisabled]) => {
-                control.disabled = wasDisabled;
+                control.disabled = control.matches('[data-card-plan-confirm]')
+                    && control.dataset.paymentAvailable === 'false'
+                    ? true
+                    : wasDisabled;
             });
             controlsBeforeBusy = [];
         }
@@ -128,6 +131,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (confirmButton) {
                 confirmButton.textContent = result.amount_due <= 0 ? 'Acquire with credits' : 'Continue to payment';
                 confirmButton.setAttribute('aria-label', `${confirmButton.textContent} for ${result.card.name}`);
+                confirmButton.dataset.paymentAvailable = String(result.payment_available);
+                confirmButton.disabled = !result.payment_available;
             }
 
             const roundingNote = view.querySelector('[data-preview-field="rounding-note"]');
@@ -138,9 +143,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const minimumWarning = view.querySelector('[data-preview-field="minimum-warning"]');
             if (minimumWarning) {
-                minimumWarning.textContent = result.payment_available
-                    ? ''
-                    : `The remaining amount is below the ₱${result.payment_minimum_php}.00 minimum for QR payment. Turn off credits or choose another Card plan.`;
+                minimumWarning.textContent = result.payment_warning;
                 minimumWarning.hidden = result.payment_available;
             }
         }
@@ -245,6 +248,52 @@ document.addEventListener('DOMContentLoaded', () => {
         perksModal.querySelectorAll('[data-preview-field="use-credits"]').forEach((toggle) => {
             toggle.addEventListener('change', () => {
                 loadPreview(selectedPreviewUrl, toggle.checked, false);
+            });
+        });
+        perksModal.querySelectorAll('[data-card-plan-confirm]').forEach((button) => {
+            button.addEventListener('click', async () => {
+                if (modalBusy || button.disabled) return;
+
+                const view = button.closest('[data-perks-view="preview"]');
+                const useCredits = view?.querySelector('[data-preview-field="use-credits"]')?.checked ?? true;
+                setModalBusy(true);
+                showPerksError('');
+
+                try {
+                    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+                    const response = await fetch(button.dataset.purchaseUrl, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            Accept: 'application/json',
+                            'Content-Type': 'application/json',
+                            ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
+                        },
+                        body: JSON.stringify({
+                            membership_plan_id: button.dataset.planId,
+                            use_credits: useCredits,
+                        }),
+                    });
+                    const result = await response.json().catch(() => ({}));
+
+                    if (!response.ok) {
+                        throw new Error(typeof result.message === 'string'
+                            ? result.message
+                            : 'We could not start this purchase. Please try again.');
+                    }
+
+                    const destination = result.status === 'paid' ? result.redirect_url : result.waiting_url;
+                    if (typeof destination !== 'string' || !destination) {
+                        throw new Error('The server returned an invalid purchase response.');
+                    }
+
+                    window.location.assign(destination);
+                } catch (error) {
+                    showPerksError(error instanceof Error
+                        ? error.message
+                        : 'We could not start this purchase. Check your connection and try again.');
+                    setModalBusy(false);
+                }
             });
         });
         perksModal.addEventListener('click', (event) => {

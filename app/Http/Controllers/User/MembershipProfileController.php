@@ -4,7 +4,6 @@ namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreMembershipProfileRequest;
-use App\Models\CreditWallet;
 use App\Models\MembershipPlan;
 use App\Models\MembershipProfile;
 use App\Models\User;
@@ -12,6 +11,7 @@ use App\Services\CreditService;
 use App\Services\UpcomingOpenPlays;
 use App\Services\UserAccessService;
 use App\Support\CardPlanPurchaseRules;
+use App\Support\CardPurchaseQuote;
 use App\Support\GuardSessionState;
 use App\Support\MembershipPlanDiscountLabel;
 use App\Support\MembershipPlanQrPayload;
@@ -118,34 +118,11 @@ class MembershipProfileController extends Controller
         }
 
         $useCredits = (bool) ($validated['use_credits'] ?? true);
+        $preview = DB::transaction(
+            fn (): array => CardPurchaseQuote::calculate($membershipPlan, $user, $creditService, $useCredits)
+        );
         $sourcePrice = (float) $membershipPlan->price;
-        $priceCents = (int) round($sourcePrice * 100);
-        $creditablePrice = intdiv($priceCents, 100);
-        $minimumCash = max(1, (int) config('credit.qr_minimum_php', 1));
-
-        $preview = DB::transaction(function () use ($user, $creditService, $creditablePrice, $priceCents, $useCredits): array {
-            $quote = $creditService->quoteAndSpendForGuestCheckout($user, $creditablePrice);
-            $wallet = CreditWallet::query()
-                ->where('user_id', auth()->id())
-                ->lockForUpdate()
-                ->first();
-            $givenBalance = (int) ($wallet?->given_balance ?? 0);
-            $reservedBalance = (int) ($wallet?->reserved_balance ?? 0);
-            $givenUsed = $useCredits ? (int) $quote['given_used'] : 0;
-            $reservedUsed = $useCredits ? (int) $quote['reserved_used'] : 0;
-            $creditsApplied = $givenUsed + $reservedUsed;
-            $amountDueCents = max(0, $priceCents - $creditsApplied * 100);
-            $amountDue = $amountDueCents / 100;
-
-            return [
-                'given_balance' => $givenBalance,
-                'reserved_balance' => $reservedBalance,
-                'credits_applied' => $creditsApplied,
-                'given_used' => $givenUsed,
-                'reserved_used' => $reservedUsed,
-                'amount_due' => $amountDue,
-            ];
-        });
+        $priceCents = $preview['price_cents'];
 
         return response()->json([
             'card' => [
@@ -175,8 +152,9 @@ class MembershipProfileController extends Controller
             'amount_due_label' => '₱'.number_format($preview['amount_due'], 2),
             'buyer_name' => $profile->contact_name,
             'use_credits' => $useCredits,
-            'payment_minimum_php' => $minimumCash,
-            'payment_available' => $preview['amount_due'] <= 0 || $preview['amount_due'] >= $minimumCash,
+            'payment_minimum_php' => $preview['payment_minimum_php'],
+            'payment_available' => $preview['payment_available'],
+            'payment_warning' => $preview['payment_warning'],
         ]);
     }
 

@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Guest;
 
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
+use App\Models\CardPurchase;
 use App\Models\PaymentReference;
 use App\Models\PaymongoMaintenanceWindow;
+use App\Services\UserAccessService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -41,43 +43,74 @@ class PaymongoQrPhController extends Controller
      * generate a QR for it — booking_id alone is not sufficient, since IDs
      * are sequential and guessable.
      */
-    public function createQr(Request $request)
+    public function createQr(Request $request, ?CardPurchase $purchase = null)
     {
-        $validated = $request->validate([
-            'booking_id' => ['required', 'integer', 'exists:bookings,id'],
-            'token' => ['nullable', 'string'],
-            'check_only' => ['nullable', 'boolean'],
-        ]);
+        $validated = $purchase
+            ? $request->validate(['check_only' => ['nullable', 'boolean']])
+            : $request->validate([
+                'booking_id' => ['required', 'integer', 'exists:bookings,id'],
+                'token' => ['nullable', 'string'],
+                'check_only' => ['nullable', 'boolean'],
+            ]);
 
-        $booking = Booking::findOrFail($validated['booking_id']);
+        $booking = null;
+        if ($purchase) {
+            $user = $request->user();
+            $userAccess = app(UserAccessService::class);
+            if (
+                ! $user
+                || $userAccess->isRealAdmin($user, $request)
+                || $userAccess->realRole($user) !== 'user'
+                || (int) $purchase->user_id !== (int) $user->user_id
+            ) {
+                return response()->json(['message' => 'Card purchase not found.'], 404);
+            }
 
-        $isOwner = auth()->check() && $booking->user_id === auth()->id();
-        $hasValidToken = $booking->poll_token
-            && !empty($validated['token'] ?? null)
-            && hash_equals($booking->poll_token, $validated['token']);
+            if (
+                $purchase->status !== 'pending'
+                || ! $purchase->expires_at
+                || $purchase->expires_at->isPast()
+            ) {
+                return response()->json(['message' => 'This Card purchase is no longer awaiting payment.'], 409);
+            }
 
-        if (! $isOwner && ! $hasValidToken) {
-            abort(403);
-        }
+            $paymentReference = $purchase->paymentReference;
+            if (! $paymentReference) {
+                return response()->json(['message' => 'Payment reference missing for this Card purchase.'], 422);
+            }
+            if ((int) round((float) $paymentReference->amount * 100) !== (int) round((float) $purchase->amount_due * 100)) {
+                return response()->json(['message' => 'The payment amount does not match this Card purchase.'], 409);
+            }
+        } else {
+            $booking = Booking::findOrFail($validated['booking_id']);
 
-        if ($booking->status !== 'pending') {
-            return response()->json(['message' => 'This booking is no longer awaiting payment.'], 409);
-        }
+            $isOwner = auth()->check() && $booking->user_id === auth()->id();
+            $hasValidToken = $booking->poll_token
+                && !empty($validated['token'] ?? null)
+                && hash_equals($booking->poll_token, $validated['token']);
 
-        if ($booking->payment_method !== 'qrph') {
-            return response()->json(['message' => 'This booking is not set up for QR Ph payment.'], 409);
+            if (! $isOwner && ! $hasValidToken) {
+                abort(403);
+            }
+
+            if ($booking->status !== 'pending') {
+                return response()->json(['message' => 'This booking is no longer awaiting payment.'], 409);
+            }
+
+            if ($booking->payment_method !== 'qrph') {
+                return response()->json(['message' => 'This booking is not set up for QR Ph payment.'], 409);
+            }
+
+            $paymentReference = $booking->paymentReference;
+            if (! $paymentReference) {
+                return response()->json(['message' => 'Payment reference missing for this booking.'], 422);
+            }
         }
 
         if (PaymongoMaintenanceWindow::isCurrentlyActive()) {
             return response()->json([
                 'message' => 'QR Ph payments are temporarily unavailable due to scheduled Transaction Maintenance Service. Please select another timeslot.',
             ], 503);
-        }
-
-        $paymentReference = $booking->paymentReference;
-
-        if (!$paymentReference) {
-            return response()->json(['message' => 'Payment reference missing for this booking.'], 422);
         }
 
         if ($paymentReference->qr_image_url) {
@@ -107,15 +140,35 @@ class PaymongoQrPhController extends Controller
         // the real intent id once PayMongo responds.
         $claimToken = 'claiming:' . (string) \Illuminate\Support\Str::uuid();
 
-        // PaymongoQrPhController::createQr() — inside the existing claim transaction
-        $claimed = DB::transaction(function () use ($paymentReference, $claimToken, $booking) {
+        $claimed = DB::transaction(function () use ($paymentReference, $claimToken, $booking, $purchase) {
             $locked = PaymentReference::where('id', $paymentReference->id)->lockForUpdate()->first();
-
-            // Re-check now that we hold the lock — a concurrent cancelAll() may
-            // have committed between our earlier status check and this one.
-            $freshBooking = Booking::find($booking->id);
-            if (! $freshBooking || $freshBooking->status !== 'pending') {
+            if (! $locked) {
                 return 'stale';
+            }
+
+            if ($purchase) {
+                $freshPurchase = CardPurchase::query()
+                    ->whereKey($purchase->id)
+                    ->lockForUpdate()
+                    ->first();
+                if (
+                    ! $freshPurchase
+                    || $freshPurchase->status !== 'pending'
+                    || ! $freshPurchase->expires_at
+                    || $freshPurchase->expires_at->isPast()
+                    || (int) $freshPurchase->payment_reference_id !== (int) $locked->id
+                ) {
+                    return 'stale';
+                }
+            } else {
+                $freshBooking = Booking::find($booking->id);
+                if (
+                    ! $freshBooking
+                    || $freshBooking->status !== 'pending'
+                    || (int) $freshBooking->payment_reference_id !== (int) $locked->id
+                ) {
+                    return 'stale';
+                }
             }
 
             if ($locked->payment_intent_id) {
@@ -127,7 +180,11 @@ class PaymongoQrPhController extends Controller
         });
 
         if ($claimed === 'stale') {
-            return response()->json(['message' => 'This booking is no longer awaiting payment.'], 409);
+            return response()->json([
+                'message' => $purchase
+                    ? 'This Card purchase is no longer awaiting payment.'
+                    : 'This booking is no longer awaiting payment.',
+            ], 409);
         }
 
         if (!$claimed) {
@@ -159,8 +216,12 @@ class PaymongoQrPhController extends Controller
             // needs to cancel and rebook.
             return response()->json([
                 'message' => $hasRealIntent
-                    ? 'Your payment QR has expired. Please cancel and rebook to try again.'
-                    : 'A payment QR already exists for this booking.',
+                    ? ($purchase
+                        ? 'Your payment QR has expired. Please contact the venue for help.'
+                        : 'Your payment QR has expired. Please cancel and rebook to try again.')
+                    : ($purchase
+                        ? 'A payment QR is already being generated for this Card purchase.'
+                        : 'A payment QR already exists for this booking.'),
                 'payment_intent_id' => $hasRealIntent ? $current->payment_intent_id : null,
             ], 409);
         }
@@ -195,10 +256,12 @@ class PaymongoQrPhController extends Controller
                         'amount' => $amountCentavos,
                         'currency' => 'PHP',
                         'payment_method_allowed' => ['qrph'],
-                        'description' => "Side House Paddlers — Payment #{$paymentReference->id}",
-                        'metadata' => [
-                            'booking_id' => (string) $booking->id,
-                        ],
+                        'description' => $purchase
+                            ? "Side House Card purchase — Payment #{$paymentReference->id}"
+                            : "Side House Paddlers — Payment #{$paymentReference->id}",
+                        'metadata' => $purchase
+                            ? ['card_purchase_id' => (string) $purchase->id]
+                            : ['booking_id' => (string) $booking->id],
                     ],
                 ],
             ]);
@@ -258,16 +321,6 @@ class PaymongoQrPhController extends Controller
 
         $qrImageUrl = $attached['attributes']['next_action']['code']['image_url'] ?? null;
         $qrExpiresAt = $attached['attributes']['next_action']['code']['expires_at'] ?? null;
-
-        $testUrl = $attached['attributes']['next_action']['code']['test_url'] ?? null;
-
-        if ($testUrl) {
-            Log::info('PayMongo QR Ph test_url (test mode only)', [
-                'payment_reference_id' => $paymentReference->id,
-                'intent_id' => $intentId,
-                'test_url' => $testUrl,
-            ]);
-        }
 
         if (!$qrImageUrl) {
             Log::error('PayMongo attach succeeded but no QR image returned', [

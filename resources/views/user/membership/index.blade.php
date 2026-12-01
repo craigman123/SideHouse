@@ -248,13 +248,13 @@
                                     </dl>
                                     <p class="membership-card-checkout-note" data-preview-field="rounding-note" hidden></p>
                                     <p class="membership-card-checkout-note" data-preview-field="minimum-warning" role="status" hidden></p>
-                                    <p class="membership-card-checkout-note">Online checkout will be available in the next step.</p>
                                     <button
                                         class="membership-button membership-card-confirm"
                                         type="button"
                                         data-card-plan-confirm
+                                        data-plan-id="{{ $cardPlan->id }}"
+                                        data-purchase-url="{{ route('user.membership.card-purchases.store') }}"
                                         aria-label="Continue to payment for {{ $cardPlan->name }}"
-                                        disabled
                                     >Continue to payment</button>
                                 </section>
                             </section>

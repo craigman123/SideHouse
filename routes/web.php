@@ -22,6 +22,7 @@ use App\Http\Controllers\Guest\PaymentReceiptController;
 use App\Http\Controllers\User\FeedbackController;
 use App\Http\Controllers\User\LumiController;
 use App\Http\Controllers\User\MembershipProfileController;
+use App\Http\Controllers\User\CardPurchaseController;
 use App\Http\Controllers\User\NotificationController;
 use App\Http\Controllers\User\User_UserController;
 use App\Http\Controllers\User\UserDashboardController;
@@ -421,6 +422,18 @@ Route::middleware(['auth', 'admin.mfa', 'customer.only', 'customer.mfa', 'thrott
     Route::get('/my-membership/card-purchase-preview/{membershipPlan}', [MembershipProfileController::class, 'cardPurchasePreview'])
         ->middleware('throttle:30,1,card-purchase-preview')
         ->name('user.membership.card-purchase-preview');
+    Route::post('/my-membership/card-purchases', [CardPurchaseController::class, 'store'])
+        ->middleware('throttle:10,1,card-purchase-create')
+        ->name('user.membership.card-purchases.store');
+    Route::get('/my-membership/card-purchases/{purchase}/waiting', [CardPurchaseController::class, 'waiting'])
+        ->middleware('throttle:60,1,card-purchase-waiting')
+        ->name('user.membership.card-purchases.waiting');
+    Route::post('/my-membership/card-purchases/{purchase}/qrph', [PaymongoQrPhController::class, 'createQr'])
+        ->middleware('throttle:10,1,card-purchase-qrph')
+        ->name('user.membership.card-purchases.qrph');
+    Route::get('/my-membership/card-purchases/{purchase}/status', [CardPurchaseController::class, 'status'])
+        ->middleware('throttle:180,1,card-purchase-status')
+        ->name('user.membership.card-purchases.status');
 
     // Book a court
     Route::get('/book', [User_UserController::class, 'createBooking'])->name('book.index');

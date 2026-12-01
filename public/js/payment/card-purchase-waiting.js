@@ -1,0 +1,146 @@
+(function () {
+    'use strict';
+
+    const page = document.getElementById('waitingPage');
+    if (!page) return;
+
+    const statusUrl = page.dataset.statusUrl;
+    const qrUrl = page.dataset.qrUrl;
+    const expiresAt = page.dataset.expiresAt ? new Date(page.dataset.expiresAt).getTime() : null;
+    const statusText = document.getElementById('waitStatus');
+    const title = document.getElementById('waitTitle');
+    const countdownRow = document.getElementById('waitCountdownRow');
+    const countdown = document.getElementById('waitCountdown');
+    const qrBox = document.getElementById('qrBox');
+    const qrImage = document.getElementById('qrImage');
+    const qrImageWrap = document.getElementById('qrImageWrap');
+    const qrLoading = document.getElementById('qrLoading');
+    const qrError = document.getElementById('qrError');
+    const qrErrorMessage = document.getElementById('qrErrorMessage');
+    const qrStatusLine = document.getElementById('qrStatusLine');
+    const retryButton = document.getElementById('qrRetryBtn');
+    let statusTimer;
+    let countdownTimer;
+    let qrLoadingInFlight = false;
+    let resolved = page.dataset.initialStatus !== 'pending';
+
+    function csrfHeaders() {
+        const token = document.querySelector('meta[name="csrf-token"]')?.content;
+        return token ? { 'X-CSRF-TOKEN': token } : {};
+    }
+
+    function formatCountdown(milliseconds) {
+        const seconds = Math.max(0, Math.floor(milliseconds / 1000));
+        return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    }
+
+    function safeQrImageUrl(value) {
+        if (typeof value !== 'string') return null;
+
+        try {
+            const url = new URL(value, window.location.origin);
+            return url.protocol === 'https:' ? url.href : null;
+        } catch {
+            return null;
+        }
+    }
+
+    function showQrError(message) {
+        if (!qrBox || !qrError || !qrErrorMessage) return;
+        qrBox.dataset.state = 'error';
+        qrLoading.hidden = true;
+        qrImageWrap.hidden = true;
+        qrStatusLine.hidden = true;
+        qrErrorMessage.textContent = message;
+        qrError.hidden = false;
+    }
+
+    async function loadQr() {
+        if (qrLoadingInFlight || resolved || !qrBox) return;
+        qrLoadingInFlight = true;
+        qrBox.dataset.state = 'loading';
+        qrError.hidden = true;
+        qrLoading.hidden = false;
+        qrImageWrap.hidden = true;
+
+        try {
+            const response = await fetch(qrUrl, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json', ...csrfHeaders() },
+            });
+            const result = await response.json().catch(() => ({}));
+            const imageUrl = safeQrImageUrl(result.qr_image_url);
+            if (!response.ok || !imageUrl) {
+                throw new Error(typeof result.message === 'string'
+                    ? result.message
+                    : 'Could not generate the payment QR. Please try again.');
+            }
+
+            qrImage.onload = () => {
+                qrBox.dataset.state = 'ready';
+                qrLoading.hidden = true;
+                qrImageWrap.hidden = false;
+                qrStatusLine.hidden = false;
+            };
+            qrImage.onerror = () => showQrError('The payment QR could not be displayed. Please retry.');
+            qrImage.src = imageUrl;
+        } catch (error) {
+            showQrError(error instanceof Error ? error.message : 'Could not generate the payment QR. Please try again.');
+        } finally {
+            qrLoadingInFlight = false;
+        }
+    }
+
+    function resolveStatus(status) {
+        resolved = true;
+        window.clearTimeout(statusTimer);
+        window.clearInterval(countdownTimer);
+        if (countdownRow) countdownRow.hidden = true;
+        if (qrBox) qrBox.closest('.wt-section').hidden = true;
+
+        if (status === 'paid') {
+            title.textContent = 'Discount acquired';
+            statusText.textContent = 'Your Card discount is active.';
+        } else if (status === 'expired') {
+            title.textContent = 'Payment hold expired';
+            statusText.textContent = 'The payment hold expired. Any held credits have been returned.';
+        } else {
+            title.textContent = 'Payment needs review';
+            statusText.textContent = 'Your payment needs review. The Card is not active yet.';
+        }
+    }
+
+    async function pollStatus() {
+        if (resolved) return;
+        try {
+            const response = await fetch(statusUrl, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+            });
+            const result = response.ok ? await response.json() : {};
+            if (['paid', 'expired', 'needs_review'].includes(result.status)) {
+                resolveStatus(result.status);
+                return;
+            }
+            if (!response.ok) throw new Error('Unable to check payment status.');
+            statusText.textContent = 'We will update this page when your payment is confirmed.';
+        } catch (error) {
+            statusText.textContent = 'Unable to check payment status right now. Retrying…';
+        }
+        statusTimer = window.setTimeout(pollStatus, 4000);
+    }
+
+    if (retryButton) retryButton.addEventListener('click', loadQr);
+    if (!resolved) {
+        loadQr();
+        if (expiresAt && countdown) {
+            const updateCountdown = () => {
+                countdown.textContent = formatCountdown(expiresAt - Date.now());
+            };
+            updateCountdown();
+            countdownTimer = window.setInterval(updateCountdown, 1000);
+        }
+        pollStatus();
+    }
+})();

@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('bookings:expire-unconfirmed-qrph')->everyMinute();
+Schedule::command('membership:expire-card-purchases')->everyMinute();
 
 
 // In-app notification for logged-in users whose paid booking is starting soon

@@ -20,7 +20,8 @@ class CreditService
         int $givenUsed,
         int $reservedUsed,
         PaymentReference $paymentReference,
-        ?int $bookingId = null
+        ?int $bookingId = null,
+        CreditReason $reason = CreditReason::BookingPayment
     ): CreditPaymentHold {
         if ($givenUsed < 0 || $reservedUsed < 0) {
             throw new InvalidArgumentException('Credit usage cannot be negative.');
@@ -54,7 +55,7 @@ class CreditService
                 'type' => CreditType::Given->value,
                 'direction' => CreditDirection::Debit->value,
                 'amount' => $givenUsed,
-                'reason' => CreditReason::BookingPayment->value,
+                'reason' => $reason->value,
                 'note' => null,
                 'booking_id' => $bookingId,
                 'created_by' => $user->user_id,
@@ -70,7 +71,7 @@ class CreditService
                 'type' => CreditType::Reserved->value,
                 'direction' => CreditDirection::Debit->value,
                 'amount' => $reservedUsed,
-                'reason' => CreditReason::BookingPayment->value,
+                'reason' => $reason->value,
                 'note' => null,
                 'booking_id' => $bookingId,
                 'created_by' => $user->user_id,
@@ -102,7 +103,10 @@ class CreditService
         return $hold;
     }
 
-    public function releasePaymentHold(PaymentReference $paymentReference): bool
+    public function releasePaymentHold(
+        PaymentReference $paymentReference,
+        CreditReason $reason = CreditReason::BookingCancellation
+    ): bool
     {
         $hold = CreditPaymentHold::query()
             ->where('payment_reference_id', $paymentReference->id)
@@ -123,7 +127,7 @@ class CreditService
                 'type' => CreditType::Given->value,
                 'direction' => CreditDirection::Credit->value,
                 'amount' => (int) $hold->given_held,
-                'reason' => CreditReason::BookingCancellation->value,
+                'reason' => $reason->value,
                 'note' => null,
                 'booking_id' => null,
                 'created_by' => $hold->user_id,
@@ -139,7 +143,7 @@ class CreditService
                 'type' => CreditType::Reserved->value,
                 'direction' => CreditDirection::Credit->value,
                 'amount' => (int) $hold->reserved_held,
-                'reason' => CreditReason::BookingCancellation->value,
+                'reason' => $reason->value,
                 'note' => null,
                 'booking_id' => null,
                 'created_by' => $hold->user_id,
