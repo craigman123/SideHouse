@@ -509,10 +509,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const closeButtons = modal?.querySelectorAll('[data-membership-close]') ?? [];
     const submitButton = form?.querySelector('[data-membership-submit]');
     const fields = {
-        skill_level: {
-            control: document.getElementById('membershipSkillLevel'),
-            error: document.getElementById('membershipSkillLevelError'),
-        },
         playing_days: {
             control: modal?.querySelector('[data-error-control="playing_days"]'),
             error: document.getElementById('membershipPlayingDaysError'),
@@ -644,7 +640,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const payload = {
-            skill_level: form.elements.skill_level.value,
             playing_days: Array.from(form.querySelectorAll('input[name="playing_days[]"]:checked'))
                 .map((input) => Number(input.value)),
             name: form.elements.name.value,

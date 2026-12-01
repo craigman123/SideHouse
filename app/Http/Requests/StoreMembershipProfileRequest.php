@@ -37,12 +37,6 @@ class StoreMembershipProfileRequest extends FormRequest
     {
         return [
             'user_id' => ['prohibited'],
-            'skill_level' => ['required', 'string', Rule::in([
-                'beginner',
-                'intermediate',
-                'advanced',
-                'competitive',
-            ])],
             'playing_days' => ['required', 'array', 'min:1'],
             'playing_days.*' => ['required', 'integer', 'distinct', Rule::in(range(1, 7))],
             'name' => ['required', 'string', 'max:255'],

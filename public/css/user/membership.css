@@ -337,6 +337,12 @@
 .user-membership-page .membership-modal-description {
     margin: var(--s2) 0 var(--s4);
     color: var(--text-muted);
+}
+
+.user-membership-page .membership-skill-note {
+    margin: calc(var(--s3) * -1) 0 var(--s4);
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
     line-height: var(--line-height-body);
 }
 

@@ -381,18 +381,9 @@
                             </button>
                         </header>
                         <p class="membership-modal-description" id="membership-edit-description">Update the details shown on your membership profile.</p>
+                        <p class="membership-skill-note">Skill level is set by Side House staff.</p>
                         <form class="membership-form" data-membership-form data-http-method="PATCH" action="{{ $profileUpdateUrl }}" method="POST" novalidate>
                             @csrf
-                            <div class="membership-field">
-                                <label for="membershipSkillLevel">Skill level</label>
-                                <select id="membershipSkillLevel" name="skill_level" required aria-invalid="false" aria-describedby="membershipSkillLevelError">
-                                    <option value="">Choose your level</option>
-                                    @foreach ($skillLevels as $value => $label)
-                                        <option value="{{ $value }}" @selected($profile->skill_level === $value)>{{ $label }}</option>
-                                    @endforeach
-                                </select>
-                                <span class="membership-field-error" id="membershipSkillLevelError" data-error-for="skill_level" role="alert" hidden></span>
-                            </div>
                             <fieldset class="membership-field membership-days-field" data-error-control="playing_days" aria-invalid="false" aria-describedby="membershipPlayingDaysError">
                                 <legend>Playing days <span>Choose at least one</span></legend>
                                 <div class="membership-day-options">
@@ -542,17 +533,6 @@
 
                     <form class="membership-form" data-membership-form action="{{ route('user.membership.store') }}" method="POST" novalidate>
                         @csrf
-                        <div class="membership-field">
-                            <label for="membershipSkillLevel">Skill level</label>
-                            <select id="membershipSkillLevel" name="skill_level" required aria-invalid="false" aria-describedby="membershipSkillLevelError">
-                                <option value="">Choose your level</option>
-                                @foreach ($skillLevels as $value => $label)
-                                    <option value="{{ $value }}">{{ $label }}</option>
-                                @endforeach
-                            </select>
-                            <span class="membership-field-error" id="membershipSkillLevelError" data-error-for="skill_level" role="alert" hidden></span>
-                        </div>
-
                         <fieldset class="membership-field membership-days-field" data-error-control="playing_days" aria-invalid="false" aria-describedby="membershipPlayingDaysError">
                             <legend>Playing days <span>Choose at least one</span></legend>
                             <div class="membership-day-options">

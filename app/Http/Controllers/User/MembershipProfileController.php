@@ -228,7 +228,7 @@ class MembershipProfileController extends Controller
             $profile = MembershipProfile::query()->create([
                 'user_id' => $userId,
                 'rank' => 'member',
-                'skill_level' => $validated['skill_level'],
+                'skill_level' => 'beginner',
                 'contact_name' => $validated['name'],
                 'contact_email' => $validated['email'],
                 'contact_phone' => $validated['phone_number'],
@@ -266,7 +266,6 @@ class MembershipProfileController extends Controller
                 ->firstOrFail();
 
             $profile->update([
-                'skill_level' => $validated['skill_level'],
                 'contact_name' => $validated['name'],
                 'contact_email' => $validated['email'],
                 'contact_phone' => $validated['phone_number'],

@@ -49,7 +49,6 @@ class MembershipProfileTest extends TestCase
     private function validProfile(): array
     {
         return [
-            'skill_level' => 'intermediate',
             'playing_days' => [1, 6],
             'name' => 'Sample Player',
             'phone_number' => '09123456789',
@@ -170,9 +169,13 @@ class MembershipProfileTest extends TestCase
         $this->signIn($user)->get(route('user.membership'))
             ->assertOk()
             ->assertSee('Be a member')
-            ->assertSee('data-membership-open', false);
+            ->assertSee('data-membership-open', false)
+            ->assertDontSee('name="skill_level"', false);
 
-        $this->postJson(route('user.membership.store'), $this->validProfile())
+        $this->postJson(route('user.membership.store'), array_merge(
+            $this->validProfile(),
+            ['skill_level' => 'competitive'],
+        ))
             ->assertCreated()
             ->assertJsonPath('message', 'You are now a Side House member.');
 
@@ -180,12 +183,13 @@ class MembershipProfileTest extends TestCase
             ->assertOk()
             ->assertSee('Current open plays')
             ->assertSee('Member')
-            ->assertSee('Intermediate')
+            ->assertSee('Beginner')
             ->assertSee('Monday')
             ->assertSee('Saturday')
             ->assertSee('No open plays right now.')
             ->assertSee('Buy perks')
             ->assertSee('data-membership-perks-open', false)
+            ->assertDontSee('name="skill_level"', false)
             ->assertDontSee('Be a member');
         $this->assertMatchesRegularExpression(
             '/<div class="membership-perks-row">[\s\S]*?data-membership-perks-open[\s\S]*?<\/div>\s*<section class="membership-summary"/',
@@ -194,6 +198,7 @@ class MembershipProfileTest extends TestCase
 
         $this->assertDatabaseHas('membership_profiles', [
             'user_id' => $user->user_id,
+            'skill_level' => 'beginner',
             'contact_name' => 'Sample Player',
             'contact_email' => 'sample-player@example.test',
             'rank' => 'member',
@@ -295,9 +300,10 @@ class MembershipProfileTest extends TestCase
         $user = $this->makeUser();
         $otherUser = $this->makeUser();
         $profile = $this->createProfile($user);
+        $profile->update(['skill_level' => 'advanced']);
         $otherProfile = $this->createProfile($otherUser);
         $payload = [
-            'skill_level' => 'advanced',
+            'skill_level' => 'expert',
             'playing_days' => [3, 5],
             'name' => 'Updated Profile Name',
             'phone_number' => '+639171234567',
@@ -313,7 +319,13 @@ class MembershipProfileTest extends TestCase
             ->assertForbidden();
 
         $this->signIn($user)
-            ->patchJson(route('user.membership.profile.update'), $payload)
+            ->postJson(route('user.membership.store'), array_merge(
+                $this->validProfile(),
+                ['skill_level' => 'competitive'],
+            ))
+            ->assertOk();
+
+        $this->patchJson(route('user.membership.profile.update'), $payload)
             ->assertOk()
             ->assertJsonPath('message', 'Membership profile updated.');
 
@@ -338,6 +350,8 @@ class MembershipProfileTest extends TestCase
         $this->get(route('user.membership'))
             ->assertOk()
             ->assertSee('data-http-method="PATCH"', false)
+            ->assertSee('Skill level is set by Side House staff.')
+            ->assertDontSee('name="skill_level"', false)
             ->assertSee('value="Updated Profile Name"', false)
             ->assertSee('>Advanced</span>', false)
             ->assertSee('>Wednesday</span>', false)
@@ -662,11 +676,10 @@ class MembershipProfileTest extends TestCase
             ->assertDontSee('Coupon only');
     }
 
-    public function test_profile_validation_rejects_unlisted_values_and_invalid_contacts(): void
+    public function test_profile_validation_rejects_invalid_days_and_contacts(): void
     {
         $user = $this->makeUser();
         $invalidProfiles = [
-            [['skill_level' => 'expert'], 'skill_level'],
             [['playing_days' => []], 'playing_days'],
             [['phone_number' => '1------'], 'phone_number'],
             [['email' => 'not-an-email'], 'email'],
