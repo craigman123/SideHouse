@@ -560,6 +560,7 @@
     font-weight: var(--font-weight-button);
     letter-spacing: .04em;
     text-transform: uppercase;
+    margin-left: var(--s3);
 }
 
 .user-membership-page .membership-card-tile-name {
