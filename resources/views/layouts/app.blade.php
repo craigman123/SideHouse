@@ -14,6 +14,7 @@
             ['section' => 'Management', 'label' => 'Profile', 'icon' => 'profile', 'route' => 'admin.profile'],
             ['section' => 'Management', 'label' => 'Equipment Availability', 'icon' => 'equipment', 'route' => 'admin.equipment.availability', 'active' => 'admin.equipment.availability'],
             ['section' => 'Users', 'label' => 'Customers', 'icon' => 'customers', 'route' => 'admin.customers.index', 'active' => 'admin.customers.*'],
+            ['section' => 'Users', 'label' => 'User Ranks', 'icon' => 'ranks', 'route' => 'admin.user-ranks.index', 'active' => ['admin.user-ranks.*', 'owner.user-ranks.*', 'staff.user-ranks.*'], 'permission' => 'calendar_events.open_play'],
             ['section' => 'Users', 'label' => 'User access', 'icon' => 'access', 'route' => 'admin.user-access.page', 'active' => 'admin.user-access.*', 'permission' => 'user_access.manage'],
             ['section' => 'Users', 'label' => 'Announcements', 'icon' => 'announcements', 'route' => 'admin.announcements.index', 'active' => 'admin.announcements.*'],
             ['section' => 'Audit Logs', 'label' => 'Reports', 'icon' => 'reports', 'route' => 'admin.reports.index', 'active' => 'admin.reports.*'],

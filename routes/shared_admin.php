@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\CourtBlockController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CustomerCreditController;
 use App\Http\Controllers\Admin\OpenPlayResultController;
+use App\Http\Controllers\Admin\OpenPlayUserRanksController;
 use App\Http\Controllers\Admin\PrivilegedMfaController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\SpecificDateClosureController;
@@ -68,6 +69,71 @@ return [
             'throttle.admin-management:120,1',
             'can.access:customers.view',
             'staff.redact',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
+        'name' => 'admin.user-ranks.index',
+        'method' => 'GET',
+        'legacy_uri' => 'user-ranks',
+        'action' => [OpenPlayUserRanksController::class, 'index'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:calendar_events.open_play',
+            'throttle:60,1',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
+        'name' => 'admin.user-ranks.data',
+        'method' => 'GET',
+        'legacy_uri' => 'user-ranks/data',
+        'action' => [OpenPlayUserRanksController::class, 'leaderboard'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:calendar_events.open_play',
+            'throttle:60,1',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
+        'name' => 'admin.user-ranks.open-plays',
+        'method' => 'GET',
+        'legacy_uri' => 'user-ranks/open-plays',
+        'action' => [OpenPlayUserRanksController::class, 'openPlays'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:calendar_events.open_play',
+            'throttle:60,1',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
+        'name' => 'admin.user-ranks.standings',
+        'method' => 'GET',
+        'legacy_uri' => 'user-ranks/open-plays/{openPlayResult}/standings',
+        'action' => [OpenPlayUserRanksController::class, 'standings'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:calendar_events.open_play',
+            'throttle:60,1',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
+        'name' => 'admin.user-ranks.player',
+        'method' => 'GET',
+        'legacy_uri' => 'user-ranks/players/{user}',
+        'action' => [OpenPlayUserRanksController::class, 'playerHistory'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:calendar_events.open_play',
+            'throttle:60,1',
         ],
         'roles' => ['admin', 'owner', 'staff'],
     ],

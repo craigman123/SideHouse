@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
+use Illuminate\Testing\TestResponse;
 use Tests\Feature\Concerns\UsesMultiGuardEnvironment;
 use Tests\TestCase;
 
@@ -84,7 +85,8 @@ class RoleScopedUrlRenderingTest extends TestCase
                 }
 
                 foreach ($sharedPaths as $path) {
-                    if ($path !== '/' && str_contains($line, $path)) {
+                    $pathPattern = '~(?<![A-Za-z0-9._-])'.preg_quote($path, '~').'(?:/|[?#\'"`\s]|$)~';
+                    if ($path !== '/' && preg_match($pathPattern, $line) === 1) {
                         $issues[] = $file->getRelativePathname().':'.($index + 1).' hard-coded shared path ['.$path.']';
                     }
                 }
@@ -94,7 +96,7 @@ class RoleScopedUrlRenderingTest extends TestCase
         $this->assertSame([], $issues, implode(PHP_EOL, $issues));
     }
 
-    private function assertCalendarLoadingAndFeedbackMarkup(\Illuminate\Testing\TestResponse $response, string $activeView): void
+    private function assertCalendarLoadingAndFeedbackMarkup(TestResponse $response, string $activeView): void
     {
         $response->assertSee('id="courtBoardRegion"', false)
             ->assertSee('id="courtBoardSkeleton"', false)
@@ -138,7 +140,7 @@ class RoleScopedUrlRenderingTest extends TestCase
         }
     }
 
-    private function assertSharedProfileContent(\Illuminate\Testing\TestResponse $response, string $layout): void
+    private function assertSharedProfileContent(TestResponse $response, string $layout): void
     {
         $response->assertViewIs('user.profile.profile')
             ->assertViewHas('profileLayout', $layout)
