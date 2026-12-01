@@ -106,7 +106,8 @@
 }
 
 .user-ranks-field input,
-.user-ranks-field select {
+.user-ranks-field select,
+.user-ranks-field textarea {
     width: 100%;
     min-height: 48px;
     padding: 0 var(--s4);
@@ -128,6 +129,36 @@
 .user-ranks-player-link:focus-visible {
     outline: 2px solid var(--brand);
     outline-offset: 3px;
+}
+
+.user-ranks-field-error {
+    color: var(--danger);
+    font-size: var(--font-size-small);
+}
+
+.user-ranks-level-change {
+    display: grid;
+    gap: var(--s3);
+    padding: var(--s4);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+}
+
+.user-ranks-level-change h3 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.user-ranks-level-change-fields {
+    display: grid;
+    grid-template-columns: minmax(180px, 0.7fr) minmax(240px, 1.3fr);
+    gap: var(--s3);
+}
+
+.user-ranks-level-change [aria-busy="true"] {
+    cursor: progress;
 }
 
 .user-ranks-button--primary {
@@ -304,6 +335,10 @@
 
     .user-ranks-filters--events .user-ranks-button {
         grid-column: auto;
+    }
+
+    .user-ranks-level-change-fields {
+        grid-template-columns: 1fr;
     }
 }
 

@@ -15,6 +15,8 @@
         data-open-plays-url="{{ $openPlaysUrl }}"
         data-standings-url-template="{{ $standingsUrlTemplate }}"
         data-player-url-template="{{ $playerUrlTemplate }}"
+        data-change-level-url-template="{{ $changeLevelUrlTemplate }}"
+        data-effective-role="{{ $effectiveRole }}"
     >
         <div class="user-ranks-intro">
             <p>All-time tokens and results from finalized open plays.</p>
@@ -133,6 +135,25 @@
                 </div>
                 <button type="button" class="user-ranks-button user-ranks-button--secondary" data-player-close>Close</button>
             </div>
+            <form class="user-ranks-level-change" data-change-level-form hidden>
+                <h3>Change level</h3>
+                <div class="user-ranks-level-change-fields">
+                    <label class="user-ranks-field">
+                        <span>New skill level</span>
+                        <select name="skill_level" required>
+                            @foreach ($levels as $value => $label)
+                                <option value="{{ $value }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label class="user-ranks-field">
+                        <span>Reason</span>
+                        <textarea name="reason" rows="2" maxlength="500" required></textarea>
+                    </label>
+                </div>
+                <p class="user-ranks-message" role="status" aria-live="polite" data-change-level-message></p>
+                <button type="submit" class="user-ranks-button user-ranks-button--primary">Save level</button>
+            </form>
             <div class="user-ranks-history-grid">
                 <section>
                     <h3>Level history</h3>

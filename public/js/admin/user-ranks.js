@@ -23,6 +23,8 @@
     const detailOpenPlayRows = root.querySelector('[data-player-open-play-rows]');
     const detailHistoryPagination = root.querySelector('[data-player-history-pagination]');
     const detailOpenPlaysPagination = root.querySelector('[data-player-open-plays-pagination]');
+    const levelChangeForm = root.querySelector('[data-change-level-form]');
+    const levelChangeMessage = root.querySelector('[data-change-level-message]');
 
     let leaderboardPage = 1;
     let leaderboardLastPage = 1;
@@ -77,6 +79,64 @@
             throw new Error(payload.message || 'The request could not be completed.');
         }
         return payload;
+    }
+
+    async function patchJson(url, body) {
+        const response = await fetch(url, {
+            method: 'PATCH',
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+            },
+            body: JSON.stringify(body),
+        });
+        let payload;
+        try {
+            payload = await response.json();
+        } catch {
+            throw new Error('The server returned an unreadable response. Please refresh and try again.');
+        }
+        if (!response.ok) {
+            const error = new Error(payload.message || 'The level could not be changed.');
+            error.errors = payload.errors || {};
+            throw error;
+        }
+        return payload;
+    }
+
+    function configureLevelForm(currentLevel) {
+        const select = levelChangeForm.elements.skill_level;
+        const options = Array.from(select.options);
+        const currentIndex = options.findIndex((option) => option.value === currentLevel);
+        const staff = root.dataset.effectiveRole === 'staff';
+        options.forEach((option, index) => {
+            option.disabled = staff && index !== currentIndex + 1;
+        });
+        levelChangeForm.hidden = staff && currentIndex >= options.length - 1;
+        if (staff && currentIndex >= 0 && currentIndex < options.length - 1) {
+            select.value = options[currentIndex + 1].value;
+        } else {
+            select.value = currentLevel;
+        }
+    }
+
+    function setLevelChangeError(field, message) {
+        field.setAttribute('aria-invalid', 'true');
+        let error = field.parentElement.querySelector('[data-level-field-error]');
+        if (!error) {
+            error = document.createElement('small');
+            error.className = 'user-ranks-field-error';
+            error.dataset.levelFieldError = '';
+            error.setAttribute('role', 'alert');
+            field.insertAdjacentElement('afterend', error);
+        }
+        error.textContent = message;
+    }
+
+    function showToast(message, type) {
+        if (typeof window.showToast === 'function') window.showToast(message, type);
     }
 
     function requestUrl(base, parameters) {
@@ -258,6 +318,8 @@
             playerOpenPlaysLastPage = payload.open_plays.pagination.last_page;
             detailTitle.textContent = payload.player.name;
             detailLevel.textContent = `Current level: ${payload.player.skill_level}`;
+            detail.dataset.profileId = String(payload.player.membership_profile_id);
+            configureLevelForm(payload.player.skill_level);
 
             if (payload.level_history.data.length === 0) {
                 emptyRow(detailHistoryRows, 3, 'No level changes recorded.');
@@ -331,6 +393,47 @@
     root.querySelector('[data-player-close]').addEventListener('click', () => {
         detail.hidden = true;
         currentPlayerId = null;
+    });
+    levelChangeForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (levelChangeForm.dataset.busy === 'true' || !detail.dataset.profileId) return;
+        levelChangeForm.querySelectorAll('[data-level-field-error]').forEach((error) => error.remove());
+        levelChangeForm.querySelectorAll('[aria-invalid="true"]').forEach((field) => field.removeAttribute('aria-invalid'));
+        setMessage(levelChangeMessage, 'Saving level change…');
+        const controls = Array.from(levelChangeForm.querySelectorAll('button, input, select, textarea'));
+        const disabledBefore = controls.map((control) => control.disabled);
+        levelChangeForm.dataset.busy = 'true';
+        levelChangeForm.setAttribute('aria-busy', 'true');
+        controls.forEach((control) => { control.disabled = true; });
+        let saved = false;
+        try {
+            const url = root.dataset.changeLevelUrlTemplate.replace(
+                '__PROFILE__',
+                encodeURIComponent(detail.dataset.profileId),
+            );
+            await patchJson(url, {
+                skill_level: levelChangeForm.elements.skill_level.value,
+                reason: levelChangeForm.elements.reason.value.trim(),
+            });
+            levelChangeForm.elements.reason.value = '';
+            setMessage(levelChangeMessage, 'Level updated and recorded in the history.');
+            showToast('Member skill level updated.', 'success');
+            saved = true;
+        } catch (error) {
+            Object.entries(error.errors || {}).forEach(([key, messages]) => {
+                const field = levelChangeForm.elements[key];
+                if (field) setLevelChangeError(field, Array.isArray(messages) ? messages[0] : String(messages));
+            });
+            setMessage(levelChangeMessage, error.message, true);
+            showToast(error.message, 'error');
+        } finally {
+            levelChangeForm.removeAttribute('aria-busy');
+            levelChangeForm.dataset.busy = 'false';
+            controls.forEach((control, index) => { control.disabled = disabledBefore[index]; });
+        }
+        if (saved && currentPlayerId) {
+            await Promise.all([loadPlayer(currentPlayerId, playerHistoryPage, playerOpenPlaysPage), loadLeaderboard(leaderboardPage)]);
+        }
     });
     root.querySelector('[data-player-history-previous]').addEventListener('click', () => {
         if (currentPlayerId) loadPlayer(currentPlayerId, playerHistoryPage - 1, playerOpenPlaysPage);

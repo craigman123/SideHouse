@@ -238,6 +238,66 @@ class UserRanksTest extends TestCase
             ->assertJsonPath('open_plays.data.0.adjustments.0.reason', 'Staff verified the score');
     }
 
+    public function test_staff_level_change_endpoint_allows_one_step_raises_and_rejects_other_changes(): void
+    {
+        $staff = $this->user('staff');
+        $member = $this->user('user', 'Level Change Member');
+        $profile = $this->profile($member, 'beginner');
+        $this->signIn($staff, 'staff');
+        $url = route('staff.membership-profiles.skill-level.update', [
+            'membershipProfile' => $profile->id,
+        ]);
+
+        $this->patchJson($url, [
+            'skill_level' => 'intermediate',
+            'reason' => 'Staff assessment.',
+        ])->assertOk()
+            ->assertJsonPath('profile.skill_level', 'intermediate');
+
+        $this->patchJson($url, [
+            'skill_level' => 'competitive',
+            'reason' => 'Skip levels.',
+        ])->assertForbidden();
+        $this->patchJson($url, [
+            'skill_level' => 'not-a-level',
+            'reason' => 'Invalid level.',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['skill_level']);
+
+        $this->assertSame('intermediate', $profile->refresh()->skill_level);
+        $this->assertDatabaseCount('membership_skill_level_history', 1);
+    }
+
+    public function test_owner_and_admin_can_set_any_skill_level_and_view_as_admin_cannot_write(): void
+    {
+        $member = $this->user('user', 'Owner Admin Level Member');
+        $profile = $this->profile($member, 'beginner');
+
+        foreach (['owner', 'admin'] as $role) {
+            $actor = $this->user($role);
+            $this->signIn($actor, $role);
+            $this->patchJson(route($role.'.membership-profiles.skill-level.update', [
+                'membershipProfile' => $profile->id,
+            ]), [
+                'skill_level' => $role === 'owner' ? 'advanced' : 'competitive',
+                'reason' => ucfirst($role).' assessment.',
+            ])->assertOk()
+                ->assertJsonPath('profile.skill_level', $role === 'owner' ? 'advanced' : 'competitive');
+        }
+
+        $admin = $this->user('admin');
+        $this->signIn($admin, 'staff', [
+            GuardSessionState::key('view_as', 'staff') => 'staff',
+        ]);
+        $this->patchJson(route('staff.membership-profiles.skill-level.update', [
+            'membershipProfile' => $profile->id,
+        ]), [
+            'skill_level' => 'advanced',
+            'reason' => 'Attempted view-as write.',
+        ])->assertForbidden();
+        $this->assertSame('competitive', $profile->refresh()->skill_level);
+    }
+
     private function user(string $role, ?string $name = null): User
     {
         self::$sequence++;

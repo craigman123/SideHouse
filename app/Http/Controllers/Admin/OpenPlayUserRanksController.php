@@ -32,6 +32,7 @@ class OpenPlayUserRanksController extends Controller
         return view('admin.user-ranks.index', [
             'layout' => $layout,
             'levels' => config('membership.skill_levels', []),
+            'effectiveRole' => $role,
             'leaderboardUrl' => role_route('admin.user-ranks.data'),
             'openPlaysUrl' => role_route('admin.user-ranks.open-plays'),
             'standingsUrlTemplate' => role_route(
@@ -41,6 +42,10 @@ class OpenPlayUserRanksController extends Controller
             'playerUrlTemplate' => role_route(
                 'admin.user-ranks.player',
                 ['user' => '__USER__'],
+            ),
+            'changeLevelUrlTemplate' => role_route(
+                'admin.membership-profiles.skill-level.update',
+                ['membershipProfile' => '__PROFILE__'],
             ),
         ]);
     }
@@ -254,6 +259,7 @@ class OpenPlayUserRanksController extends Controller
         return response()->json([
             'player' => [
                 'user_id' => (int) $user->user_id,
+                'membership_profile_id' => (int) $profile->id,
                 'name' => (string) $profile->contact_name,
                 'skill_level' => (string) $profile->skill_level,
             ],
