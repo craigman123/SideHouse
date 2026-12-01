@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Support\GuardSessionState;
 use App\Support\ActivityLogger;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 
 class AdminProfileController extends Controller
@@ -123,26 +122,15 @@ class AdminProfileController extends Controller
         );
 
         $multiGuard = config('auth.multi_guard');
-        $guard = GuardSessionState::currentGuard();
-        if ($multiGuard) {
-            Auth::guard($guard)->logout();
-            GuardSessionState::forgetGuard($request, $guard);
-        } else {
-            $request->session()->forget(GuardSessionState::key('view_as'));
-            auth()->logout();
-        }
+        $guard = GuardSessionState::logoutCurrentGuard($request);
 
         $user->delete();
 
         if ($multiGuard) {
-            GuardSessionState::regenerateSession($request);
             $loginRoute = $guard === 'customer' ? 'login' : $guard.'.login';
 
             return redirect()->route($loginRoute);
         }
-
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
 
         return redirect()->route('login');
     }
