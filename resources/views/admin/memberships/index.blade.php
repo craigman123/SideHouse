@@ -86,6 +86,7 @@
                         data-expiry-date="{{ $planData['expiryDate'] }}"
                         data-expiry-status="{{ $membershipPlan->expiry_status }}"
                         data-expiry-days="{{ $membershipPlan->expiry_days_remaining ?? '' }}"
+                        data-expiry-label="{{ $membershipPlan->expiry_status_label }}"
                         data-status="{{ $planData['status'] }}"
                         data-status-label="{{ $membershipPlan->status_badge_label }}"
                         data-members-count="{{ $currentMembersCount }}"
@@ -94,6 +95,12 @@
                         data-update-url="{{ route($membershipUpdateRoute, ['membershipPlan' => $membershipPlan->id]) }}"
                         data-deactivate-url="{{ route($membershipDeactivateRoute, ['membershipPlan' => $membershipPlan->id]) }}"
                     >
+                        <span
+                            class="membership-status-dot membership-card-status-dot membership-status-dot--{{ $membershipPlan->expiry_status }}"
+                            role="img"
+                            aria-label="{{ $membershipPlan->expiry_status_label }}"
+                            title="{{ $membershipPlan->expiry_status_label }}"
+                        ></span>
                         @if ($membershipPlan->type === 'coupon')
                             <span class="membership-type-icon-box membership-type-icon-box--coupon" aria-hidden="true">
                                 <svg class="membership-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -184,7 +191,13 @@
                             <div><dt>Price</dt><dd id="membershipDetailsPrice"></dd></div>
                             <div><dt>Member limit</dt><dd id="membershipDetailsPlayers"></dd></div>
                             <div><dt>Expiry</dt><dd id="membershipDetailsExpiry"></dd></div>
-                            <div><dt>Status</dt><dd id="membershipDetailsStatus"></dd></div>
+                            <div>
+                                <dt>Status</dt>
+                                <dd id="membershipDetailsStatus">
+                                    <span class="membership-status-dot membership-status-dot--active" id="membershipDetailsStatusDot" role="img" aria-label="Active" title="Active"></span>
+                                    <span id="membershipDetailsStatusLabel">Active</span>
+                                </dd>
+                            </div>
                         </dl>
                         <section class="membership-details-members" aria-labelledby="membershipDetailsMembersHeading">
                             <h4 id="membershipDetailsMembersHeading">Members <span id="membershipDetailsMembersCount"></span></h4>

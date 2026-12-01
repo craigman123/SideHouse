@@ -264,8 +264,13 @@ document.addEventListener('DOMContentLoaded', () => {
             data.expiryDays
         );
         expiryDetails.className = `membership-details-expiry membership-details-expiry--${expiryStatus}`;
-        document.getElementById('membershipDetailsStatus').textContent = status;
-        document.getElementById('membershipDetailsStatus').className = `membership-details-status membership-details-status--${expiryStatus === 'expired' ? 'expired' : data.status}`;
+        const statusElement = document.getElementById('membershipDetailsStatus');
+        const statusDot = document.getElementById('membershipDetailsStatusDot');
+        statusElement.className = `membership-details-status membership-details-status--${expiryStatus === 'expired' ? 'expired' : data.status}`;
+        document.getElementById('membershipDetailsStatusLabel').textContent = status;
+        statusDot.className = `membership-status-dot membership-status-dot--${expiryStatus}`;
+        statusDot.setAttribute('aria-label', data.expiryLabel);
+        statusDot.title = data.expiryLabel;
         document.getElementById('membershipDetailsMembersCount').textContent = `(${memberCount})`;
         document.getElementById('membershipDetailsNoMembers').hidden = memberCount > 0;
         detailsMembers.hidden = memberCount === 0;

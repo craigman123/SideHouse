@@ -65,12 +65,16 @@ class MembershipManagementTest extends TestCase
     ): void {
         $card = $this->membershipCardMarkup($response, $title);
         $this->assertStringContainsString('data-expiry-status="'.$status.'"', $card);
+        $this->assertStringContainsString('membership-status-dot--'.$status, $card);
         $labels = [
             'active' => 'Active',
             'expiring-soon' => 'Expiring soon',
             'expired' => 'Expired',
         ];
         $this->assertStringContainsString('data-status-label="'.$labels[$status].'"', $card);
+        $this->assertStringContainsString('role="img"', $card);
+        $this->assertStringContainsString('aria-label="'.$labels[$status].'"', $card);
+        $this->assertStringContainsString('title="'.$labels[$status].'"', $card);
     }
 
     private function membershipCardMarkup(TestResponse $response, string $title): string
@@ -104,6 +108,7 @@ class MembershipManagementTest extends TestCase
             ->assertSee('id="membershipSummaryModal"', false)
             ->assertSee('id="membershipSummaryQr"', false)
             ->assertSee('id="membershipDetailsModal"', false)
+            ->assertSee('id="membershipDetailsStatusDot"', false)
             ->assertSee('id="membershipDetailsQr"', false)
             ->assertSee('id="membershipDetailsMembers"', false)
             ->assertDontSee('<table', false)
@@ -575,10 +580,11 @@ class MembershipManagementTest extends TestCase
         $css = file_get_contents(public_path('css/admin/memberships.css'));
 
         $this->assertIsString($css);
+        $this->assertStringContainsString('display: flex;', $css);
         $this->assertStringContainsString('.membership-card--coupon', $css);
         $this->assertStringContainsString('--coupon-shape-mask:', $css);
         $this->assertStringContainsString('.membership-card--card', $css);
-        $this->assertStringContainsString('grid-column: 1 / -1;', $css);
+        $this->assertStringContainsString('flex-wrap: wrap;', $css);
         $this->assertStringContainsString('@media (max-width: 420px)', $css);
     }
 
