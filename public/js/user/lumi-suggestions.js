@@ -13,6 +13,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     const svgNamespace = 'http://www.w3.org/2000/svg';
     let currentSuggestions = [];
     let openTimer = null;
+    let hoverCloseTimer = null;
+    let openSource = null;
+    let pointerOverButton = false;
+    let pointerOverPopover = false;
+    const hoverMedia = window.matchMedia('(hover: hover) and (pointer: fine)');
 
     const iconPaths = {
         free_slot_same_day: ['M16 2v4M8 2v4M3 9h18M12 12v4l2 1'],
@@ -194,8 +199,40 @@ document.addEventListener('DOMContentLoaded', async () => {
         popover.style.setProperty('--lumi-caret-left', `${caretX}px`);
     }
 
-    function openPopover() {
-        if (!popover || currentSuggestions.length === 0) return;
+    function hasCompetingDropdown() {
+        return document.documentElement.classList.contains('is-user-mobile-drawer-open')
+            || Boolean(document.querySelector(
+                '.user-credit-badge:hover, .user-credit-badge:focus-within, '
+                + '.user-notification-bell[aria-expanded="true"], '
+                + '[data-user-header-dropdown][aria-expanded="true"], '
+                + '[data-user-header-dropdown]:not([hidden])',
+            ));
+    }
+
+    function clearHoverCloseTimer() {
+        window.clearTimeout(hoverCloseTimer);
+        hoverCloseTimer = null;
+    }
+
+    function scheduleHoverClose() {
+        clearHoverCloseTimer();
+        if (openSource !== 'hover') return;
+        hoverCloseTimer = window.setTimeout(() => {
+            hoverCloseTimer = null;
+            if (openSource === 'hover' && !pointerOverButton && !pointerOverPopover) {
+                closePopover(false);
+            }
+        }, 200);
+    }
+
+    function openPopover(source = 'auto') {
+        if (!popover || currentSuggestions.length === 0 || hasCompetingDropdown()) return;
+        if (source !== 'auto') {
+            window.clearTimeout(openTimer);
+            openTimer = null;
+        }
+        clearHoverCloseTimer();
+        openSource = source;
         popover.hidden = false;
         popover.setAttribute('aria-hidden', 'false');
         lumiButton?.setAttribute('aria-expanded', 'true');
@@ -209,6 +246,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     function closePopover(returnFocus = false) {
         window.clearTimeout(openTimer);
         openTimer = null;
+        clearHoverCloseTimer();
+        openSource = null;
         if (!popover || popover.hidden) return;
         popover.classList.remove('is-open');
         popover.hidden = true;
@@ -311,6 +350,41 @@ document.addEventListener('DOMContentLoaded', async () => {
     closeButton?.addEventListener('click', () => closePopover(true));
     dismissButton?.addEventListener('click', dismissPrimarySuggestion);
 
+    lumiButton?.addEventListener('click', (event) => {
+        event.preventDefault();
+        if (currentSuggestions.length === 0) {
+            const destination = lumiButton.dataset.href;
+            if (destination) window.location.assign(destination);
+            return;
+        }
+        if (!popover.hidden) {
+            closePopover(false);
+            return;
+        }
+        openPopover('click');
+    });
+
+    if (lumiButton) {
+        lumiButton.addEventListener('mouseenter', () => {
+            pointerOverButton = true;
+            clearHoverCloseTimer();
+            if (hoverMedia.matches && popover?.hidden) openPopover('hover');
+        });
+        lumiButton.addEventListener('mouseleave', () => {
+            pointerOverButton = false;
+            scheduleHoverClose();
+        });
+    }
+
+    popover?.addEventListener('mouseenter', () => {
+        pointerOverPopover = true;
+        clearHoverCloseTimer();
+    });
+    popover?.addEventListener('mouseleave', () => {
+        pointerOverPopover = false;
+        scheduleHoverClose();
+    });
+
     popover?.addEventListener('click', (event) => {
         const target = event.target instanceof Element ? event.target : null;
         if (target?.closest('[data-lumi-cta], [data-lumi-see-all]')) {
@@ -322,9 +396,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.addEventListener('click', (event) => {
         const target = event.target instanceof Element ? event.target : null;
         if (!target) return;
-        if (target.closest('[data-user-lumi-button]')) {
-            closePopover(false);
-        } else if (popover && !popover.hidden && !popover.contains(target)) {
+        if (target.closest('[data-user-lumi-button]')) return;
+        if (popover && !popover.hidden && !popover.contains(target)) {
             closePopover(false);
         }
     }, true);
@@ -345,11 +418,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         const suggestions = Array.isArray(payload.suggestions) ? payload.suggestions : [];
         if (badge) badge.hidden = !payload.has_unseen || window.location.pathname === '/lumi';
 
-        if (payload.show_login_popover === true
+        const hasPopoverSuggestions = window.location.pathname !== '/lumi'
             && suggestions.length > 0
-            && window.location.pathname !== '/lumi'
-            && renderPopover(suggestions)) {
-            openTimer = window.setTimeout(openPopover, 600);
+            && renderPopover(suggestions);
+        if (hasPopoverSuggestions && payload.show_login_popover === true) {
+            if (hoverMedia.matches && pointerOverButton) {
+                openPopover('hover');
+            } else {
+                openTimer = window.setTimeout(() => {
+                    openTimer = null;
+                    openPopover('auto');
+                }, 600);
+            }
+        } else if (hasPopoverSuggestions && hoverMedia.matches && pointerOverButton) {
+            openPopover('hover');
         }
     } catch (_) {
         if (badge) badge.hidden = true;

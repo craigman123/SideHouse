@@ -34,7 +34,15 @@ class UserLumiPagesTest extends TestCase
         $this->assertLessThan($lumiLink, $themeButtonEnd);
         $this->assertLessThan($whatsNew, $overview);
         $response->assertSee('data-user-lumi-button', false)
-            ->assertSee('data-href="/lumi"', false);
+            ->assertSee('data-href="/lumi"', false)
+            ->assertSee('aria-expanded="false"', false)
+            ->assertSee('data-lumi-popover-close', false)
+            ->assertSee('data-lumi-not-interested', false)
+            ->assertSee('data-lumi-see-all', false);
+        preg_match_all('/\sdata-user-lumi-button(?:\s|>)/', $html, $buttonMatches);
+        preg_match_all('/\sdata-lumi-popover(?:\s|>)/', $html, $popoverMatches);
+        $this->assertCount(1, $buttonMatches[0]);
+        $this->assertCount(1, $popoverMatches[0]);
         $response->assertSee('Your Artificial Assistant')->assertSee('aria-current="page"', false);
     }
 
