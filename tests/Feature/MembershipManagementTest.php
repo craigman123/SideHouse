@@ -64,6 +64,7 @@ class MembershipManagementTest extends TestCase
         string $status
     ): void {
         $card = $this->membershipCardMarkup($response, $title);
+        $this->assertStringContainsString('data-expiry-status="'.$status.'"', $card);
         $labels = [
             'active' => 'Active',
             'expiring-soon' => 'Expiring soon',
@@ -575,8 +576,9 @@ class MembershipManagementTest extends TestCase
 
         $this->assertIsString($css);
         $this->assertStringContainsString('.membership-card--coupon', $css);
-        $this->assertStringContainsString('clip-path: polygon(', $css);
+        $this->assertStringContainsString('--coupon-shape-mask:', $css);
         $this->assertStringContainsString('.membership-card--card', $css);
+        $this->assertStringContainsString('grid-column: 1 / -1;', $css);
         $this->assertStringContainsString('@media (max-width: 420px)', $css);
     }
 

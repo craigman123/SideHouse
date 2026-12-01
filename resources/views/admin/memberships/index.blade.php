@@ -66,7 +66,9 @@
                         'membership-card--coupon' => $membershipPlan->type === 'coupon',
                         'membership-card--card' => $membershipPlan->type === 'card',
                         'membership-card--unset' => $membershipPlan->type === null,
-                        'membership-card--inactive' => $membershipPlan->status === 'inactive',
+                        'membership-card--inactive' => $membershipPlan->status === 'inactive' && $membershipPlan->expiry_status !== 'expired',
+                        'membership-card--expiring-soon' => $membershipPlan->expiry_status === 'expiring-soon',
+                        'membership-card--expired' => $membershipPlan->expiry_status === 'expired',
                     ])
                         role="button"
                         tabindex="0"
@@ -82,6 +84,8 @@
                         data-discount-value="{{ $planData['discountValue'] }}"
                         data-players="{{ $planData['players'] }}"
                         data-expiry-date="{{ $planData['expiryDate'] }}"
+                        data-expiry-status="{{ $membershipPlan->expiry_status }}"
+                        data-expiry-days="{{ $membershipPlan->expiry_days_remaining ?? '' }}"
                         data-status="{{ $planData['status'] }}"
                         data-status-label="{{ $membershipPlan->status_badge_label }}"
                         data-members-count="{{ $currentMembersCount }}"
@@ -118,7 +122,7 @@
                         <div class="membership-card-content">
                             <div class="membership-card-title-row">
                                 <h2 class="membership-card-title">{{ $membershipPlan->name }}</h2>
-                                @if ($membershipPlan->status === 'inactive')
+                                @if ($membershipPlan->status === 'inactive' && $membershipPlan->expiry_status !== 'expired')
                                     <span class="membership-card-inactive-label">Inactive</span>
                                 @endif
                             </div>
@@ -129,8 +133,35 @@
                                     ₱{{ number_format((float) $membershipPlan->discount_value, 2) }} off
                                 @endif
                             </p>
-                            <p class="membership-card-expiry">{{ $membershipPlan->expiry_date?->format('M j, Y') ?? 'No expiry' }}</p>
+                            <p class="membership-card-expiry">
+                                @if ($membershipPlan->expiry_status === 'expiring-soon')
+                                    <svg class="membership-card-expiry-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <circle cx="8" cy="8" r="6"></circle>
+                                        <path d="M8 4.5V8l2.25 1.5"></path>
+                                    </svg>
+                                @endif
+                                <span>{{ $membershipPlan->expiry_date?->format('M j, Y') ?? 'No expiry' }}</span>
+                            </p>
+                            @if ($membershipPlan->type === 'card')
+                                <div class="membership-card-decorations" aria-hidden="true">
+                                    <span class="membership-card-decorations-chip">
+                                        <svg viewBox="0 0 32 22" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+                                            <rect x="1" y="1" width="30" height="20" rx="4"></rect>
+                                            <path d="M11 1v20M21 1v20M1 8h10m0 6h10m0-6h10"></path>
+                                        </svg>
+                                    </span>
+                                    <svg class="membership-card-decorations-contactless" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                                        <path d="M6 7a4 4 0 0 1 0 6"></path>
+                                        <path d="M9 4a8 8 0 0 1 0 12"></path>
+                                        <path d="M12 2a11 11 0 0 1 0 16"></path>
+                                    </svg>
+                                    <span class="membership-card-wordmark">SIDE HOUSE</span>
+                                </div>
+                            @endif
                         </div>
+                        @if ($membershipPlan->expiry_status === 'expired')
+                            <span class="membership-card-expired-overlay" aria-hidden="true"><span>EXPIRED</span></span>
+                        @endif
                     </article>
                 @endforeach
             </div>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreMembershipPlanRequest;
 use App\Models\MembershipPlan;
+use App\Support\MembershipPlanExpiry;
 use App\Support\QrCodeGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -13,8 +14,6 @@ use Illuminate\View\View;
 
 class MembershipPlanController extends Controller
 {
-    private const EXPIRING_SOON_DAYS = 7;
-
     public function adminIndex(): View
     {
         return $this->index(
@@ -113,12 +112,7 @@ class MembershipPlanController extends Controller
     private function membershipPlans(): Collection
     {
         $timezone = config('app.timezone');
-        $now = now($timezone);
-        $today = $now->toDateString();
-        $expiringSoonCutoff = $now->copy()
-            ->startOfDay()
-            ->addDays(self::EXPIRING_SOON_DAYS)
-            ->endOfDay();
+        $today = now($timezone)->toDateString();
 
         return MembershipPlan::query()
             ->withCount('memberships')
@@ -140,32 +134,26 @@ class MembershipPlanController extends Controller
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->get()
-            ->map(function (MembershipPlan $membershipPlan) use ($now, $timezone, $expiringSoonCutoff) {
-                $expiryAtEndOfDay = $membershipPlan->expiry_date
-                    ?->copy()
-                    ->setTimezone($timezone)
-                    ->endOfDay();
-                $expiryStatus = 'active';
-
-                if ($expiryAtEndOfDay?->lt($now)) {
-                    $expiryStatus = 'expired';
-                } elseif ($expiryAtEndOfDay?->lte($expiringSoonCutoff)) {
-                    $expiryStatus = 'expiring-soon';
-                }
+            ->map(function (MembershipPlan $membershipPlan) {
+                $expiry = MembershipPlanExpiry::resolve($membershipPlan->expiry_date);
+                $expiryStatus = $expiry['status'];
 
                 $membershipPlan->setAttribute('expiry_status', $expiryStatus);
+                $membershipPlan->setAttribute('expiry_days_remaining', $expiry['days_remaining']);
                 $membershipPlan->setAttribute('expiry_status_label', [
                     'active' => 'Active',
                     'expiring-soon' => 'Expiring soon',
                     'expired' => 'Expired',
                 ][$expiryStatus]);
-                $statusLabel = $membershipPlan->status === 'inactive'
-                    ? 'Inactive'
-                    : $membershipPlan->expiry_status_label;
+                $statusLabel = $expiryStatus === 'expired'
+                    ? 'Expired'
+                    : ($membershipPlan->status === 'inactive' ? 'Inactive' : $membershipPlan->expiry_status_label);
                 $membershipPlan->setAttribute('status_badge_label', $statusLabel);
                 $membershipPlan->setAttribute(
                     'status_badge_class',
-                    $membershipPlan->status === 'inactive' ? 'inactive' : $expiryStatus
+                    $expiryStatus !== 'expired' && $membershipPlan->status === 'inactive'
+                        ? 'inactive'
+                        : $expiryStatus
                 );
                 $membershipPlan->setAttribute('qr_svg', QrCodeGenerator::svg($this->qrPayload([
                     'type' => $membershipPlan->type,
