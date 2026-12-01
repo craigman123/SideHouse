@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Support\GuardSessionState;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
@@ -117,6 +118,90 @@ class MultiGuardAuthLanesTest extends TestCase
         Auth::forgetGuards();
         $this->assertSame($admin->user_id, Auth::guard('admin')->user()?->user_id);
         $this->assertSame($customer->user_id, Auth::guard('customer')->user()?->user_id);
+    }
+
+    public function test_view_as_dashboard_keeps_admin_identity_when_customer_guard_is_authenticated(): void
+    {
+        $admin = $this->user('admin');
+        $admin->forceFill(['mfa_admin_disabled_until' => now()->addHour()])->save();
+        $customer = $this->user('user');
+
+        $this->postJson('/login', [
+            'username' => $admin->username,
+            'password' => 'password',
+        ])->assertOk();
+        $this->post('/switch-access', ['role' => 'customer'])
+            ->assertRedirect('/user/dashboard')
+            ->assertSessionHas(GuardSessionState::key('view_as', 'admin'), 'customer');
+
+        $this->postJson('/login', [
+            'username' => $customer->username,
+            'password' => 'password',
+        ])->assertOk();
+
+        Auth::forgetGuards();
+        $this->assertSame($admin->user_id, Auth::guard('admin')->user()?->user_id);
+        $this->assertSame($customer->user_id, Auth::guard('customer')->user()?->user_id);
+
+        $this->get('/dashboard')->assertOk()->assertSee($admin->name, false);
+        $this->get('/user/dashboard')->assertOk()
+            ->assertSee('Good Day, Admin')
+            ->assertSee('This is your own admin account.')
+            ->assertDontSee('Good Day, User');
+        $this->get('/my-dashboard')->assertOk()
+            ->assertSee('Good Day, User')
+            ->assertDontSee('Good Day, Admin');
+    }
+
+    public function test_customer_without_admin_view_as_keeps_own_pages_and_cannot_open_admin_pages(): void
+    {
+        $customer = $this->user('user');
+
+        $this->postJson('/login', [
+            'username' => $customer->username,
+            'password' => 'password',
+        ])->assertOk();
+
+        $this->get('/my-dashboard')->assertOk()
+            ->assertSee('Good Day, User')
+            ->assertDontSee('data-switch-access', false);
+        $this->get('/user/dashboard')->assertOk()
+            ->assertSee('Good Day, User')
+            ->assertDontSee('data-switch-access', false);
+        $this->get('/dashboard')->assertRedirect(route('admin.login'));
+    }
+
+    public function test_disabling_multi_guard_keeps_single_guard_login_replacement(): void
+    {
+        $originalMultiGuard = config('auth.multi_guard');
+        config(['auth.multi_guard' => false]);
+        Auth::shouldUse('web');
+
+        try {
+            $admin = $this->user('admin');
+            $admin->forceFill(['mfa_admin_disabled_until' => now()->addHour()])->save();
+            $customer = $this->user('user');
+
+            $this->postJson('/login', [
+                'username' => $admin->username,
+                'password' => 'password',
+            ])->assertOk();
+            $this->assertSame($admin->user_id, Auth::guard('web')->user()?->user_id);
+
+            $this->postJson('/login', [
+                'username' => $customer->username,
+                'password' => 'password',
+            ])->assertOk();
+
+            Auth::forgetGuards();
+            $this->assertSame($customer->user_id, Auth::guard('web')->user()?->user_id);
+            $this->assertNull(Auth::guard('admin')->user());
+            $this->get('/my-dashboard')->assertOk()->assertSee('Good Day, User');
+            $this->get('/dashboard')->assertForbidden();
+        } finally {
+            config(['auth.multi_guard' => $originalMultiGuard]);
+            Auth::shouldUse('web');
+        }
     }
 
     public function test_auth_csrf_mismatches_return_json_or_friendly_redirects_in_both_guard_modes(): void

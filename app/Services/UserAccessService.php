@@ -21,6 +21,15 @@ class UserAccessService
         $realRole = $this->realRole($user);
         $isCurrentActor = (int) $request->user()?->user_id === (int) $user->user_id;
 
+        if (
+            config('auth.multi_guard')
+            && $isCurrentActor
+            && $realRole === 'admin'
+            && $request->routeIs('admin.dashboard')
+        ) {
+            return 'admin';
+        }
+
         return $this->roleForView($realRole, $isCurrentActor, $request);
     }
 

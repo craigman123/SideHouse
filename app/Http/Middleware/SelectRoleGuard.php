@@ -120,6 +120,17 @@ class SelectRoleGuard
             return $guard;
         }
 
+        if ($guard === 'customer' && $route->getName() === 'user.dashboard.view-as') {
+            $admin = Auth::guard('admin')->user();
+            $viewAs = $request->hasSession()
+                ? $request->session()->get(GuardSessionState::key('view_as', 'admin'))
+                : null;
+
+            if ($admin?->role === 'admin' && $viewAs === 'customer') {
+                return 'admin';
+            }
+        }
+
         if (Auth::guard($guard)->check()) {
             return $guard;
         }
