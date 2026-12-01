@@ -145,7 +145,16 @@
                 ...(options.headers || {}),
             },
         });
-        const payload = await response.json().catch(() => ({}));
+        const contentType = response.headers.get('content-type') || '';
+        const payload = contentType.includes('application/json')
+            ? await response.json().catch(() => ({}))
+            : {};
+        if (response.status === 419 || response.redirected) {
+            const error = new Error(payload.message || 'Your page expired. Please reload and try again.');
+            error.status = 419;
+            error.payload = payload;
+            throw error;
+        }
         if (!response.ok) {
             const validation = payload.errors ? Object.values(payload.errors).flat()[0] : null;
             const error = new Error(validation || payload.message || `Request failed (${response.status}).`);
@@ -1219,6 +1228,9 @@
         } catch (actionError) {
             mfaError.textContent = actionError.message;
             mfaError.hidden = false;
+            if (actionError.status === 419) {
+                window.setTimeout(() => window.location.reload(), 1800);
+            }
         } finally {
             mfaSubmit.disabled = false;
         }

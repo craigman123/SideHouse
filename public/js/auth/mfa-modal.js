@@ -44,7 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 },
             });
 
-            const data = await res.json();
+            const data = await window.SideHouseAuthSession.readJson(res);
             updateCsrfToken(data.csrf_token);
 
             if (!res.ok) {
@@ -81,8 +81,10 @@ document.addEventListener('DOMContentLoaded', () => {
             submitBtn.textContent = 'Redirecting…';
             window.location.href = safeRedirectPath(data.redirect, redirectFallback);
         } catch (err) {
-            console.error(err);
-            showToast('Something went wrong. Please try again.', 'error');
+            if (!window.SideHouseAuthSession.handleExpired(err)) {
+                console.error(err);
+                showToast(err.message || 'Unable to complete login. Please try again.', 'error');
+            }
             submitBtn.disabled = false;
             submitBtn.textContent = 'Log In';
         }
@@ -97,25 +99,32 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ---------- Setup Modal ----------
     async function openSetupModal() {
-        const res = await fetch(loginForm.dataset.mfaSetupInitUrl, {
-            method: 'POST',
-            headers: {
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                'Accept': 'application/json',
-            },
-        });
+        try {
+            const res = await fetch(loginForm.dataset.mfaSetupInitUrl, {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    'Accept': 'application/json',
+                },
+            });
 
-        const data = await res.json();
+            const data = await window.SideHouseAuthSession.readJson(res);
 
-        const wrapper = document.getElementById('mfa-qr-image');
-        wrapper.innerHTML = data.qrCodeSvg;
-        document.getElementById('mfa-secret').textContent = data.secret;
+            const wrapper = document.getElementById('mfa-qr-image');
+            wrapper.innerHTML = data.qrCodeSvg;
+            document.getElementById('mfa-secret').textContent = data.secret;
 
-        document.getElementById('mfa-modal-title').textContent = 'Set up Two-Factor Authentication';
-        setupView.classList.remove('hidden');
-        challengeView.classList.add('hidden');
-        recoveryView.classList.add('hidden');
-        modal.classList.remove('hidden');
+            document.getElementById('mfa-modal-title').textContent = 'Set up Two-Factor Authentication';
+            setupView.classList.remove('hidden');
+            challengeView.classList.add('hidden');
+            recoveryView.classList.add('hidden');
+            modal.classList.remove('hidden');
+        } catch (err) {
+            if (!window.SideHouseAuthSession.handleExpired(err)) {
+                console.error(err);
+                showToast(err.message || 'Unable to load MFA setup. Please try again.', 'error');
+            }
+        }
     }
 
     document.getElementById('mfa-setup-form').addEventListener('submit', async (e) => {
@@ -140,7 +149,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 body: JSON.stringify({ code }),
             });
 
-            const data = await res.json();
+            const data = await window.SideHouseAuthSession.readJson(res);
             updateCsrfToken(data.csrf_token);
 
             if (!res.ok) {
@@ -171,9 +180,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 window.location.href = safeRedirectPath(data.redirect, redirectFallback);
             };
         } catch (err) {
-            console.error(err);
-            errorEl.textContent = 'Something went wrong. Please try again.';
-            errorEl.classList.remove('hidden');
+            if (!window.SideHouseAuthSession.handleExpired(err)) {
+                console.error(err);
+                errorEl.textContent = err.message || 'Unable to enable MFA. Please try again.';
+                errorEl.classList.remove('hidden');
+            }
             setupSubmitBtn.disabled = false;
             setupSubmitBtn.textContent = originalLabel;
         }
@@ -216,7 +227,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 body: JSON.stringify({ code }),
             });
 
-            const data = await res.json();
+            const data = await window.SideHouseAuthSession.readJson(res);
             updateCsrfToken(data.csrf_token);
 
             if (!res.ok) {
@@ -230,9 +241,11 @@ document.addEventListener('DOMContentLoaded', () => {
             verifyBtn.textContent = 'Redirecting to dashboard…';
             window.location.href = safeRedirectPath(data.redirect, redirectFallback);
         } catch (err) {
-            console.error(err);
-            errorEl.textContent = 'Something went wrong. Please try again.';
-            errorEl.classList.remove('hidden');
+            if (!window.SideHouseAuthSession.handleExpired(err)) {
+                console.error(err);
+                errorEl.textContent = err.message || 'Unable to verify MFA. Please try again.';
+                errorEl.classList.remove('hidden');
+            }
             verifyBtn.disabled = false;
             verifyBtn.textContent = originalLabel;
         }
