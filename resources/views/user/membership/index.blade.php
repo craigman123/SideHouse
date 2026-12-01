@@ -1,0 +1,186 @@
+@extends('layouts.user')
+
+@section('title', 'Membership | Side House')
+@section('page-title', 'Memberships')
+@section('page-class', 'user-membership-page')
+
+@push('styles')
+    <link rel="stylesheet" href="{{ asset('css/user/membership.css') }}?v={{ filemtime(public_path('css/user/membership.css')) }}">
+@endpush
+
+@section('content')
+    <div class="membership-page">
+        @if ($profile)
+            <section class="membership-summary" aria-labelledby="membership-summary-title">
+                <div class="membership-summary-heading">
+                    <span class="membership-summary-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 3 19 6v5c0 4.5-2.8 8-7 10-4.2-2-7-5.5-7-10V6l7-3Z"/>
+                            <path d="m9 12 2 2 4-4"/>
+                        </svg>
+                    </span>
+                    <div>
+                        <p class="membership-eyebrow">Status</p>
+                        <h2 id="membership-summary-title">Member</h2>
+                    </div>
+                </div>
+
+                <div class="membership-preferences">
+                    <section class="membership-preference" aria-labelledby="membership-skill-title">
+                        <h3 id="membership-skill-title">Skill level</h3>
+                        <span class="membership-chip">{{ $skillLevels[$profile->skill_level] ?? ucfirst($profile->skill_level) }}</span>
+                    </section>
+                    <section class="membership-preference" aria-labelledby="membership-days-title">
+                        <h3 id="membership-days-title">Playing days</h3>
+                        <div class="membership-chips">
+                            @foreach ($profile->days as $day)
+                                <span class="membership-chip">{{ $playingDays[$day->weekday] ?? '' }}</span>
+                            @endforeach
+                        </div>
+                    </section>
+                </div>
+            </section>
+
+            <section class="open-plays" aria-labelledby="open-plays-title">
+                <div class="open-plays-heading">
+                    <div>
+                        <p class="membership-eyebrow">Play together</p>
+                        <h2 id="open-plays-title">Current open plays</h2>
+                    </div>
+                    <span class="open-plays-window">Next 30 days</span>
+                </div>
+
+                @if (empty($openPlays))
+                    <p class="open-plays-empty">No open plays right now.</p>
+                @else
+                    <div class="open-plays-list">
+                        @foreach ($openPlays as $openPlay)
+                            <article class="open-play-item">
+                                <div class="open-play-date">
+                                    <span class="open-play-date-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                            <rect x="3" y="5" width="18" height="16" rx="2"/>
+                                            <path d="M16 3v4M8 3v4M3 10h18"/>
+                                        </svg>
+                                    </span>
+                                    <div>
+                                        <h3>{{ $openPlay['title'] }}</h3>
+                                        <p>{{ $openPlay['date_label'] }} · {{ $openPlay['time_label'] }}</p>
+                                    </div>
+                                </div>
+                                <dl class="open-play-details">
+                                    <div>
+                                        <dt>Court</dt>
+                                        <dd>{{ $openPlay['court_label'] }}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Price per player</dt>
+                                        <dd>
+                                            @if ($openPlay['price_per_player'] == 0)
+                                                Free
+                                            @else
+                                                ₱{{ number_format($openPlay['price_per_player'], 2) }}
+                                            @endif
+                                        </dd>
+                                    </div>
+                                    <div class="open-play-capacity">
+                                        <dt>Availability</dt>
+                                        <dd>
+                                            <span>{{ $openPlay['spots_left'] }} of {{ $openPlay['max_players'] }} left</span>
+                                            @if ($openPlay['is_full'])
+                                                <span class="open-play-full">Full</span>
+                                            @endif
+                                        </dd>
+                                    </div>
+                                </dl>
+                            </article>
+                        @endforeach
+                    </div>
+                @endif
+            </section>
+        @else
+            <section class="membership-empty-state" aria-labelledby="membership-empty-title">
+                <span class="membership-empty-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="9" cy="8" r="4"/>
+                        <path d="M2.5 21v-1a6.5 6.5 0 0 1 13 0v1M19 8v6M16 11h6"/>
+                    </svg>
+                </span>
+                <h2 id="membership-empty-title">Not a member yet</h2>
+                <p>Join Side House to see upcoming open plays.</p>
+                <button class="membership-button" type="button" data-membership-open>Be a member</button>
+            </section>
+
+            <div class="membership-modal-overlay" id="membershipJoinModal" role="presentation" aria-hidden="true" hidden>
+                <section class="membership-modal" role="dialog" aria-modal="true" aria-labelledby="membership-modal-title" aria-describedby="membership-modal-description">
+                    <header class="membership-modal-header">
+                        <div>
+                            <p class="membership-eyebrow">Side House community</p>
+                            <h2 id="membership-modal-title">Become a member</h2>
+                        </div>
+                        <button class="membership-modal-close" type="button" data-membership-close aria-label="Close membership form">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                                <path d="m6 6 12 12M18 6 6 18"/>
+                            </svg>
+                        </button>
+                    </header>
+                    <p class="membership-modal-description" id="membership-modal-description">Tell us a little about how you like to play.</p>
+
+                    <form class="membership-form" data-membership-form action="{{ route('user.membership.store') }}" method="POST" novalidate>
+                        @csrf
+                        <div class="membership-field">
+                            <label for="membershipSkillLevel">Skill level</label>
+                            <select id="membershipSkillLevel" name="skill_level" required aria-invalid="false" aria-describedby="membershipSkillLevelError">
+                                <option value="">Choose your level</option>
+                                @foreach ($skillLevels as $value => $label)
+                                    <option value="{{ $value }}">{{ $label }}</option>
+                                @endforeach
+                            </select>
+                            <span class="membership-field-error" id="membershipSkillLevelError" data-error-for="skill_level" role="alert" hidden></span>
+                        </div>
+
+                        <fieldset class="membership-field membership-days-field" data-error-control="playing_days" aria-invalid="false" aria-describedby="membershipPlayingDaysError">
+                            <legend>Playing days <span>Choose at least one</span></legend>
+                            <div class="membership-day-options">
+                                @foreach ($playingDays as $weekday => $label)
+                                    <label class="membership-day-option">
+                                        <input type="checkbox" name="playing_days[]" value="{{ $weekday }}">
+                                        <span>{{ $label }}</span>
+                                    </label>
+                                @endforeach
+                            </div>
+                            <span class="membership-field-error" id="membershipPlayingDaysError" data-error-for="playing_days" role="alert" hidden></span>
+                        </fieldset>
+
+                        <div class="membership-field">
+                            <label for="membershipContactName">Name</label>
+                            <input id="membershipContactName" name="name" type="text" value="{{ auth()->user()->name }}" maxlength="255" autocomplete="name" required aria-invalid="false" aria-describedby="membershipNameError">
+                            <span class="membership-field-error" id="membershipNameError" data-error-for="name" role="alert" hidden></span>
+                        </div>
+
+                        <div class="membership-field">
+                            <label for="membershipContactPhone">Phone number</label>
+                            <input id="membershipContactPhone" name="phone_number" type="tel" value="{{ auth()->user()->phone_number ?? '' }}" maxlength="30" placeholder="09XX XXX XXXX" autocomplete="tel" required aria-invalid="false" aria-describedby="membershipPhoneError">
+                            <span class="membership-field-error" id="membershipPhoneError" data-error-for="phone_number" role="alert" hidden></span>
+                        </div>
+
+                        <div class="membership-field">
+                            <label for="membershipContactEmail">Email</label>
+                            <input id="membershipContactEmail" name="email" type="email" value="{{ auth()->user()->email }}" maxlength="255" autocomplete="email" required aria-invalid="false" aria-describedby="membershipEmailError">
+                            <span class="membership-field-error" id="membershipEmailError" data-error-for="email" role="alert" hidden></span>
+                        </div>
+
+                        <button class="membership-button membership-submit" type="submit" data-membership-submit>Join Side House</button>
+                    </form>
+                </section>
+            </div>
+        @endif
+    </div>
+
+    <div class="toast-container membership-toast-container" id="membershipToastContainer" aria-live="polite" aria-atomic="false"></div>
+    <div id="membershipFlash" data-success="{{ session('success', '') }}" hidden></div>
+@endsection
+
+@push('scripts')
+    <script src="{{ asset('js/user/membership.js') }}?v={{ filemtime(public_path('js/user/membership.js')) }}" defer></script>
+@endpush

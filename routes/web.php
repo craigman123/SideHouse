@@ -21,6 +21,7 @@ use App\Http\Controllers\Guest\PaymongoQrPhController;
 use App\Http\Controllers\Guest\PaymentReceiptController;
 use App\Http\Controllers\User\FeedbackController;
 use App\Http\Controllers\User\LumiController;
+use App\Http\Controllers\User\MembershipProfileController;
 use App\Http\Controllers\User\NotificationController;
 use App\Http\Controllers\User\User_UserController;
 use App\Http\Controllers\User\UserDashboardController;
@@ -413,6 +414,10 @@ Route::middleware(['auth', 'admin.mfa', 'customer.only', 'customer.mfa', 'thrott
         ->name('user.lumi.suggestions');
     Route::post('/lumi/dismiss', [LumiController::class, 'dismiss'])->name('user.lumi.dismiss');
     Route::get('/whats-new', [LumiController::class, 'whatsNew'])->name('user.whats-new');
+    Route::get('/my-membership', [MembershipProfileController::class, 'index'])->name('user.membership');
+    Route::post('/my-membership', [MembershipProfileController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('user.membership.store');
 
     // Book a court
     Route::get('/book', [User_UserController::class, 'createBooking'])->name('book.index');

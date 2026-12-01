@@ -1,0 +1,357 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Booking;
+use App\Models\Court;
+use App\Models\CourtBlock;
+use App\Models\MembershipProfile;
+use App\Models\User;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class MembershipProfileTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function makeUser(string $role = 'user'): User
+    {
+        static $sequence = 0;
+        $sequence++;
+
+        return User::create([
+            'username' => "membership-profile-{$role}-{$sequence}",
+            'name' => ucfirst($role).' Member',
+            'email' => "membership-profile-{$role}-{$sequence}@example.test",
+            'phone_number' => '09123456789',
+            'password' => 'password',
+            'role' => $role,
+            'access_version' => 1,
+        ]);
+    }
+
+    private function signIn(User $user, array $extraSession = []): self
+    {
+        return $this->actingAs($user)->withSession(array_merge([
+            'access_version_user_id' => $user->user_id,
+            'access_version' => (int) $user->access_version,
+            'mfa_passed_at' => now()->timestamp,
+            'mfa_passed_user_id' => $user->user_id,
+        ], $extraSession));
+    }
+
+    private function validProfile(): array
+    {
+        return [
+            'skill_level' => 'intermediate',
+            'playing_days' => [1, 6],
+            'name' => 'Sample Player',
+            'phone_number' => '09123456789',
+            'email' => 'sample-player@example.test',
+        ];
+    }
+
+    private function makeCourt(string $name): Court
+    {
+        return Court::create([
+            'name' => $name,
+            'width' => 10,
+            'length' => 20,
+            'hourly_rate' => 500,
+            'status' => 'active',
+        ]);
+    }
+
+    private function makeOpenPlay(
+        User $creator,
+        ?int $courtId,
+        string $date,
+        string $start,
+        int $maxPlayers,
+        float $price,
+        string $title,
+    ): CourtBlock {
+        return CourtBlock::create([
+            'court_id' => $courtId,
+            'type' => 'open_play',
+            'title' => $title,
+            'block_date' => $date,
+            'start_time' => $start,
+            'end_time' => Carbon::parse($start)->addHour()->format('H:i:s'),
+            'created_by' => $creator->user_id,
+            'max_players' => $maxPlayers,
+            'price_per_player' => $price,
+        ]);
+    }
+
+    private function addBooking(User $user, Court $court, string $date, string $start): void
+    {
+        Booking::create([
+            'user_id' => $user->user_id,
+            'customer_name' => $user->name,
+            'email' => $user->email,
+            'court_id' => $court->id,
+            'date' => $date,
+            'start_time' => $start,
+            'end_time' => Carbon::parse($start)->addHour()->format('H:i:s'),
+            'status' => 'paid',
+        ]);
+    }
+
+    private function createProfile(User $user): MembershipProfile
+    {
+        $profile = MembershipProfile::create([
+            'user_id' => $user->user_id,
+            'skill_level' => 'beginner',
+            'contact_name' => $user->name,
+            'contact_email' => $user->email,
+            'contact_phone' => $user->phone_number,
+            'joined_at' => now(),
+        ]);
+        $profile->days()->create(['weekday' => 1]);
+
+        return $profile;
+    }
+
+    public function test_membership_nav_links_and_nonmember_empty_state(): void
+    {
+        $user = $this->makeUser();
+
+        $this->signIn($user)
+            ->get(route('user.membership'))
+            ->assertOk()
+            ->assertSee('Be a member')
+            ->assertSee('Not a member yet')
+            ->assertDontSee('No open plays right now.');
+        $this->assertMatchesRegularExpression(
+            '/<a href="'.preg_quote(route('user.membership'), '/').'" class="active"\s+aria-current="page"\s+aria-label="Memberships" title="Memberships"/',
+            $this->get(route('user.membership'))->getContent(),
+        );
+
+        $this->get(route('user.feedback.index'))
+            ->assertOk()
+            ->assertSee('Feedback and Suggestions')
+            ->assertDontSee('href="'.route('user.membership').'" class="active"', false);
+        $this->assertMatchesRegularExpression(
+            '/<a href="'.preg_quote(route('user.feedback.index'), '/').'" class="active"\s+aria-current="page"\s+aria-label="Feedback and Suggestions" title="Feedback and Suggestions"/',
+            $this->get(route('user.feedback.index'))->getContent(),
+        );
+    }
+
+    public function test_guest_is_redirected_and_users_see_member_state_after_signing_up(): void
+    {
+        $this->get(route('user.membership'))->assertRedirect(route('login'));
+
+        $user = $this->makeUser();
+        $this->signIn($user)->get(route('user.membership'))
+            ->assertOk()
+            ->assertSee('Be a member')
+            ->assertSee('data-membership-open', false);
+
+        $this->postJson(route('user.membership.store'), $this->validProfile())
+            ->assertCreated()
+            ->assertJsonPath('message', 'You are now a Side House member.');
+
+        $this->get(route('user.membership'))
+            ->assertOk()
+            ->assertSee('Current open plays')
+            ->assertSee('Member')
+            ->assertSee('Intermediate')
+            ->assertSee('Monday')
+            ->assertSee('Saturday')
+            ->assertSee('No open plays right now.')
+            ->assertDontSee('Be a member');
+
+        $this->assertDatabaseHas('membership_profiles', [
+            'user_id' => $user->user_id,
+            'contact_name' => 'Sample Player',
+            'contact_email' => 'sample-player@example.test',
+        ]);
+        $this->assertDatabaseCount('membership_profile_days', 2);
+        $this->assertDatabaseCount('memberships', 0);
+        $this->assertDatabaseCount('membership_plans', 0);
+    }
+
+    public function test_profile_validation_rejects_unlisted_values_and_invalid_contacts(): void
+    {
+        $user = $this->makeUser();
+        $invalidProfiles = [
+            [['skill_level' => 'expert'], 'skill_level'],
+            [['playing_days' => []], 'playing_days'],
+            [['phone_number' => '1------'], 'phone_number'],
+            [['email' => 'not-an-email'], 'email'],
+        ];
+
+        foreach ($invalidProfiles as [$overrides, $field]) {
+            $this->signIn($user)
+                ->postJson(route('user.membership.store'), array_merge($this->validProfile(), $overrides))
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors($field);
+        }
+
+        $this->assertDatabaseCount('membership_profiles', 0);
+    }
+
+    public function test_repeated_submission_returns_existing_profile_without_duplicate_days(): void
+    {
+        $user = $this->makeUser();
+        $payload = $this->validProfile();
+
+        $this->signIn($user)->postJson(route('user.membership.store'), $payload)->assertCreated();
+        $this->postJson(route('user.membership.store'), $payload)
+            ->assertOk()
+            ->assertJsonPath('message', 'You are already a member.');
+
+        $this->assertDatabaseCount('membership_profiles', 1);
+        $this->assertDatabaseCount('membership_profile_days', 2);
+    }
+
+    public function test_request_cannot_choose_another_users_profile_owner(): void
+    {
+        $user = $this->makeUser();
+        $otherUser = $this->makeUser();
+
+        $this->signIn($user)
+            ->postJson(route('user.membership.store'), $this->validProfile() + ['user_id' => $otherUser->user_id])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('user_id');
+
+        $this->assertDatabaseCount('membership_profiles', 0);
+    }
+
+    public function test_admin_can_view_as_customer_but_cannot_join_as_the_admin(): void
+    {
+        $admin = $this->makeUser('admin');
+        $this->signIn($admin, ['view_as' => 'customer'])
+            ->get(route('user.membership'))
+            ->assertOk()
+            ->assertSee('Be a member');
+
+        $this->postJson(route('user.membership.store'), array_merge(
+            $this->validProfile(),
+            ['skill_level' => 'not-a-level'],
+        ))
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Switch back to your own account to join.');
+
+        $this->postJson(route('user.membership.store'), $this->validProfile())
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Switch back to your own account to join.');
+
+        $this->assertDatabaseCount('membership_profiles', 0);
+    }
+
+    public function test_open_plays_exclude_started_events_and_show_full_and_free_events(): void
+    {
+        $timezone = 'Asia/Manila';
+        $this->travelTo(Carbon::parse('2026-12-01 14:00:00', $timezone));
+        $member = $this->makeUser();
+        $creator = $this->makeUser('admin');
+        $court = $this->makeCourt('Main Court');
+        $today = Carbon::now($timezone)->toDateString();
+        $tomorrow = Carbon::now($timezone)->addDay()->toDateString();
+
+        $this->createProfile($member);
+        $this->makeOpenPlay($creator, $court->id, $today, '13:00:00', 4, 200, 'Already started');
+        $this->makeOpenPlay($creator, $court->id, $tomorrow, '18:00:00', 4, 0, 'Free game');
+        $this->makeOpenPlay($creator, $court->id, $tomorrow, '20:00:00', 1, 500, 'Full game');
+        $this->addBooking($member, $court, $tomorrow, '20:00:00');
+
+        $this->signIn($member)->get(route('user.membership'))
+            ->assertOk()
+            ->assertSee('Free game')
+            ->assertSee('Free')
+            ->assertSee('4 of 4 left')
+            ->assertSee('Full game')
+            ->assertSee('0 of 1 left')
+            ->assertSee('Full')
+            ->assertDontSee('Already started');
+    }
+
+    public function test_any_court_open_play_uses_the_best_per_court_remaining_count(): void
+    {
+        $timezone = 'Asia/Manila';
+        $this->travelTo(Carbon::parse('2026-12-01 14:00:00', $timezone));
+        $member = $this->makeUser();
+        $creator = $this->makeUser('admin');
+        $courtOne = $this->makeCourt('Court One');
+        $courtTwo = $this->makeCourt('Court Two');
+        $date = Carbon::now($timezone)->addDay()->toDateString();
+
+        $this->createProfile($member);
+        $this->makeOpenPlay($creator, null, $date, '18:00:00', 4, 0, 'All-court event');
+        $this->addBooking($member, $courtOne, $date, '18:00:00');
+        $this->addBooking($member, $courtOne, $date, '18:00:00');
+        $this->addBooking($member, $courtOne, $date, '18:00:00');
+        $this->addBooking($member, $courtTwo, $date, '18:00:00');
+
+        $this->signIn($member)->get(route('user.membership'))
+            ->assertOk()
+            ->assertSee('All-court event')
+            ->assertSee('Any court')
+            ->assertSee('3 of 4 left');
+    }
+
+    public function test_open_play_list_is_capped_at_twenty_entries(): void
+    {
+        $timezone = 'Asia/Manila';
+        $this->travelTo(Carbon::parse('2026-12-01 14:00:00', $timezone));
+        $member = $this->makeUser();
+        $creator = $this->makeUser('admin');
+        $court = $this->makeCourt('Main Court');
+        $this->createProfile($member);
+
+        for ($day = 1; $day <= 21; $day++) {
+            $date = Carbon::now($timezone)->addDays($day)->toDateString();
+            $this->makeOpenPlay($creator, $court->id, $date, '18:00:00', 4, 0, "Open play {$day}");
+        }
+
+        $response = $this->signIn($member)->get(route('user.membership'))->assertOk();
+        $this->assertSame(20, substr_count($response->getContent(), 'class="open-play-item"'));
+        $response->assertSee('Open play 20')->assertDontSee('Open play 21');
+    }
+
+    public function test_membership_page_escapes_account_and_event_text(): void
+    {
+        $timezone = 'Asia/Manila';
+        $this->travelTo(Carbon::parse('2026-12-01 14:00:00', $timezone));
+        $member = $this->makeUser();
+        $member->update(['name' => '<img src=x onerror=alert(1)>']);
+        $creator = $this->makeUser('admin');
+        $court = $this->makeCourt('Main Court');
+        $date = Carbon::now($timezone)->addDay()->toDateString();
+
+        $this->signIn($member)
+            ->get(route('user.membership'))
+            ->assertOk()
+            ->assertSee('value="&lt;img src=x onerror=alert(1)&gt;"', false)
+            ->assertDontSee('<img src=x onerror=alert(1)>', false);
+
+        $this->createProfile($member);
+        $this->makeOpenPlay($creator, $court->id, $date, '18:00:00', 4, 0, '<script>alert(1)</script>');
+
+        $this->get(route('user.membership'))
+            ->assertOk()
+            ->assertSee('&lt;script&gt;alert(1)&lt;/script&gt;', false)
+            ->assertDontSee('<script>alert(1)</script>', false);
+    }
+
+    public function test_profile_badge_uses_membership_profile_and_links_to_membership_page(): void
+    {
+        $user = $this->makeUser();
+
+        $this->signIn($user)->get(route('user.profile'))
+            ->assertOk()
+            ->assertSee('Not a member')
+            ->assertSee('href="'.route('user.membership').'" class="verify-badge membership-badge-no membership-badge-link"', false);
+
+        $this->createProfile($user);
+
+        $this->get(route('user.profile'))
+            ->assertOk()
+            ->assertSee('href="'.route('user.membership').'" class="verify-badge membership-badge-yes membership-badge-link"', false)
+            ->assertSee('>Member</a>', false)
+            ->assertDontSee('membership_verified_at');
+    }
+}

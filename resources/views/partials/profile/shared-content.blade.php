@@ -49,10 +49,10 @@
 
                     @if ($showMembership)
                         <p class="profile-email-row">
-                            @if ($user->membership_verified_at)
-                                <span class="verify-badge membership-badge-yes">Member</span>
+                            @if ($user->membershipProfile)
+                                <a href="{{ route('user.membership') }}" class="verify-badge membership-badge-yes membership-badge-link">Member</a>
                             @else
-                                <span class="verify-badge membership-badge-no">Not a member</span>
+                                <a href="{{ route('user.membership') }}" class="verify-badge membership-badge-no membership-badge-link">Not a member</a>
                             @endif
                         </p>
                     @endif

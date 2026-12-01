@@ -870,6 +870,7 @@ class User_UserController extends Controller
     public function profile(Request $request)
     {
         $user = $request->user();
+        $user->load('membershipProfile');
 
         return view('user.profile.profile', [
             'profileLayout' => 'layouts.user',

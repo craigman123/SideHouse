@@ -59,6 +59,7 @@ html.user-profile-page:not([data-theme="light"]) .wt-confirm-overlay {
 .user-profile-page .membership-badge-yes { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 12%, var(--surface)); color: var(--brand-hover); }
 .user-profile-page .verify-badge-no,
 .user-profile-page .membership-badge-no { border-color: var(--text-muted); background: var(--surface-2); color: var(--text-muted); }
+.user-profile-page .membership-badge-link { text-decoration: none; }
 
 .user-profile-page .logout-form { display: flex; flex: 0 0 auto; align-items: center; margin-left: auto; }
 .user-profile-page .btn {
