@@ -134,11 +134,7 @@
                                 @endif
                             </div>
                             <p class="membership-card-discount">
-                                @if ($membershipPlan->discount_type === 'percentage')
-                                    {{ number_format((float) $membershipPlan->discount_value, 0) }}% off
-                                @else
-                                    ₱{{ number_format((float) $membershipPlan->discount_value, 2) }} off
-                                @endif
+                                {{ \App\Support\MembershipPlanDiscountLabel::format($membershipPlan) }}
                             </p>
                             <p class="membership-card-expiry">
                                 @if ($membershipPlan->expiry_status === 'expiring-soon')

@@ -27,6 +27,18 @@
     padding: clamp(var(--s4), 3vw, var(--s6));
 }
 
+.user-membership-page .membership-summary-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s4);
+}
+
+.user-membership-page .membership-summary-main {
+    flex: 1;
+    min-width: 0;
+}
+
 .user-membership-page .membership-summary-heading {
     display: flex;
     align-items: center;
@@ -277,6 +289,17 @@
     opacity: .7;
 }
 
+.user-membership-page .membership-perks-button {
+    flex: 0 0 auto;
+    gap: var(--s2);
+    white-space: nowrap;
+}
+
+.user-membership-page .membership-perks-button svg {
+    width: 18px;
+    height: 18px;
+}
+
 .user-membership-page :is(button, input, select, a):focus-visible {
     outline: 2px solid var(--brand-hover);
     outline-offset: 3px;
@@ -338,6 +361,58 @@
 .user-membership-page .membership-modal-close svg {
     width: 20px;
     height: 20px;
+}
+
+.user-membership-page .membership-perks-list {
+    display: grid;
+    gap: var(--s3);
+}
+
+.user-membership-page .membership-perk {
+    padding: var(--s4);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+}
+
+.user-membership-page .membership-perk-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--s3);
+}
+
+.user-membership-page .membership-perk-heading h3 {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--font-size-h3);
+    font-weight: var(--font-weight-h3);
+    overflow-wrap: anywhere;
+}
+
+.user-membership-page .membership-perk-discount {
+    flex: 0 0 auto;
+    padding: var(--s1) var(--s2);
+    border: 1px solid color-mix(in srgb, var(--brand) 45%, var(--border));
+    border-radius: var(--r-pill);
+    background: color-mix(in srgb, var(--brand) 10%, var(--surface));
+    color: var(--text);
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-button);
+}
+
+.user-membership-page .membership-perk-validity,
+.user-membership-page .membership-perks-empty {
+    margin: var(--s3) 0 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+}
+
+.user-membership-page .membership-perks-empty {
+    padding: var(--s5) var(--s3);
+    border: 1px dashed var(--border);
+    border-radius: var(--r-md);
+    text-align: center;
 }
 
 .user-membership-page .membership-form {
@@ -520,6 +595,11 @@
         padding: 0;
     }
 
+    .user-membership-page .membership-summary-header {
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+
     .user-membership-page .membership-preferences,
     .user-membership-page .membership-form {
         grid-template-columns: minmax(0, 1fr);
@@ -540,6 +620,10 @@
 
     .user-membership-page .membership-submit {
         justify-self: stretch;
+    }
+
+    .user-membership-page .membership-perks-button {
+        margin-left: auto;
     }
 
     .user-membership-page .membership-toast-container {

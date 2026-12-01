@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Booking;
 use App\Models\Court;
 use App\Models\CourtBlock;
+use App\Models\MembershipPlan;
 use App\Models\MembershipProfile;
 use App\Models\User;
 use Carbon\Carbon;
@@ -114,6 +115,22 @@ class MembershipProfileTest extends TestCase
         return $profile;
     }
 
+    private function createPlan(array $attributes = []): MembershipPlan
+    {
+        return MembershipPlan::create(array_merge([
+            'name' => 'Member Card',
+            'description' => 'Plan description',
+            'price' => 500,
+            'type' => 'card',
+            'discount_type' => 'percentage',
+            'discount_value' => 15,
+            'discount_percent' => 15,
+            'players' => 1,
+            'expiry_date' => null,
+            'status' => 'active',
+        ], $attributes));
+    }
+
     public function test_membership_nav_links_and_nonmember_empty_state(): void
     {
         $user = $this->makeUser();
@@ -123,6 +140,7 @@ class MembershipProfileTest extends TestCase
             ->assertOk()
             ->assertSee('Be a member')
             ->assertSee('Not a member yet')
+            ->assertDontSee('data-membership-perks-open', false)
             ->assertDontSee('No open plays right now.');
         $this->assertMatchesRegularExpression(
             '/<a href="'.preg_quote(route('user.membership'), '/').'" class="active"\s+aria-current="page"\s+aria-label="Memberships" title="Memberships"/',
@@ -161,6 +179,8 @@ class MembershipProfileTest extends TestCase
             ->assertSee('Monday')
             ->assertSee('Saturday')
             ->assertSee('No open plays right now.')
+            ->assertSee('Members perks')
+            ->assertSee('data-membership-perks-open', false)
             ->assertDontSee('Be a member');
 
         $this->assertDatabaseHas('membership_profiles', [
@@ -171,6 +191,69 @@ class MembershipProfileTest extends TestCase
         $this->assertDatabaseCount('membership_profile_days', 2);
         $this->assertDatabaseCount('memberships', 0);
         $this->assertDatabaseCount('membership_plans', 0);
+    }
+
+    public function test_member_perks_modal_lists_only_active_card_plans_with_escaped_names_and_shared_labels(): void
+    {
+        $user = $this->makeUser();
+        $this->createProfile($user);
+        $expiryDate = now(config('app.timezone'))->addWeek();
+        $unsafeName = '<img src=x onerror=alert(1)>';
+
+        $this->createPlan([
+            'name' => $unsafeName,
+            'discount_type' => 'percentage',
+            'discount_value' => 15,
+            'expiry_date' => $expiryDate->toDateString(),
+        ]);
+        $this->createPlan([
+            'name' => 'Fixed amount card',
+            'discount_type' => 'fixed',
+            'discount_value' => 35.5,
+            'discount_percent' => 0,
+            'expiry_date' => null,
+        ]);
+        $this->createPlan([
+            'name' => 'Coupon plan',
+            'type' => 'coupon',
+        ]);
+        $this->createPlan([
+            'name' => 'Inactive card',
+            'status' => 'inactive',
+        ]);
+        $this->createPlan([
+            'name' => 'Expired card',
+            'expiry_date' => now(config('app.timezone'))->subDay()->toDateString(),
+        ]);
+
+        $this->signIn($user)->get(route('user.membership'))
+            ->assertOk()
+            ->assertSee('data-membership-perks-open', false)
+            ->assertSee('id="membershipPerksModal"', false)
+            ->assertSee(e($unsafeName), false)
+            ->assertDontSee($unsafeName, false)
+            ->assertSee('15% off')
+            ->assertSee('₱35.50 off')
+            ->assertSee('Valid through')
+            ->assertSee($expiryDate->format('M j, Y'))
+            ->assertSee('No expiry')
+            ->assertDontSee('Coupon plan')
+            ->assertDontSee('Inactive card')
+            ->assertDontSee('Expired card')
+            ->assertDontSee('₱500.00');
+    }
+
+    public function test_member_perks_modal_shows_empty_state_when_no_card_plans_exist(): void
+    {
+        $user = $this->makeUser();
+        $this->createProfile($user);
+        $this->createPlan(['name' => 'Coupon only', 'type' => 'coupon']);
+
+        $this->signIn($user)->get(route('user.membership'))
+            ->assertOk()
+            ->assertSee('Members perks')
+            ->assertSee('No card perks available right now.')
+            ->assertDontSee('Coupon only');
     }
 
     public function test_profile_validation_rejects_unlisted_values_and_invalid_contacts(): void
