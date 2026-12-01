@@ -5,6 +5,9 @@ namespace Tests\Feature;
 use App\Models\Booking;
 use App\Models\Court;
 use App\Models\CourtBlock;
+use App\Models\MembershipProfile;
+use App\Models\OpenPlayResult;
+use App\Models\OpenPlayResultPlayer;
 use App\Models\User;
 use App\Models\WeeklyCourtClosure;
 use Illuminate\Auth\Events\Login;
@@ -26,6 +29,18 @@ class RoleScopedSharedRoutesTest extends TestCase
         'admin.bookings.walk-in.store' => ['admin', 'owner'],
         'admin.blocks.store' => ['admin', 'owner', 'staff'],
         'admin.customers.data' => ['admin', 'owner', 'staff'],
+        'admin.open-play-results.store' => ['admin', 'owner', 'staff'],
+        'admin.open-play-results.show' => ['admin', 'owner', 'staff'],
+        'admin.open-play-results.show-result' => ['admin', 'owner', 'staff'],
+        'admin.open-play-results.members.search' => ['admin', 'owner', 'staff'],
+        'admin.open-play-results.draft.update' => ['admin', 'owner', 'staff'],
+        'admin.open-play-results.players.account' => ['admin', 'owner', 'staff'],
+        'admin.open-play-results.players.guest' => ['admin', 'owner', 'staff'],
+        'admin.open-play-results.players.adjustments' => ['admin', 'owner', 'staff'],
+        'admin.open-play-results.ties' => ['admin', 'owner', 'staff'],
+        'admin.open-play-results.finalize' => ['admin', 'owner', 'staff'],
+        'admin.open-play-results.correct' => ['admin', 'owner', 'staff'],
+        'admin.membership-profiles.skill-level.update' => ['admin', 'owner', 'staff'],
         'admin.specific-closures.store' => ['admin', 'owner'],
         'admin.specific-closures.update' => ['admin', 'owner'],
         'admin.specific-closures.destroy' => ['admin', 'owner'],
@@ -218,6 +233,32 @@ class RoleScopedSharedRoutesTest extends TestCase
             'end_time' => '12:00',
             'created_by' => $targetUser->user_id,
         ]);
+        $result = OpenPlayResult::query()->create([
+            'court_block_id' => $block->id,
+            'open_play_title' => 'Route test result',
+            'open_play_date' => '2030-01-02',
+            'start_time' => '11:00',
+            'end_time' => '12:00',
+            'court_label' => $court->name,
+            'tokens_per_win' => 1,
+            'podiums_per_level' => 1,
+            'minimum_tokens_for_placement' => 0,
+            'status' => 'draft',
+        ]);
+        $resultPlayer = OpenPlayResultPlayer::query()->create([
+            'open_play_result_id' => $result->id,
+            'user_id' => $targetUser->user_id,
+            'player_type' => 'account',
+            'display_name' => $targetUser->name,
+        ]);
+        $membershipProfile = MembershipProfile::query()->create([
+            'user_id' => $targetUser->user_id,
+            'skill_level' => 'beginner',
+            'contact_name' => $targetUser->name,
+            'contact_email' => $targetUser->email,
+            'contact_phone' => '09171234567',
+            'joined_at' => now(),
+        ]);
         $closure = WeeklyCourtClosure::create([
             'weekday' => 1,
             'court_id' => $court->id,
@@ -237,10 +278,17 @@ class RoleScopedSharedRoutesTest extends TestCase
                 $parameters = $this->parametersFor($definition['legacy_uri'], [
                     'booking' => $booking->id,
                     'block' => $block->id,
+                    'courtBlock' => $block->id,
+                    'openPlayResult' => $result->id,
+                    'player' => $targetUser->user_id,
+                    'membershipProfile' => $membershipProfile->id,
                     'closure' => $closure->id,
                     'user' => $targetUser->user_id,
                     'requestId' => 1,
                 ]);
+                if (str_contains($definition['legacy_uri'], 'players/{player}/adjustments')) {
+                    $parameters['player'] = $resultPlayer->id;
+                }
                 $url = route($routeName, $parameters);
 
                 foreach ($roleCandidates as $candidateRole) {

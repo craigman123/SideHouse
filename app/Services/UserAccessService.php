@@ -136,9 +136,9 @@ class UserAccessService
             : array_values(array_intersect($this->staffPermissionKeys(), $stored));
     }
 
-    public function allows(User $user, string $permission): bool
+    public function allows(User $user, string $permission, ?Request $request = null): bool
     {
-        return $this->allowsEffective($this->effectiveUser($user), $permission);
+        return $this->allowsEffective($this->effectiveUser($user, $request), $permission);
     }
 
     private function allowsEffective(User $user, string $permission): bool

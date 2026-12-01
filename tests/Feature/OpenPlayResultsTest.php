@@ -1,0 +1,540 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Booking;
+use App\Models\Court;
+use App\Models\CourtBlock;
+use App\Models\MembershipProfile;
+use App\Models\MembershipSkillLevelHistory;
+use App\Models\OpenPlayResult;
+use App\Models\OpenPlayResultPlayer;
+use App\Models\OpenPlayResultRevision;
+use App\Models\User;
+use App\Services\MembershipSkillLevelService;
+use App\Services\OpenPlayPlacementService;
+use App\Services\OpenPlayResultAuthorization;
+use App\Services\OpenPlayResultService;
+use App\Support\GuardSessionState;
+use Carbon\Carbon;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+class OpenPlayResultsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function actor(string $role = 'staff'): User
+    {
+        static $counter = 0;
+        $counter++;
+
+        return User::query()->create([
+            'username' => "{$role}-open-play-{$counter}",
+            'name' => ucfirst($role).' Open Play',
+            'email' => "{$role}-open-play-{$counter}@example.test",
+            'password' => 'password',
+            'role' => $role,
+            'permissions' => $role === 'staff' ? ['calendar_events.open_play'] : null,
+        ]);
+    }
+
+    private function court(): Court
+    {
+        return Court::query()->create([
+            'name' => 'Open Play Court',
+            'width' => 10,
+            'length' => 20,
+            'hourly_rate' => 500,
+            'status' => 'active',
+        ]);
+    }
+
+    private function block(User $creator, ?int $courtId = null, array $overrides = []): CourtBlock
+    {
+        $courtId ??= $this->court()->id;
+
+        return CourtBlock::query()->create(array_merge([
+            'court_id' => $courtId,
+            'type' => 'open_play',
+            'title' => 'Evening Open Play',
+            'block_date' => '2020-05-10',
+            'start_time' => '19:00:00',
+            'end_time' => '23:00:00',
+            'created_by' => $creator->user_id,
+            'max_players' => 16,
+            'price_per_player' => 150,
+        ], $overrides));
+    }
+
+    private function profile(User $user, string $level = 'beginner', int $progress = 0): MembershipProfile
+    {
+        return MembershipProfile::query()->create([
+            'user_id' => $user->user_id,
+            'skill_level' => $level,
+            'contact_name' => $user->name,
+            'contact_email' => $user->email,
+            'contact_phone' => '09171234567',
+            'joined_at' => now(),
+            'podium_progress' => $progress,
+        ]);
+    }
+
+    private function makeResult(User $actor, array $blockOverrides = []): OpenPlayResult
+    {
+        $block = $this->block($actor, null, $blockOverrides);
+
+        return app(OpenPlayResultService::class)->createFromBlock($block, $actor);
+    }
+
+    private function player(
+        OpenPlayResult $result,
+        ?User $user,
+        int $wins,
+        int $losses,
+        ?string $guestName = null,
+        ?MembershipProfile $profile = null,
+    ): OpenPlayResultPlayer {
+        return $result->players()->create([
+            'user_id' => $user?->user_id,
+            'membership_profile_id' => $profile?->id,
+            'player_type' => $user ? 'account' : 'guest',
+            'display_name' => $user?->name ?? $guestName ?? 'Guest',
+            'wins' => $wins,
+            'losses' => $losses,
+            'is_active' => true,
+        ]);
+    }
+
+    public function test_placement_orders_all_players_and_excludes_zero_tokens(): void
+    {
+        $staff = $this->actor();
+        $result = $this->makeResult($staff);
+        $one = $this->player($result, $this->actor('user'), 5, 0);
+        $guest = $this->player($result, null, 5, 0, 'Guest One');
+        $three = $this->player($result, $this->actor('user'), 5, 1);
+        $zero = $this->player($result, null, 0, 0, 'No wins');
+
+        $calculation = app(OpenPlayPlacementService::class)->calculate($result);
+
+        $this->assertSame(1, $calculation['players'][$one->id]['placement']);
+        $this->assertSame(1, $calculation['players'][$guest->id]['placement']);
+        $this->assertSame(3, $calculation['players'][$three->id]['placement']);
+        $this->assertSame(0, $calculation['players'][$zero->id]['effective_tokens']);
+        $this->assertNull($calculation['players'][$zero->id]['placement']);
+        $this->assertSame([[$one->id, $guest->id]], array_map(
+            fn (array $tie) => $tie['player_ids'],
+            $calculation['unresolved_ties'],
+        ));
+    }
+
+    public function test_roster_snapshots_paid_unpaid_accounts_guests_and_excludes_cancelled_bookings(): void
+    {
+        $staff = $this->actor();
+        $court = $this->court();
+        $block = $this->block($staff, $court->id, [
+            'block_date' => '2020-05-10',
+            'start_time' => '19:00:00',
+            'end_time' => '23:00:00',
+        ]);
+        $member = $this->actor('user');
+        $profile = $this->profile($member);
+        $accountWithoutProfile = $this->actor('user');
+        $this->booking($court, $member, 'paid', 'Member Player', '19:00', '20:00');
+        $this->booking($court, $accountWithoutProfile, 'pending', 'Unpaid Player', '20:00', '21:00');
+        $this->booking($court, null, 'paid', 'Guest Player', '21:00', '22:00');
+        $this->booking($court, null, 'cancelled', 'Cancelled Player', '22:00', '23:00');
+
+        $result = app(OpenPlayResultService::class)->createFromBlock($block, $staff);
+
+        $this->assertSame('Open Play Court', $result->court_label);
+        $this->assertSame(3, $result->players->count());
+        $this->assertSame($profile->id, $result->players->firstWhere('user_id', $member->user_id)->membership_profile_id);
+        $this->assertSame('paid', $result->players->firstWhere('display_name', 'Member Player')->payment_status);
+        $this->assertSame('pending', $result->players->firstWhere('display_name', 'Unpaid Player')->payment_status);
+        $this->assertNull($result->players->firstWhere('display_name', 'Unpaid Player')->membership_profile_id);
+        $this->assertSame('guest', $result->players->firstWhere('display_name', 'Guest Player')->player_type);
+        $this->assertDatabaseMissing('open_play_result_players', ['display_name' => 'Cancelled Player']);
+    }
+
+    public function test_guest_and_nonmember_accounts_are_listed_but_only_members_receive_promotions(): void
+    {
+        $staff = $this->actor();
+        $member = $this->actor('user');
+        $profile = $this->profile($member);
+        $nonmember = $this->actor('user');
+        $result = $this->makeResult($staff);
+        $guestPlayer = $this->player($result, null, 8, 0, 'Guest Winner');
+        $nonmemberPlayer = $this->player($result, $nonmember, 5, 0);
+        $memberPlayer = $this->player($result, $member, 4, 0, profile: $profile);
+
+        app(OpenPlayResultService::class)->finalize($result, $staff);
+
+        $this->assertSame(1, $guestPlayer->refresh()->placement);
+        $this->assertSame(2, $nonmemberPlayer->refresh()->placement);
+        $this->assertSame(3, $memberPlayer->refresh()->placement);
+        $this->assertSame('intermediate', $profile->refresh()->skill_level);
+        $this->assertDatabaseCount('membership_skill_level_history', 1);
+    }
+
+    public function test_membership_is_checked_again_when_the_result_is_finalized(): void
+    {
+        $staff = $this->actor();
+        $member = $this->actor('user');
+        $result = $this->makeResult($staff);
+        $player = $this->player($result, $member, 2, 0);
+        $profile = $this->profile($member);
+
+        app(OpenPlayResultService::class)->finalize($result, $staff);
+
+        $this->assertSame($profile->id, $player->refresh()->membership_profile_id);
+        $this->assertSame('intermediate', $profile->refresh()->skill_level);
+    }
+
+    public function test_member_search_returns_only_members_and_treats_wildcards_literally(): void
+    {
+        $staff = $this->actor();
+        $member = $this->actor('user');
+        $this->profile($member);
+        $this->actor('user');
+        $this->actingAs($staff)->withSession([
+            'mfa_passed_at' => now()->timestamp,
+            'mfa_passed_user_id' => $staff->user_id,
+            'access_version_user_id' => $staff->user_id,
+            'access_version' => 1,
+        ]);
+
+        $url = role_route('admin.open-play-results.members.search');
+        $this->getJson($url.'?q=user-open')
+            ->assertOk()
+            ->assertJsonCount(1, 'members')
+            ->assertJsonPath('members.0.user_id', $member->user_id);
+        $this->getJson($url.'?q=%25%25')
+            ->assertOk()
+            ->assertJsonCount(0, 'members');
+    }
+
+    public function test_any_court_label_and_snapshot_survive_deleting_the_calendar_block(): void
+    {
+        $staff = $this->actor();
+        $block = $this->block($staff, null, ['court_id' => null]);
+        $result = app(OpenPlayResultService::class)->createFromBlock($block, $staff);
+
+        $block->delete();
+
+        $this->assertDatabaseHas('open_play_results', [
+            'id' => $result->id,
+            'court_block_id' => null,
+            'open_play_date' => '2020-05-10',
+            'start_time' => '19:00:00',
+            'end_time' => '23:00:00',
+            'court_label' => 'Any court',
+        ]);
+    }
+
+    public function test_finalize_promotes_a_member_once_and_records_auditable_history(): void
+    {
+        $staff = $this->actor();
+        $member = $this->actor('user');
+        $profile = $this->profile($member);
+        $result = $this->makeResult($staff);
+        $player = $this->player($result, $member, 8, 2, profile: $profile);
+
+        app(OpenPlayResultService::class)->finalize($result, $staff);
+        app(OpenPlayResultService::class)->finalize($result->refresh(), $staff);
+
+        $this->assertSame('intermediate', $profile->refresh()->skill_level);
+        $this->assertSame(0, $profile->podium_progress);
+        $this->assertSame(8, $player->refresh()->effective_tokens);
+        $this->assertSame(1, $player->placement);
+        $this->assertDatabaseCount('membership_skill_level_history', 1);
+        $this->assertDatabaseHas('membership_skill_level_history', [
+            'membership_profile_id' => $profile->id,
+            'level_before' => 'beginner',
+            'level_after' => 'intermediate',
+            'change_type' => 'promotion',
+        ]);
+    }
+
+    public function test_podium_progress_requires_the_snapshotted_number_of_podiums(): void
+    {
+        config(['open_play_ranks.podiums_per_level' => 2]);
+        $staff = $this->actor();
+        $member = $this->actor('user');
+        $profile = $this->profile($member);
+        $result = $this->makeResult($staff);
+        config(['open_play_ranks.podiums_per_level' => 1]);
+        $this->player($result, $member, 3, 0, profile: $profile);
+
+        app(OpenPlayResultService::class)->finalize($result, $staff);
+
+        $this->assertSame(2, $result->podiums_per_level);
+        $this->assertSame('beginner', $profile->refresh()->skill_level);
+        $this->assertSame(1, $profile->podium_progress);
+        $this->assertDatabaseCount('membership_skill_level_history', 0);
+    }
+
+    public function test_minimum_tokens_is_snapshotted_and_zero_or_below_threshold_has_no_placement(): void
+    {
+        config(['open_play_ranks.minimum_tokens_for_placement' => 3]);
+        $staff = $this->actor();
+        $result = $this->makeResult($staff);
+        config(['open_play_ranks.minimum_tokens_for_placement' => 0]);
+        $below = $this->player($result, null, 2, 0, 'Below threshold');
+        $qualifier = $this->player($result, null, 3, 0, 'Qualifier');
+        $zero = $this->player($result, null, 0, 0, 'Zero');
+
+        $calculation = app(OpenPlayPlacementService::class)->calculate($result);
+
+        $this->assertSame(3, $result->minimum_tokens_for_placement);
+        $this->assertNull($calculation['players'][$below->id]['placement']);
+        $this->assertSame(1, $calculation['players'][$qualifier->id]['placement']);
+        $this->assertNull($calculation['players'][$zero->id]['placement']);
+    }
+
+    public function test_token_adjustments_are_reasoned_and_included_in_effective_tokens(): void
+    {
+        $staff = $this->actor();
+        $result = $this->makeResult($staff);
+        $player = $this->player($result, null, 2, 1, 'Adjusted');
+        $service = app(OpenPlayResultService::class);
+        $service->adjustTokens($result, $player, 2, 'Staff correction for a missed win.', $staff);
+
+        $calculation = app(OpenPlayPlacementService::class)->calculate($result);
+
+        $this->assertSame(4, $calculation['players'][$player->id]['effective_tokens']);
+        $this->assertSame('Staff correction for a missed win.', $player->tokenAdjustments()->firstOrFail()->reason);
+    }
+
+    public function test_level_is_capped_at_competitive_without_accumulating_progress(): void
+    {
+        $staff = $this->actor();
+        $member = $this->actor('user');
+        $profile = $this->profile($member, 'competitive');
+        $result = $this->makeResult($staff);
+        $this->player($result, $member, 3, 0, profile: $profile);
+
+        app(OpenPlayResultService::class)->finalize($result, $staff);
+
+        $this->assertSame('competitive', $profile->refresh()->skill_level);
+        $this->assertSame(0, $profile->podium_progress);
+        $this->assertDatabaseCount('membership_skill_level_history', 0);
+    }
+
+    public function test_finalize_rejects_an_open_play_that_has_not_ended_in_manila_time(): void
+    {
+        $staff = $this->actor();
+        $result = $this->makeResult($staff, [
+            'block_date' => '2030-01-01',
+            'start_time' => '19:00:00',
+            'end_time' => '23:00:00',
+        ]);
+        $this->travelTo(Carbon::parse('2030-01-01 20:00:00', 'Asia/Manila'));
+
+        $rejected = false;
+        try {
+            app(OpenPlayResultService::class)->finalize($result, $staff);
+        } catch (ValidationException) {
+            $rejected = true;
+        } finally {
+            $this->travelBack();
+        }
+
+        $this->assertTrue($rejected);
+        $this->assertSame('draft', $result->refresh()->status);
+    }
+
+    public function test_draft_save_updates_scores_and_requires_explicit_no_show_removal(): void
+    {
+        $staff = $this->actor();
+        $result = $this->makeResult($staff);
+        $active = $this->player($result, null, 1, 0, 'Active');
+        $noShow = $this->player($result, null, 0, 0, 'No show');
+        $service = app(OpenPlayResultService::class);
+
+        $service->saveDraft($result, [
+            ['id' => $active->id, 'wins' => 3, 'losses' => 1],
+            ['id' => $noShow->id, 'wins' => 0, 'losses' => 0, 'active' => false],
+        ], $staff);
+        $service->saveDraft($result->refresh(), [
+            ['id' => $active->id, 'wins' => 4, 'losses' => 1],
+        ], $staff);
+
+        $this->assertSame(4, $active->refresh()->wins);
+        $this->assertTrue($active->is_active);
+        $this->assertFalse($noShow->refresh()->is_active);
+    }
+
+    public function test_unresolved_podium_tie_blocks_finalize_until_a_reasoned_manual_order_is_saved(): void
+    {
+        $staff = $this->actor();
+        $result = $this->makeResult($staff);
+        $first = $this->player($result, $this->actor('user'), 2, 1);
+        $second = $this->player($result, null, 2, 1, 'Guest Two');
+        $service = app(OpenPlayResultService::class);
+
+        try {
+            $service->finalize($result, $staff);
+            $this->fail('An unresolved podium tie must prevent finalization.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('ties', $exception->errors());
+        }
+
+        $this->assertSame('draft', $result->refresh()->status);
+        $service->resolveTie($result, [$second->id, $first->id], 'Staff decision after the match.', $staff);
+        $service->finalize($result->refresh(), $staff);
+
+        $this->assertSame(1, $second->refresh()->placement);
+        $this->assertSame(2, $first->refresh()->placement);
+        $this->assertSame('Staff decision after the match.', $second->tie_decision_reason);
+    }
+
+    public function test_staff_can_raise_but_cannot_lower_a_skill_level(): void
+    {
+        $staff = $this->actor();
+        $member = $this->actor('user');
+        $profile = $this->profile($member, 'beginner');
+        $levels = app(MembershipSkillLevelService::class);
+
+        $levels->changeLevel($profile, 'intermediate', 'Won a staff assessment.', $staff);
+        $this->assertSame('intermediate', $profile->refresh()->skill_level);
+        $this->assertDatabaseHas('membership_skill_level_history', [
+            'membership_profile_id' => $profile->id,
+            'change_type' => 'manual',
+            'level_before' => 'beginner',
+            'level_after' => 'intermediate',
+        ]);
+
+        try {
+            $levels->changeLevel($profile, 'beginner', 'Correction.', $staff);
+            $this->fail('Staff cannot lower a skill level.');
+        } catch (AuthorizationException) {
+            $this->assertSame('intermediate', $profile->refresh()->skill_level);
+        }
+    }
+
+    public function test_correction_flags_manual_review_and_preserves_a_later_level_change(): void
+    {
+        $owner = $this->actor('owner');
+        $member = $this->actor('user');
+        $profile = $this->profile($member);
+        $result = $this->makeResult($owner);
+        $player = $this->player($result, $member, 4, 0, profile: $profile);
+        $service = app(OpenPlayResultService::class);
+        $service->finalize($result, $owner);
+        app(MembershipSkillLevelService::class)->changeLevel($profile, 'advanced', 'Owner review.', $owner);
+
+        $revision = $service->correct($result->refresh(), [[
+            'id' => $player->id,
+            'wins' => 3,
+            'losses' => 1,
+        ]], 'Correcting a score entry.', $owner);
+
+        $this->assertInstanceOf(OpenPlayResultRevision::class, $revision);
+        $this->assertTrue($revision->needs_manual_review);
+        $this->assertSame('advanced', $profile->refresh()->skill_level);
+        $this->assertTrue($player->refresh()->needs_manual_review);
+        $this->assertSame(1, $revision->revision_number);
+        $this->assertSame('Correcting a score entry.', $revision->reason);
+        $this->assertDatabaseHas('membership_skill_level_history', [
+            'membership_profile_id' => $profile->id,
+            'level_after' => 'advanced',
+            'change_type' => 'manual',
+        ]);
+    }
+
+    public function test_safe_correction_reverses_the_old_promotion_and_recomputes_that_result(): void
+    {
+        config(['open_play_ranks.minimum_tokens_for_placement' => 5]);
+        $owner = $this->actor('owner');
+        $member = $this->actor('user');
+        $profile = $this->profile($member);
+        $result = $this->makeResult($owner);
+        $player = $this->player($result, $member, 5, 0, profile: $profile);
+        $service = app(OpenPlayResultService::class);
+        $service->finalize($result, $owner);
+        config(['open_play_ranks.minimum_tokens_for_placement' => 0]);
+
+        $revision = $service->correct($result->refresh(), [[
+            'id' => $player->id,
+            'wins' => 0,
+            'losses' => 1,
+        ]], 'The recorded wins were incorrect.', $owner);
+
+        $this->assertFalse($revision->needs_manual_review);
+        $this->assertSame('beginner', $profile->refresh()->skill_level);
+        $this->assertSame(0, $profile->podium_progress);
+        $this->assertSame(0, $player->refresh()->effective_tokens);
+        $this->assertNull($player->placement);
+        $this->assertSame(2, MembershipSkillLevelHistory::query()->count());
+    }
+
+    public function test_admin_using_switch_access_is_rejected_by_result_write_authorization(): void
+    {
+        $admin = $this->actor('admin');
+        $result = $this->makeResult($admin);
+        Auth::shouldUse(config('auth.multi_guard') ? 'admin' : 'web');
+        $request = Request::create('/');
+        $request->setUserResolver(fn () => $admin);
+        $session = app('session')->driver();
+        $session->put(GuardSessionState::key('view_as'), 'staff');
+        $request->setLaravelSession($session);
+
+        try {
+            app(OpenPlayResultAuthorization::class)->assertCanWrite($admin, false, $request);
+            $this->fail('An admin using Switch access must not write open-play results.');
+        } catch (AuthorizationException $exception) {
+            $this->assertStringContainsString('Switch access', $exception->getMessage());
+        }
+
+        $this->actingAs($admin)->withSession([
+            'view_as' => 'staff',
+            'mfa_passed_at' => now()->timestamp,
+            'mfa_passed_user_id' => $admin->user_id,
+            'access_version_user_id' => $admin->user_id,
+            'access_version' => 1,
+        ]);
+        $this->postJson(role_route('admin.open-play-results.finalize', [
+            'openPlayResult' => $result->id,
+        ]))->assertForbidden();
+    }
+
+    public function test_guest_and_customer_roles_cannot_write_open_play_results(): void
+    {
+        $authorization = app(OpenPlayResultAuthorization::class);
+        foreach (['user', 'guest'] as $role) {
+            $actor = $this->actor($role);
+            try {
+                $authorization->assertCanWrite($actor);
+                $this->fail("The {$role} role must not manage results.");
+            } catch (AuthorizationException) {
+                $this->assertTrue(true);
+            }
+        }
+    }
+
+    private function booking(
+        Court $court,
+        ?User $user,
+        string $status,
+        string $name,
+        string $start,
+        string $end,
+    ): Booking {
+        return Booking::query()->create([
+            'user_id' => $user?->user_id,
+            'customer_name' => $name,
+            'contact_number' => '09170000000',
+            'court_id' => $court->id,
+            'date' => '2020-05-10',
+            'start_time' => $start,
+            'end_time' => $end,
+            'status' => $status,
+            'amount' => 150,
+        ]);
+    }
+}

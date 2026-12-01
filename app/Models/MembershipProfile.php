@@ -16,10 +16,12 @@ class MembershipProfile extends Model
         'contact_phone',
         'joined_at',
         'rank',
+        'podium_progress',
     ];
 
     protected $casts = [
         'joined_at' => 'immutable_datetime',
+        'podium_progress' => 'integer',
     ];
 
     public function user(): BelongsTo
@@ -30,5 +32,10 @@ class MembershipProfile extends Model
     public function days(): HasMany
     {
         return $this->hasMany(MembershipProfileDay::class, 'profile_id')->orderBy('weekday');
+    }
+
+    public function skillLevelHistory(): HasMany
+    {
+        return $this->hasMany(MembershipSkillLevelHistory::class, 'membership_profile_id');
     }
 }

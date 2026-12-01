@@ -1,0 +1,318 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\CourtBlock;
+use App\Models\MembershipProfile;
+use App\Models\OpenPlayResult;
+use App\Models\OpenPlayResultPlayer;
+use App\Models\User;
+use App\Services\MembershipSkillLevelService;
+use App\Services\OpenPlayResultAuthorization;
+use App\Services\OpenPlayResultService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class OpenPlayResultController extends Controller
+{
+    public function store(
+        CourtBlock $courtBlock,
+        Request $request,
+        OpenPlayResultService $results,
+    ): JsonResponse {
+        $result = $results->createFromBlock($courtBlock, $request->user());
+
+        return response()->json(['result' => $this->resultPayload($result)], 201);
+    }
+
+    public function show(
+        CourtBlock $courtBlock,
+        Request $request,
+        OpenPlayResultAuthorization $authorization,
+    ): JsonResponse {
+        $authorization->assertCanRead($request->user(), $request);
+        $result = OpenPlayResult::query()
+            ->where('court_block_id', $courtBlock->getKey())
+            ->with(['players.tokenAdjustments'])
+            ->firstOrFail();
+
+        return response()->json(['result' => $this->resultPayload($result)]);
+    }
+
+    public function showResult(
+        OpenPlayResult $openPlayResult,
+        Request $request,
+        OpenPlayResultAuthorization $authorization,
+    ): JsonResponse {
+        $authorization->assertCanRead($request->user(), $request);
+
+        return response()->json([
+            'result' => $this->resultPayload($openPlayResult->load(['players.tokenAdjustments'])),
+        ]);
+    }
+
+    public function searchMembers(
+        Request $request,
+        OpenPlayResultAuthorization $authorization,
+    ): JsonResponse {
+        $authorization->assertCanRead($request->user(), $request);
+        $validated = $request->validate([
+            'q' => ['required', 'string', 'min:2', 'max:80'],
+        ]);
+        $pattern = '%'.str_replace(
+            ['!', '%', '_'],
+            ['!!', '!%', '!_'],
+            mb_strtolower(trim($validated['q'])),
+        ).'%';
+
+        $profiles = MembershipProfile::query()
+            ->with('user')
+            ->whereHas('user', function ($users) use ($pattern) {
+                $users->where('role', 'user')->where(function ($query) use ($pattern) {
+                    $query->whereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$pattern])
+                        ->orWhereRaw("LOWER(email) LIKE ? ESCAPE '!'", [$pattern]);
+                });
+            })
+            ->orderBy('contact_name')
+            ->limit(20)
+            ->get();
+
+        return response()->json([
+            'members' => $profiles->map(fn (MembershipProfile $profile) => [
+                'membership_profile_id' => $profile->id,
+                'user_id' => $profile->user_id,
+                'name' => $profile->contact_name,
+                'skill_level' => $profile->skill_level,
+            ])->all(),
+        ]);
+    }
+
+    public function updateDraft(
+        OpenPlayResult $openPlayResult,
+        Request $request,
+        OpenPlayResultService $results,
+    ): JsonResponse {
+        $validated = $request->validate([
+            'players' => ['required', 'array', 'max:200'],
+            'players.*.id' => ['required', 'integer'],
+            'players.*.wins' => ['required', 'integer', 'min:0', 'max:999'],
+            'players.*.losses' => ['required', 'integer', 'min:0', 'max:999'],
+            'players.*.active' => ['sometimes', 'boolean'],
+        ]);
+
+        $result = $results->saveDraft(
+            $openPlayResult,
+            $this->normalizePlayerEntries($validated['players']),
+            $request->user(),
+        );
+
+        return response()->json(['result' => $this->resultPayload($result)]);
+    }
+
+    public function addRegisteredPlayer(
+        OpenPlayResult $openPlayResult,
+        User $player,
+        Request $request,
+        OpenPlayResultService $results,
+    ): JsonResponse {
+        $resultPlayer = $results->addRegisteredPlayer($openPlayResult, $player, $request->user());
+
+        return response()->json(['player' => $this->playerPayload($resultPlayer)], 201);
+    }
+
+    public function addGuest(
+        OpenPlayResult $openPlayResult,
+        Request $request,
+        OpenPlayResultService $results,
+    ): JsonResponse {
+        $validated = $request->validate(['name' => ['required', 'string', 'min:1', 'max:100']]);
+        $player = $results->addGuest($openPlayResult, $validated['name'], $request->user());
+
+        return response()->json(['player' => $this->playerPayload($player)], 201);
+    }
+
+    public function adjustTokens(
+        OpenPlayResult $openPlayResult,
+        OpenPlayResultPlayer $player,
+        Request $request,
+        OpenPlayResultService $results,
+    ): JsonResponse {
+        $validated = $request->validate([
+            'delta' => ['required', 'integer', 'min:-999', 'max:999', 'not_in:0'],
+            'reason' => ['required', 'string', 'min:1', 'max:500'],
+        ]);
+        $adjustment = $results->adjustTokens(
+            $openPlayResult,
+            $player,
+            (int) $validated['delta'],
+            $validated['reason'],
+            $request->user(),
+        );
+
+        return response()->json([
+            'adjustment' => [
+                'id' => $adjustment->id,
+                'delta' => $adjustment->delta,
+                'reason' => $adjustment->reason,
+                'created_by_user_id' => $adjustment->created_by_user_id,
+            ],
+        ], 201);
+    }
+
+    public function resolveTie(
+        OpenPlayResult $openPlayResult,
+        Request $request,
+        OpenPlayResultService $results,
+    ): JsonResponse {
+        $validated = $request->validate([
+            'player_ids' => ['required', 'array', 'min:2', 'max:200'],
+            'player_ids.*' => ['required', 'integer', 'distinct'],
+            'reason' => ['required', 'string', 'min:1', 'max:500'],
+        ]);
+        $placements = $results->resolveTie(
+            $openPlayResult,
+            $validated['player_ids'],
+            $validated['reason'],
+            $request->user(),
+        );
+
+        return response()->json(['placements' => $placements]);
+    }
+
+    public function finalize(
+        OpenPlayResult $openPlayResult,
+        Request $request,
+        OpenPlayResultService $results,
+    ): JsonResponse {
+        $result = $results->finalize($openPlayResult, $request->user());
+
+        return response()->json(['result' => $this->resultPayload($result)]);
+    }
+
+    public function correct(
+        OpenPlayResult $openPlayResult,
+        Request $request,
+        OpenPlayResultService $results,
+    ): JsonResponse {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:1', 'max:500'],
+            'players' => ['required', 'array', 'max:200'],
+            'players.*.id' => ['required', 'integer'],
+            'players.*.wins' => ['required', 'integer', 'min:0', 'max:999'],
+            'players.*.losses' => ['required', 'integer', 'min:0', 'max:999'],
+            'players.*.active' => ['sometimes', 'boolean'],
+            'players.*.tie_order' => ['sometimes', 'integer', 'min:1', 'max:200'],
+            'adjustments' => ['sometimes', 'array', 'max:200'],
+            'adjustments.*.player_id' => ['required_with:adjustments', 'integer'],
+            'adjustments.*.delta' => ['required_with:adjustments', 'integer', 'min:-999', 'max:999', 'not_in:0'],
+            'adjustments.*.reason' => ['required_with:adjustments', 'string', 'min:1', 'max:500'],
+        ]);
+        $revision = $results->correct(
+            $openPlayResult,
+            $this->normalizePlayerEntries($validated['players']),
+            $validated['reason'],
+            $request->user(),
+            array_map(fn (array $adjustment) => [
+                'player_id' => (int) $adjustment['player_id'],
+                'delta' => (int) $adjustment['delta'],
+                'reason' => $adjustment['reason'],
+            ], $validated['adjustments'] ?? []),
+        );
+
+        return response()->json([
+            'revision' => [
+                'id' => $revision->id,
+                'revision_number' => $revision->revision_number,
+                'reason' => $revision->reason,
+                'needs_manual_review' => $revision->needs_manual_review,
+                'after_snapshot' => $revision->after_snapshot,
+            ],
+        ]);
+    }
+
+    public function changeSkillLevel(
+        MembershipProfile $membershipProfile,
+        Request $request,
+        MembershipSkillLevelService $levels,
+    ): JsonResponse {
+        $validated = $request->validate([
+            'skill_level' => ['required', 'string', 'max:32'],
+            'reason' => ['required', 'string', 'min:1', 'max:500'],
+        ]);
+        $profile = $levels->changeLevel(
+            $membershipProfile,
+            $validated['skill_level'],
+            $validated['reason'],
+            $request->user(),
+        );
+
+        return response()->json([
+            'profile' => [
+                'id' => $profile->id,
+                'user_id' => $profile->user_id,
+                'skill_level' => $profile->skill_level,
+                'podium_progress' => $profile->podium_progress,
+            ],
+        ]);
+    }
+
+    private function resultPayload(OpenPlayResult $result): array
+    {
+        return [
+            'id' => $result->id,
+            'court_block_id' => $result->court_block_id,
+            'open_play_title' => $result->open_play_title,
+            'open_play_date' => $result->open_play_date?->toDateString(),
+            'start_time' => $result->start_time,
+            'end_time' => $result->end_time,
+            'court_label' => $result->court_label,
+            'tokens_per_win' => $result->tokens_per_win,
+            'podiums_per_level' => $result->podiums_per_level,
+            'minimum_tokens_for_placement' => $result->minimum_tokens_for_placement,
+            'status' => $result->status,
+            'finalized_at' => $result->finalized_at?->toIso8601String(),
+            'players' => $result->players->map(fn (OpenPlayResultPlayer $player) => $this->playerPayload($player))->all(),
+        ];
+    }
+
+    private function playerPayload(OpenPlayResultPlayer $player): array
+    {
+        return [
+            'id' => $player->id,
+            'user_id' => $player->user_id,
+            'membership_profile_id' => $player->membership_profile_id,
+            'player_type' => $player->player_type,
+            'display_name' => $player->display_name,
+            'payment_status' => $player->payment_status,
+            'is_active' => $player->is_active,
+            'wins' => $player->wins,
+            'losses' => $player->losses,
+            'effective_tokens' => $player->effective_tokens,
+            'placement' => $player->placement,
+            'level_before' => $player->level_before,
+            'level_after' => $player->level_after,
+            'needs_manual_review' => $player->needs_manual_review,
+            'adjustments' => $player->tokenAdjustments->map(fn ($adjustment) => [
+                'id' => $adjustment->id,
+                'delta' => $adjustment->delta,
+                'reason' => $adjustment->reason,
+                'created_by_user_id' => $adjustment->created_by_user_id,
+            ])->all(),
+        ];
+    }
+
+    private function normalizePlayerEntries(array $entries): array
+    {
+        return array_map(function (array $entry) {
+            $entry['id'] = (int) $entry['id'];
+            $entry['wins'] = (int) $entry['wins'];
+            $entry['losses'] = (int) $entry['losses'];
+            if (array_key_exists('tie_order', $entry)) {
+                $entry['tie_order'] = (int) $entry['tie_order'];
+            }
+
+            return $entry;
+        }, $entries);
+    }
+}

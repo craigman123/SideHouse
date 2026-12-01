@@ -4,10 +4,11 @@ use App\Http\Controllers\Admin\BookingController;
 use App\Http\Controllers\Admin\CourtBlockController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CustomerCreditController;
+use App\Http\Controllers\Admin\OpenPlayResultController;
+use App\Http\Controllers\Admin\PrivilegedMfaController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\SpecificDateClosureController;
 use App\Http\Controllers\Admin\UserAccessController;
-use App\Http\Controllers\Admin\PrivilegedMfaController;
 use App\Http\Controllers\Admin\WalkInBookingController;
 
 return [
@@ -67,6 +68,162 @@ return [
             'throttle.admin-management:120,1',
             'can.access:customers.view',
             'staff.redact',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
+        'name' => 'admin.open-play-results.store',
+        'method' => 'POST',
+        'legacy_uri' => 'open-plays/{courtBlock}/results',
+        'action' => [OpenPlayResultController::class, 'store'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:calendar_events.open_play',
+            'throttle.admin-management:20,1',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
+        'name' => 'admin.open-play-results.show',
+        'method' => 'GET',
+        'legacy_uri' => 'open-plays/{courtBlock}/results',
+        'action' => [OpenPlayResultController::class, 'show'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:calendar_events.open_play',
+            'throttle:60,1',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
+        'name' => 'admin.open-play-results.show-result',
+        'method' => 'GET',
+        'legacy_uri' => 'open-play-results/{openPlayResult}',
+        'action' => [OpenPlayResultController::class, 'showResult'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:calendar_events.open_play',
+            'throttle:60,1',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
+        'name' => 'admin.open-play-results.members.search',
+        'method' => 'GET',
+        'legacy_uri' => 'open-play-results/members/search',
+        'action' => [OpenPlayResultController::class, 'searchMembers'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:calendar_events.open_play',
+            'throttle:30,1',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
+        'name' => 'admin.open-play-results.draft.update',
+        'method' => 'PATCH',
+        'legacy_uri' => 'open-play-results/{openPlayResult}/draft',
+        'action' => [OpenPlayResultController::class, 'updateDraft'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:calendar_events.open_play',
+            'throttle.admin-management:20,1',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
+        'name' => 'admin.open-play-results.players.account',
+        'method' => 'POST',
+        'legacy_uri' => 'open-play-results/{openPlayResult}/players/accounts/{player}',
+        'action' => [OpenPlayResultController::class, 'addRegisteredPlayer'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:calendar_events.open_play',
+            'throttle.admin-management:20,1',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
+        'name' => 'admin.open-play-results.players.guest',
+        'method' => 'POST',
+        'legacy_uri' => 'open-play-results/{openPlayResult}/players/guests',
+        'action' => [OpenPlayResultController::class, 'addGuest'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:calendar_events.open_play',
+            'throttle.admin-management:20,1',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
+        'name' => 'admin.open-play-results.players.adjustments',
+        'method' => 'POST',
+        'legacy_uri' => 'open-play-results/{openPlayResult}/players/{player}/adjustments',
+        'action' => [OpenPlayResultController::class, 'adjustTokens'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:calendar_events.open_play',
+            'throttle.admin-management:20,1',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
+        'name' => 'admin.open-play-results.ties',
+        'method' => 'POST',
+        'legacy_uri' => 'open-play-results/{openPlayResult}/ties',
+        'action' => [OpenPlayResultController::class, 'resolveTie'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:calendar_events.open_play',
+            'throttle.admin-management:20,1',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
+        'name' => 'admin.open-play-results.finalize',
+        'method' => 'POST',
+        'legacy_uri' => 'open-play-results/{openPlayResult}/finalize',
+        'action' => [OpenPlayResultController::class, 'finalize'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:calendar_events.open_play',
+            'throttle.admin-management:20,1',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
+        'name' => 'admin.open-play-results.correct',
+        'method' => 'POST',
+        'legacy_uri' => 'open-play-results/{openPlayResult}/corrections',
+        'action' => [OpenPlayResultController::class, 'correct'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:calendar_events.open_play',
+            'throttle.admin-management:10,1',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
+        'name' => 'admin.membership-profiles.skill-level.update',
+        'method' => 'PATCH',
+        'legacy_uri' => 'membership-profiles/{membershipProfile}/skill-level',
+        'action' => [OpenPlayResultController::class, 'changeSkillLevel'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:calendar_events.open_play',
+            'throttle.admin-management:20,1',
         ],
         'roles' => ['admin', 'owner', 'staff'],
     ],

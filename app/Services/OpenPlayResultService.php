@@ -1,0 +1,699 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\CourtBlock;
+use App\Models\MembershipProfile;
+use App\Models\MembershipSkillLevelHistory;
+use App\Models\OpenPlayResult;
+use App\Models\OpenPlayResultPlayer;
+use App\Models\OpenPlayResultRevision;
+use App\Models\OpenPlayResultTokenAdjustment;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class OpenPlayResultService
+{
+    private const MAX_RESULT_STAT = 999;
+
+    private const MAX_TOKEN_ADJUSTMENT = 999;
+
+    private const TIMEZONE = 'Asia/Manila';
+
+    public function __construct(
+        private readonly OpenPlayResultAuthorization $authorization,
+        private readonly OpenPlayPlacementService $placementService,
+        private readonly MembershipSkillLevelService $skillLevelService,
+    ) {}
+
+    public function createFromBlock(CourtBlock $block, User $actor): OpenPlayResult
+    {
+        $this->authorization->assertCanWrite($actor);
+
+        return DB::transaction(function () use ($block) {
+            $lockedBlock = CourtBlock::query()->with('court')->lockForUpdate()->findOrFail($block->getKey());
+            if ($lockedBlock->type !== 'open_play') {
+                throw ValidationException::withMessages(['open_play' => 'Results can only be created for an open play.']);
+            }
+
+            $existing = OpenPlayResult::query()
+                ->where('court_block_id', $lockedBlock->getKey())
+                ->first();
+            if ($existing) {
+                return $existing->load(['players.tokenAdjustments']);
+            }
+
+            $settings = $this->settingsSnapshot();
+            $result = OpenPlayResult::query()->create([
+                'court_block_id' => $lockedBlock->getKey(),
+                'open_play_title' => $lockedBlock->title,
+                'open_play_date' => $lockedBlock->block_date->toDateString(),
+                'start_time' => $lockedBlock->start_time,
+                'end_time' => $lockedBlock->end_time,
+                'court_label' => $lockedBlock->court_id === null
+                    ? 'Any court'
+                    : ($lockedBlock->court?->name ?? 'Any court'),
+                'tokens_per_win' => $settings['tokens_per_win'],
+                'podiums_per_level' => $settings['podiums_per_level'],
+                'minimum_tokens_for_placement' => $settings['minimum_tokens_for_placement'],
+                'status' => 'draft',
+            ]);
+
+            $bookings = app(OpenPlayAvailability::class)->participantBookings($lockedBlock);
+            $seenUsers = [];
+
+            foreach ($bookings as $booking) {
+                if ($booking->user_id !== null) {
+                    $userId = (int) $booking->user_id;
+                    if (isset($seenUsers[$userId])) {
+                        continue;
+                    }
+                    $seenUsers[$userId] = true;
+                }
+
+                $profile = $booking->user_id === null
+                    ? null
+                    : MembershipProfile::query()->where('user_id', $booking->user_id)->first();
+
+                $result->players()->create([
+                    'booking_id' => $booking->getKey(),
+                    'user_id' => $booking->user_id,
+                    'membership_profile_id' => $profile?->getKey(),
+                    'player_type' => $booking->user_id === null ? 'guest' : 'account',
+                    'display_name' => $booking->customer_name ?: 'Player',
+                    'payment_status' => (string) $booking->status,
+                    'is_active' => true,
+                ]);
+            }
+
+            return $result->load(['players.tokenAdjustments']);
+        });
+    }
+
+    public function addRegisteredPlayer(
+        OpenPlayResult $result,
+        User $player,
+        User $actor,
+    ): OpenPlayResultPlayer {
+        $this->authorization->assertCanWrite($actor);
+
+        return DB::transaction(function () use ($result, $player) {
+            $locked = $this->lockDraft($result);
+            $this->clearTieDecisions($locked);
+            $existing = $locked->players()->where('user_id', $player->user_id)->first();
+            if ($existing) {
+                $existing->update([
+                    'membership_profile_id' => $player->membershipProfile()->value('id'),
+                    'display_name' => $player->name,
+                    'player_type' => 'account',
+                    'is_active' => true,
+                ]);
+
+                return $existing->refresh();
+            }
+
+            return $locked->players()->create([
+                'user_id' => $player->user_id,
+                'membership_profile_id' => $player->membershipProfile()->value('id'),
+                'player_type' => 'account',
+                'display_name' => $player->name,
+                'is_active' => true,
+            ]);
+        });
+    }
+
+    public function addGuest(OpenPlayResult $result, string $name, User $actor): OpenPlayResultPlayer
+    {
+        $this->authorization->assertCanWrite($actor);
+        $name = trim($name);
+        if ($name === '' || mb_strlen($name) > 100) {
+            throw ValidationException::withMessages(['name' => 'A guest name of 1 to 100 characters is required.']);
+        }
+
+        return DB::transaction(function () use ($result, $name) {
+            $locked = $this->lockDraft($result);
+            $this->clearTieDecisions($locked);
+
+            return $locked->players()->create([
+                'player_type' => 'guest',
+                'display_name' => $name,
+                'is_active' => true,
+            ]);
+        });
+    }
+
+    public function saveDraft(OpenPlayResult $result, array $players, User $actor): OpenPlayResult
+    {
+        $this->authorization->assertCanWrite($actor);
+
+        return DB::transaction(function () use ($result, $players) {
+            $locked = $this->lockDraft($result);
+            $changed = $this->applyPlayerEntries($locked, $players, false, null, null);
+
+            if ($changed) {
+                $this->clearTieDecisions($locked);
+            }
+
+            return $locked->refresh()->load(['players.tokenAdjustments']);
+        });
+    }
+
+    public function adjustTokens(
+        OpenPlayResult $result,
+        OpenPlayResultPlayer $player,
+        int $delta,
+        string $reason,
+        User $actor,
+    ): OpenPlayResultTokenAdjustment {
+        $this->authorization->assertCanWrite($actor);
+        $reason = $this->skillLevelService->validateReason($reason);
+        $this->validateAdjustment($delta);
+
+        return DB::transaction(function () use ($result, $player, $delta, $reason, $actor) {
+            $locked = $this->lockDraft($result);
+            $lockedPlayer = $locked->players()->lockForUpdate()->find($player->getKey());
+            if (! $lockedPlayer) {
+                throw new ModelNotFoundException('The player does not belong to this open-play result.');
+            }
+
+            $adjustment = $lockedPlayer->tokenAdjustments()->create([
+                'delta' => $delta,
+                'reason' => $reason,
+                'created_by_user_id' => $actor->user_id,
+            ]);
+            $this->clearTieDecisions($locked);
+
+            return $adjustment;
+        });
+    }
+
+    public function resolveTie(
+        OpenPlayResult $result,
+        array $orderedPlayerIds,
+        string $reason,
+        User $actor,
+    ): array {
+        $this->authorization->assertCanWrite($actor);
+        $reason = $this->skillLevelService->validateReason($reason);
+
+        return DB::transaction(function () use ($result, $orderedPlayerIds, $reason, $actor) {
+            $locked = $this->lockDraft($result);
+            $group = $this->placementService->findTieGroup($locked, $orderedPlayerIds);
+            if (! $group) {
+                throw ValidationException::withMessages([
+                    'player_ids' => 'Choose every player in one tied score group, with no duplicates.',
+                ]);
+            }
+
+            foreach ($group->values() as $index => $player) {
+                $player->update([
+                    'manual_tie_order' => $index + 1,
+                    'tie_decision_reason' => $reason,
+                    'tie_decided_by_user_id' => $actor->user_id,
+                    'tie_decided_at' => now(),
+                ]);
+            }
+
+            return $this->placementService->calculate($locked->refresh());
+        });
+    }
+
+    public function finalize(OpenPlayResult $result, User $actor): OpenPlayResult
+    {
+        $this->authorization->assertCanWrite($actor);
+
+        return DB::transaction(function () use ($result, $actor) {
+            $locked = OpenPlayResult::query()->lockForUpdate()->findOrFail($result->getKey());
+            if ($locked->status === 'finalized') {
+                return $locked->load(['players.tokenAdjustments']);
+            }
+            if ($locked->status !== 'draft') {
+                throw ValidationException::withMessages(['result' => 'This result cannot be finalized.']);
+            }
+
+            $this->assertPlayEnded($locked);
+            $calculation = $this->placementService->calculate($locked);
+            $this->assertTiesResolved($calculation);
+
+            $this->refreshRewardProfiles($locked);
+            $this->persistPlacements($locked, $calculation);
+            foreach ($locked->players()->where('is_active', true)->with('membershipProfile')->get() as $player) {
+                $this->applyPromotion($locked, $player, $actor, 'finalize');
+            }
+
+            $locked->update([
+                'status' => 'finalized',
+                'finalized_at' => CarbonImmutable::now(self::TIMEZONE),
+                'finalized_by_user_id' => $actor->user_id,
+            ]);
+
+            return $locked->refresh()->load(['players.tokenAdjustments']);
+        });
+    }
+
+    public function correct(
+        OpenPlayResult $result,
+        array $players,
+        string $reason,
+        User $actor,
+        array $adjustments = [],
+    ): OpenPlayResultRevision {
+        $this->authorization->assertCanWrite($actor, true);
+        $reason = $this->skillLevelService->validateReason($reason);
+
+        return DB::transaction(function () use ($result, $players, $reason, $actor, $adjustments) {
+            $locked = OpenPlayResult::query()->lockForUpdate()->findOrFail($result->getKey());
+            if ($locked->status !== 'finalized') {
+                throw ValidationException::withMessages(['result' => 'Only finalized results can be corrected.']);
+            }
+
+            $before = $this->snapshot($locked);
+            $revisionNumber = (int) $locked->revisions()->max('revision_number') + 1;
+            $changed = $this->applyPlayerEntries($locked, $players, true, $reason, $actor);
+
+            foreach ($adjustments as $adjustment) {
+                $player = $locked->players()->find((int) ($adjustment['player_id'] ?? 0));
+                if (! $player) {
+                    throw ValidationException::withMessages(['adjustments' => 'An adjustment player is not in this result.']);
+                }
+                $delta = $adjustment['delta'] ?? null;
+                if (! is_int($delta)) {
+                    throw ValidationException::withMessages(['adjustments' => 'Token adjustments must be integers.']);
+                }
+                $this->validateAdjustment($delta);
+                $adjustmentReason = $this->skillLevelService->validateReason((string) ($adjustment['reason'] ?? ''));
+                $player->tokenAdjustments()->create([
+                    'delta' => $delta,
+                    'reason' => $adjustmentReason,
+                    'created_by_user_id' => $actor->user_id,
+                ]);
+            }
+
+            if ($changed || $adjustments !== []) {
+                $this->clearTieDecisions($locked);
+                $this->applyCorrectionTieOrders($locked, $players, $reason, $actor);
+            }
+
+            $calculation = $this->placementService->calculate($locked);
+            $this->assertTiesResolved($calculation);
+
+            $reviewProfiles = $this->reversePriorPromotions($locked, $actor, $revisionNumber);
+            $this->persistPlacements($locked, $calculation);
+
+            foreach ($locked->players()->where('is_active', true)->with('membershipProfile')->get() as $player) {
+                if ($player->membership_profile_id === null) {
+                    continue;
+                }
+                if (isset($reviewProfiles[(int) $player->membership_profile_id])) {
+                    continue;
+                }
+                $this->applyPromotion($locked, $player, $actor, 'revision-'.$revisionNumber);
+            }
+
+            $after = $this->snapshot($locked->refresh());
+            $hasManualReview = $locked->players()->where('needs_manual_review', true)->exists();
+
+            return $locked->revisions()->create([
+                'revision_number' => $revisionNumber,
+                'reason' => $reason,
+                'before_snapshot' => $before,
+                'after_snapshot' => $after,
+                'needs_manual_review' => $hasManualReview,
+                'revised_by_user_id' => $actor->user_id,
+            ]);
+        });
+    }
+
+    private function settingsSnapshot(): array
+    {
+        $tokensPerWin = config('open_play_ranks.tokens_per_win');
+        $podiumsPerLevel = config('open_play_ranks.podiums_per_level');
+        $minimumTokens = config('open_play_ranks.minimum_tokens_for_placement');
+
+        if (! is_int($tokensPerWin) || $tokensPerWin < 1 || $tokensPerWin > 100) {
+            throw new \LogicException('open_play_ranks.tokens_per_win must be an integer between 1 and 100.');
+        }
+        if (! is_int($podiumsPerLevel) || $podiumsPerLevel < 1 || $podiumsPerLevel > 100) {
+            throw new \LogicException('open_play_ranks.podiums_per_level must be an integer between 1 and 100.');
+        }
+        if (! is_int($minimumTokens) || $minimumTokens < 0 || $minimumTokens > 100000) {
+            throw new \LogicException('open_play_ranks.minimum_tokens_for_placement must be a non-negative integer.');
+        }
+
+        return [
+            'tokens_per_win' => $tokensPerWin,
+            'podiums_per_level' => $podiumsPerLevel,
+            'minimum_tokens_for_placement' => $minimumTokens,
+        ];
+    }
+
+    private function lockDraft(OpenPlayResult $result): OpenPlayResult
+    {
+        $locked = OpenPlayResult::query()->lockForUpdate()->findOrFail($result->getKey());
+        if ($locked->status !== 'draft') {
+            throw ValidationException::withMessages(['result' => 'This result is no longer a draft.']);
+        }
+
+        return $locked;
+    }
+
+    private function applyPlayerEntries(
+        OpenPlayResult $result,
+        array $entries,
+        bool $allowTieOrders,
+        ?string $tieReason,
+        ?User $actor,
+    ): bool {
+        if (count($entries) > 200) {
+            throw ValidationException::withMessages(['players' => 'An open play can include at most 200 players.']);
+        }
+
+        $entriesById = [];
+        foreach ($entries as $entry) {
+            if (! is_array($entry) || ! isset($entry['id']) || ! is_numeric($entry['id'])) {
+                throw ValidationException::withMessages(['players' => 'Each player entry must include a valid id.']);
+            }
+            $id = (int) $entry['id'];
+            if (isset($entriesById[$id])) {
+                throw ValidationException::withMessages(['players' => 'A player may only appear once.']);
+            }
+            foreach (['wins', 'losses'] as $field) {
+                if (! isset($entry[$field]) || ! is_int($entry[$field]) || $entry[$field] < 0 || $entry[$field] > self::MAX_RESULT_STAT) {
+                    throw ValidationException::withMessages([
+                        "players.{$field}" => ucfirst($field).' must be an integer from 0 to '.self::MAX_RESULT_STAT.'.',
+                    ]);
+                }
+            }
+            $entriesById[$id] = $entry;
+        }
+
+        $existing = $result->players()->lockForUpdate()->get()->keyBy('id');
+        if (count(array_diff(array_keys($entriesById), $existing->keys()->map(fn ($id) => (int) $id)->all())) > 0) {
+            throw ValidationException::withMessages(['players' => 'A player does not belong to this result.']);
+        }
+
+        $changed = false;
+        foreach ($existing as $id => $player) {
+            $entry = $entriesById[(int) $id] ?? null;
+            $active = $entry === null
+                ? (bool) $player->is_active
+                : (bool) ($entry['active'] ?? $player->is_active);
+            $wins = $entry === null ? (int) $player->wins : (int) $entry['wins'];
+            $losses = $entry === null ? (int) $player->losses : (int) $entry['losses'];
+            $changed = $changed
+                || (bool) $player->is_active !== $active
+                || (int) $player->wins !== $wins
+                || (int) $player->losses !== $losses;
+
+            $player->update([
+                'is_active' => $active,
+                'wins' => $wins,
+                'losses' => $losses,
+            ]);
+
+            if ($allowTieOrders && $entry !== null && array_key_exists('tie_order', $entry)) {
+                $tieOrder = $entry['tie_order'];
+                if (! is_int($tieOrder) || $tieOrder < 1 || $tieOrder > 200 || ! $actor || ! $tieReason) {
+                    throw ValidationException::withMessages(['players.tie_order' => 'A valid tie order is required.']);
+                }
+                $player->update([
+                    'manual_tie_order' => $tieOrder,
+                    'tie_decision_reason' => $tieReason,
+                    'tie_decided_by_user_id' => $actor->user_id,
+                    'tie_decided_at' => now(),
+                ]);
+            }
+        }
+
+        return $changed;
+    }
+
+    private function clearTieDecisions(OpenPlayResult $result): void
+    {
+        $result->players()->update([
+            'manual_tie_order' => null,
+            'tie_decision_reason' => null,
+            'tie_decided_by_user_id' => null,
+            'tie_decided_at' => null,
+        ]);
+    }
+
+    private function applyCorrectionTieOrders(
+        OpenPlayResult $result,
+        array $entries,
+        string $reason,
+        User $actor,
+    ): void {
+        foreach ($entries as $entry) {
+            if (! array_key_exists('tie_order', $entry)) {
+                continue;
+            }
+            $player = $result->players()->find((int) $entry['id']);
+            $tieOrder = $entry['tie_order'];
+            if (! $player || ! is_int($tieOrder) || $tieOrder < 1 || $tieOrder > 200) {
+                throw ValidationException::withMessages(['players.tie_order' => 'A valid tie order is required.']);
+            }
+            $player->update([
+                'manual_tie_order' => $tieOrder,
+                'tie_decision_reason' => $reason,
+                'tie_decided_by_user_id' => $actor->user_id,
+                'tie_decided_at' => now(),
+            ]);
+        }
+    }
+
+    private function validateAdjustment(int $delta): void
+    {
+        if ($delta === 0 || abs($delta) > self::MAX_TOKEN_ADJUSTMENT) {
+            throw ValidationException::withMessages([
+                'delta' => 'A token adjustment must be from -'.self::MAX_TOKEN_ADJUSTMENT.' to '.self::MAX_TOKEN_ADJUSTMENT.', excluding 0.',
+            ]);
+        }
+    }
+
+    private function assertTiesResolved(array $calculation): void
+    {
+        if ($calculation['unresolved_ties'] !== []) {
+            throw ValidationException::withMessages([
+                'ties' => 'Resolve every tie that affects a podium place before finalizing.',
+            ]);
+        }
+    }
+
+    private function assertPlayEnded(OpenPlayResult $result): void
+    {
+        $date = $result->open_play_date->toDateString();
+        $start = CarbonImmutable::parse($date.' '.substr((string) $result->start_time, 0, 8), self::TIMEZONE);
+        $end = CarbonImmutable::parse($date.' '.substr((string) $result->end_time, 0, 8), self::TIMEZONE);
+        if ($end->lessThanOrEqualTo($start)) {
+            $end = $end->addDay();
+        }
+
+        if (CarbonImmutable::now(self::TIMEZONE)->lessThan($end)) {
+            throw ValidationException::withMessages(['result' => 'An open play can only be finalized after its end time.']);
+        }
+    }
+
+    private function persistPlacements(OpenPlayResult $result, array $calculation): void
+    {
+        foreach ($result->players()->get() as $player) {
+            $score = $calculation['players'][(int) $player->id] ?? null;
+            $player->update([
+                'effective_tokens' => $player->is_active ? ($score['effective_tokens'] ?? 0) : null,
+                'placement' => $player->is_active ? ($score['placement'] ?? null) : null,
+            ]);
+        }
+    }
+
+    private function refreshRewardProfiles(OpenPlayResult $result): void
+    {
+        foreach ($result->players()->whereNotNull('user_id')->get() as $player) {
+            $profileId = MembershipProfile::query()
+                ->where('user_id', $player->user_id)
+                ->value('id');
+            if ((int) $player->membership_profile_id !== (int) $profileId) {
+                $player->update(['membership_profile_id' => $profileId]);
+            }
+        }
+    }
+
+    private function applyPromotion(
+        OpenPlayResult $result,
+        OpenPlayResultPlayer $player,
+        User $actor,
+        string $effectSuffix,
+    ): void {
+        $profile = MembershipProfile::query()
+            ->lockForUpdate()
+            ->find($player->membership_profile_id);
+        if (! $profile) {
+            $player->update([
+                'level_before' => null,
+                'level_after' => null,
+                'podium_progress_before' => null,
+                'podium_progress_after' => null,
+                'history_cursor_after' => null,
+            ]);
+
+            return;
+        }
+
+        $fromLevel = (string) $profile->skill_level;
+        $fromProgress = (int) $profile->podium_progress;
+        $toLevel = $fromLevel;
+        $toProgress = $fromProgress;
+        $place = (int) $player->placement;
+        $levels = array_keys(config('membership.skill_levels', []));
+        $levelIndex = array_search($fromLevel, $levels, true);
+
+        if ($place >= 1 && $place <= 3) {
+            if ($levelIndex === false) {
+                $player->update(['needs_manual_review' => true]);
+            } elseif ($fromLevel !== 'competitive') {
+                $toProgress++;
+                if ($toProgress >= (int) $result->podiums_per_level) {
+                    $toLevel = $levels[$levelIndex + 1] ?? $fromLevel;
+                    $toProgress = 0;
+                }
+            } else {
+                $toProgress = 0;
+            }
+        }
+
+        if ($toLevel !== $fromLevel || $toProgress !== $fromProgress) {
+            $profile->update([
+                'skill_level' => $toLevel,
+                'podium_progress' => $toProgress,
+            ]);
+        }
+
+        if ($toLevel !== $fromLevel) {
+            $this->skillLevelService->recordTransition(
+                $profile,
+                $result,
+                $actor,
+                $fromLevel,
+                $toLevel,
+                "Open play podium {$place}: {$result->open_play_title} ({$result->open_play_date->toDateString()}).",
+                'promotion',
+                "open-play:{$result->id}:{$effectSuffix}:profile:{$profile->id}",
+            );
+        }
+
+        $player->update([
+            'level_before' => $fromLevel,
+            'level_after' => $toLevel,
+            'podium_progress_before' => $fromProgress,
+            'podium_progress_after' => $toProgress,
+            'history_cursor_after' => (int) ($profile->skillLevelHistory()->max('id') ?? 0),
+        ]);
+    }
+
+    private function reversePriorPromotions(OpenPlayResult $result, User $actor, int $revisionNumber): array
+    {
+        $needsReview = [];
+        $historyService = MembershipSkillLevelHistory::query();
+
+        foreach ($result->players()->whereNotNull('membership_profile_id')->get() as $player) {
+            if ($player->level_after === null || $player->podium_progress_after === null) {
+                continue;
+            }
+
+            $profile = MembershipProfile::query()->lockForUpdate()->find($player->membership_profile_id);
+            if (! $profile) {
+                continue;
+            }
+
+            $historyCursor = (int) ($player->history_cursor_after ?? 0);
+            $hasLaterHistory = (clone $historyService)
+                ->where('membership_profile_id', $profile->id)
+                ->where('id', '>', $historyCursor)
+                ->exists();
+            $canRestore = (string) $profile->skill_level === (string) $player->level_after
+                && (int) $profile->podium_progress === (int) $player->podium_progress_after
+                && ! $hasLaterHistory;
+
+            if (! $canRestore) {
+                $player->update(['needs_manual_review' => true]);
+                $needsReview[(int) $profile->id] = true;
+
+                continue;
+            }
+
+            $fromLevel = (string) $profile->skill_level;
+            $toLevel = (string) $player->level_before;
+            $fromProgress = (int) $profile->podium_progress;
+            $toProgress = (int) $player->podium_progress_before;
+            $profile->update([
+                'skill_level' => $toLevel,
+                'podium_progress' => $toProgress,
+            ]);
+
+            if ($fromLevel !== $toLevel) {
+                $this->skillLevelService->recordTransition(
+                    $profile,
+                    $result,
+                    $actor,
+                    $fromLevel,
+                    $toLevel,
+                    "Correction #{$revisionNumber} reversed an earlier open-play result effect.",
+                    'correction',
+                    "open-play:{$result->id}:revision:{$revisionNumber}:reversal:profile:{$profile->id}",
+                );
+            }
+
+            $player->update([
+                'level_before' => $toLevel,
+                'level_after' => $toLevel,
+                'podium_progress_before' => $toProgress,
+                'podium_progress_after' => $toProgress,
+                'history_cursor_after' => (int) ($profile->skillLevelHistory()->max('id') ?? 0),
+            ]);
+        }
+
+        return $needsReview;
+    }
+
+    private function snapshot(OpenPlayResult $result): array
+    {
+        return [
+            'players' => $result->players()
+                ->with('tokenAdjustments')
+                ->orderBy('id')
+                ->get()
+                ->map(fn (OpenPlayResultPlayer $player) => [
+                    'id' => (int) $player->id,
+                    'user_id' => $player->user_id === null ? null : (int) $player->user_id,
+                    'display_name' => $player->display_name,
+                    'player_type' => $player->player_type,
+                    'is_active' => (bool) $player->is_active,
+                    'wins' => (int) $player->wins,
+                    'losses' => (int) $player->losses,
+                    'effective_tokens' => $player->effective_tokens === null ? null : (int) $player->effective_tokens,
+                    'placement' => $player->placement === null ? null : (int) $player->placement,
+                    'manual_tie_order' => $player->manual_tie_order === null
+                        ? null
+                        : (int) $player->manual_tie_order,
+                    'tie_decision_reason' => $player->tie_decision_reason,
+                    'tie_decided_by_user_id' => $player->tie_decided_by_user_id === null
+                        ? null
+                        : (int) $player->tie_decided_by_user_id,
+                    'level_before' => $player->level_before,
+                    'level_after' => $player->level_after,
+                    'podium_progress_before' => $player->podium_progress_before,
+                    'podium_progress_after' => $player->podium_progress_after,
+                    'needs_manual_review' => (bool) $player->needs_manual_review,
+                    'adjustments' => $player->tokenAdjustments->map(fn (OpenPlayResultTokenAdjustment $adjustment) => [
+                        'delta' => (int) $adjustment->delta,
+                        'reason' => $adjustment->reason,
+                        'created_by_user_id' => $adjustment->created_by_user_id === null
+                            ? null
+                            : (int) $adjustment->created_by_user_id,
+                    ])->all(),
+                ])->all(),
+        ];
+    }
+}
