@@ -63,32 +63,27 @@ class MembershipManagementTest extends TestCase
         string $title,
         string $status
     ): void {
-        $content = $response->getContent();
-        $titlePosition = strpos($content, '<h2 class="membership-card-title">'.e($title).'</h2>');
-        $this->assertNotFalse($titlePosition, "Membership card for {$title} was not rendered.");
-
-        $cardStart = strrpos(substr($content, 0, $titlePosition), '<article class="membership-card');
-        $cardEnd = strpos($content, '</article>', $titlePosition);
-        $this->assertNotFalse($cardStart);
-        $this->assertNotFalse($cardEnd);
-        $card = substr($content, $cardStart, $cardEnd - $cardStart);
-        $this->assertStringContainsString(
-            'membership-status-badge membership-status-badge--'.$status,
-            $card
-        );
+        $card = $this->membershipCardMarkup($response, $title);
         $labels = [
             'active' => 'Active',
             'expiring-soon' => 'Expiring soon',
             'expired' => 'Expired',
         ];
-        $this->assertStringContainsString($labels[$status], $card);
+        $this->assertStringContainsString('data-status-label="'.$labels[$status].'"', $card);
+    }
 
-        if ($status === 'expiring-soon') {
-            $this->assertStringContainsString('membership-card--expiring-soon', $card);
-        } else {
-            $this->assertStringNotContainsString('membership-card--expiring-soon', $card);
-        }
+    private function membershipCardMarkup(TestResponse $response, string $title): string
+    {
+        $content = $response->getContent();
+        $titlePosition = strpos($content, '<h2 class="membership-card-title">'.e($title).'</h2>');
+        $this->assertNotFalse($titlePosition, "Membership card for {$title} was not rendered.");
 
+        $cardStart = strrpos(substr($content, 0, $titlePosition), '<article');
+        $cardEnd = strpos($content, '</article>', $titlePosition);
+        $this->assertNotFalse($cardStart);
+        $this->assertNotFalse($cardEnd);
+
+        return substr($content, $cardStart, $cardEnd - $cardStart);
     }
 
     private function assertMembershipModalIsClosedAndAssetsAreIncluded(
@@ -107,6 +102,9 @@ class MembershipManagementTest extends TestCase
             )
             ->assertSee('id="membershipSummaryModal"', false)
             ->assertSee('id="membershipSummaryQr"', false)
+            ->assertSee('id="membershipDetailsModal"', false)
+            ->assertSee('id="membershipDetailsQr"', false)
+            ->assertSee('id="membershipDetailsMembers"', false)
             ->assertDontSee('<table', false)
             ->assertSee('Summary')
             ->assertSee('id="membershipSummaryExpiry">No expiry</dd>', false)
@@ -159,12 +157,19 @@ class MembershipManagementTest extends TestCase
             ->assertSee('class="membership-card-qr"', false)
             ->assertSee('data:image/svg+xml;base64,', false)
             ->assertSee('Admin Plan')
-            ->assertSee('₱1,250.00')
             ->assertSee('15% off')
-            ->assertSee('Coupon')
-            ->assertSee('Member limit')
-            ->assertSee($adminPlan->expiry_date->format('M j, Y'))
-            ->assertSee('No members yet');
+            ->assertSee($adminPlan->expiry_date->format('M j, Y'));
+        $adminCard = $this->membershipCardMarkup($adminCards, 'Admin Plan');
+        $this->assertStringContainsString('role="button"', $adminCard);
+        $this->assertStringContainsString('tabindex="0"', $adminCard);
+        $this->assertStringNotContainsString('₱1,250.00', $adminCard);
+        $this->assertStringNotContainsString('membership-card-details', $adminCard);
+        $this->assertStringNotContainsString('membership-card-members', $adminCard);
+        $this->assertStringNotContainsString('membership-status-badge', $adminCard);
+        $this->assertStringNotContainsString('membership-type-badge', $adminCard);
+        $adminCards->assertSee('membershipDetailsReactivate', false)
+            ->assertSee('membershipDetailsDeactivateForm', false)
+            ->assertSee('membershipDetailsEdit', false);
         $adminCards->assertDontSee('<table', false);
 
         $owner = $this->user('owner');
@@ -194,11 +199,8 @@ class MembershipManagementTest extends TestCase
             ->assertSee('class="membership-card-qr"', false)
             ->assertSee('data:image/svg+xml;base64,', false)
             ->assertSee('Owner Plan')
-            ->assertSee('₱1,250.00')
             ->assertSee('15% off')
-            ->assertSee('Coupon')
             ->assertSee($ownerPlan->expiry_date->format('M j, Y'))
-            ->assertSee('No members yet')
             ->assertDontSee('<table', false);
     }
 
@@ -399,12 +401,12 @@ class MembershipManagementTest extends TestCase
         $page = $this->get(route('owner.memberships.index'))
             ->assertOk()
             ->assertSee('Members')
-            ->assertSee('(6)')
+            ->assertSee('data-members-count="6"', false)
             ->assertSee('Holder 1')
             ->assertSee('Holder 2')
             ->assertSee('Holder 3')
             ->assertSee('Holder 4')
-            ->assertSee('+2 more')
+            ->assertDontSee('+2 more')
             ->assertDontSee('Holder 5')
             ->assertDontSee('Holder 6')
             ->assertDontSee('Expired Holder')
@@ -416,8 +418,8 @@ class MembershipManagementTest extends TestCase
             ->get(route('admin.memberships.index'))
             ->assertOk()
             ->assertSee('Holder 1')
-            ->assertSee('(6)')
-            ->assertSee('+2 more')
+            ->assertSee('data-members-count="6"', false)
+            ->assertDontSee('+2 more')
             ->assertDontSee('Holder 5')
             ->assertDontSee($member->email);
     }
@@ -480,6 +482,7 @@ class MembershipManagementTest extends TestCase
         $this->signIn($this->user('owner'))
             ->get(route('owner.memberships.index'))
             ->assertOk()
+            ->assertSee('data-type=""', false)
             ->assertSee('Set type');
 
         $card = $this->validPlan('Legacy Plan', 'card');

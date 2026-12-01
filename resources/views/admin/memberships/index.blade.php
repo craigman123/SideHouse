@@ -42,6 +42,10 @@
                 @foreach ($membershipPlans as $membershipPlan)
                     @php
                         $currentMembersCount = (int) $membershipPlan->current_members_count;
+                        $modalMembers = $membershipPlan->memberships
+                            ->map(fn ($membership) => $membership->user?->name)
+                            ->filter()
+                            ->values();
                         $planData = [
                             'id' => $membershipPlan->id,
                             'type' => $membershipPlan->type,
@@ -56,134 +60,122 @@
                             'hasMembers' => (int) $membershipPlan->memberships_count > 0,
                         ];
                     @endphp
-                    <article @class([
+                    <article
+                        @class([
                         'membership-card',
                         'membership-card--coupon' => $membershipPlan->type === 'coupon',
                         'membership-card--card' => $membershipPlan->type === 'card',
                         'membership-card--unset' => $membershipPlan->type === null,
-                        'membership-card--expiring-soon' => $membershipPlan->expiry_status === 'expiring-soon',
-                    ])>
-                        <div class="membership-card-visual">
-                            @if ($membershipPlan->type === 'coupon')
-                                <span class="membership-type-icon-box" aria-label="Coupon plan icon">
-                                    <svg class="membership-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M4 5h16v4a3 3 0 0 0 0 6v4H4v-4a3 3 0 0 0 0-6V5Z"></path>
-                                        <path d="M13 8v1m0 3v1m0 3v1"></path>
-                                    </svg>
-                                </span>
-                            @elseif ($membershipPlan->type === 'card')
-                                <span class="membership-type-icon-box membership-type-icon-box--card" aria-label="Card plan icon">
-                                    <svg class="membership-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <rect x="3" y="5" width="18" height="14" rx="2"></rect>
-                                        <path d="M3 10h18M7 15h3"></path>
-                                    </svg>
-                                </span>
-                            @endif
-                            <div class="membership-card-qr">
-                                <img
-                                    src="data:image/svg+xml;base64,{{ base64_encode($membershipPlan->qr_svg) }}"
-                                    alt="QR code with plan information for {{ $membershipPlan->name }}"
-                                    width="256"
-                                    height="256"
-                                >
-                            </div>
+                        'membership-card--inactive' => $membershipPlan->status === 'inactive',
+                    ])
+                        role="button"
+                        tabindex="0"
+                        aria-haspopup="dialog"
+                        aria-controls="membershipDetailsModal"
+                        aria-label="View details for {{ $membershipPlan->name }}"
+                        data-plan-id="{{ $planData['id'] }}"
+                        data-type="{{ $planData['type'] }}"
+                        data-title="{{ $planData['title'] }}"
+                        data-description="{{ $planData['description'] }}"
+                        data-price="{{ $planData['price'] }}"
+                        data-discount-type="{{ $planData['discountType'] }}"
+                        data-discount-value="{{ $planData['discountValue'] }}"
+                        data-players="{{ $planData['players'] }}"
+                        data-expiry-date="{{ $planData['expiryDate'] }}"
+                        data-status="{{ $planData['status'] }}"
+                        data-status-label="{{ $membershipPlan->status_badge_label }}"
+                        data-members-count="{{ $currentMembersCount }}"
+                        data-members="{{ $modalMembers->toJson() }}"
+                        data-has-members="{{ $planData['hasMembers'] ? 'true' : 'false' }}"
+                        data-update-url="{{ route($membershipUpdateRoute, ['membershipPlan' => $membershipPlan->id]) }}"
+                        data-deactivate-url="{{ route($membershipDeactivateRoute, ['membershipPlan' => $membershipPlan->id]) }}"
+                    >
+                        @if ($membershipPlan->type === 'coupon')
+                            <span class="membership-type-icon-box" aria-hidden="true">
+                                <svg class="membership-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M4 5h16v4a3 3 0 0 0 0 6v4H4v-4a3 3 0 0 0 0-6V5Z"></path>
+                                    <path d="M13 8v1m0 3v1m0 3v1"></path>
+                                </svg>
+                            </span>
+                        @elseif ($membershipPlan->type === 'card')
+                            <span class="membership-type-icon-box membership-type-icon-box--card" aria-hidden="true">
+                                <svg class="membership-type-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+                                    <path d="M3 10h18M7 15h3"></path>
+                                </svg>
+                            </span>
+                        @endif
+                        <div class="membership-card-qr">
+                            <img
+                                src="data:image/svg+xml;base64,{{ base64_encode($membershipPlan->qr_svg) }}"
+                                alt=""
+                                width="256"
+                                height="256"
+                            >
                         </div>
 
                         <div class="membership-card-content">
-                            <div class="membership-card-heading">
-                                <div class="membership-card-title-row">
-                                    <h2 class="membership-card-title">{{ $membershipPlan->name }}</h2>
-                                    <span class="membership-type-badge membership-type-badge--{{ $membershipPlan->type ?? 'unset' }}">
-                                        {{ $membershipPlan->type ? ucfirst($membershipPlan->type) : 'Set type' }}
-                                    </span>
-                                </div>
-                                <span class="membership-status-badge membership-status-badge--{{ $membershipPlan->status_badge_class }}">
-                                    {{ $membershipPlan->status_badge_label }}
-                                </span>
-                                @if ($membershipPlan->description)
-                                    <p class="membership-card-description">{{ $membershipPlan->description }}</p>
+                            <div class="membership-card-title-row">
+                                <h2 class="membership-card-title">{{ $membershipPlan->name }}</h2>
+                                @if ($membershipPlan->status === 'inactive')
+                                    <span class="membership-card-inactive-label">Inactive</span>
                                 @endif
                             </div>
-
-                            <dl class="membership-card-details">
-                                <div>
-                                    <dt>Discount</dt>
-                                    <dd>
-                                        @if ($membershipPlan->discount_type === 'percentage')
-                                            {{ number_format((float) $membershipPlan->discount_value, 0) }}% off
-                                        @else
-                                            ₱{{ number_format((float) $membershipPlan->discount_value, 2) }} off
-                                        @endif
-                                    </dd>
-                                </div>
-                                <div>
-                                    <dt>Price</dt>
-                                    <dd>{{ (float) $membershipPlan->price === 0.0 ? 'Free' : '₱'.number_format((float) $membershipPlan->price, 2) }}</dd>
-                                </div>
-                                @if ($membershipPlan->type === 'card')
-                                    <div>
-                                        <dt>Member limit</dt>
-                                        <dd>{{ $membershipPlan->players }}</dd>
-                                    </div>
-                                @endif
-                                <div>
-                                    <dt>Expiry</dt>
-                                    <dd>{{ $membershipPlan->expiry_date?->format('M j, Y') ?? 'No expiry' }}</dd>
-                                </div>
-                            </dl>
-
-                            <section class="membership-card-members" aria-label="Membership members">
-                                <h3>Members <span>({{ $currentMembersCount }})</span></h3>
-                                @if ($currentMembersCount > 0)
-                                    <ul>
-                                        @foreach ($membershipPlan->memberships as $membership)
-                                            @if ($membership->user)
-                                                <li>{{ $membership->user->name }}</li>
-                                            @endif
-                                        @endforeach
-                                        @if ($currentMembersCount > $membershipPlan->memberships->count())
-                                            <li class="membership-card-more">+{{ $currentMembersCount - $membershipPlan->memberships->count() }} more</li>
-                                        @endif
-                                    </ul>
+                            <p class="membership-card-discount">
+                                @if ($membershipPlan->discount_type === 'percentage')
+                                    {{ number_format((float) $membershipPlan->discount_value, 0) }}% off
                                 @else
-                                    <p>No members yet</p>
+                                    ₱{{ number_format((float) $membershipPlan->discount_value, 2) }} off
                                 @endif
-                            </section>
-
-                            <div class="membership-card-actions">
-                                <button
-                                    type="button"
-                                    class="memberships-button memberships-button-secondary membership-edit-button"
-                                    data-plan-id="{{ $planData['id'] }}"
-                                    data-type="{{ $planData['type'] }}"
-                                    data-title="{{ $planData['title'] }}"
-                                    data-description="{{ $planData['description'] }}"
-                                    data-price="{{ $planData['price'] }}"
-                                    data-discount-type="{{ $planData['discountType'] }}"
-                                    data-discount-value="{{ $planData['discountValue'] }}"
-                                    data-players="{{ $planData['players'] }}"
-                                    data-expiry-date="{{ $planData['expiryDate'] }}"
-                                    data-status="{{ $planData['status'] }}"
-                                    data-has-members="{{ $planData['hasMembers'] ? 'true' : 'false' }}"
-                                    data-update-url="{{ route($membershipUpdateRoute, ['membershipPlan' => $membershipPlan->id]) }}"
-                                    aria-haspopup="dialog"
-                                    aria-controls="membershipModal"
-                                >Edit</button>
-                                <form method="POST" action="{{ route($membershipDeactivateRoute, ['membershipPlan' => $membershipPlan->id]) }}" class="membership-deactivate-form" data-plan-name="{{ $membershipPlan->name }}">
-                                    @csrf
-                                    @method('PATCH')
-                                    <button
-                                        type="submit"
-                                        class="memberships-button memberships-button-danger"
-                                        @disabled($membershipPlan->status === 'inactive')
-                                    >Deactivate</button>
-                                </form>
-                            </div>
+                            </p>
+                            <p class="membership-card-expiry">{{ $membershipPlan->expiry_date?->format('M j, Y') ?? 'No expiry' }}</p>
                         </div>
                     </article>
                 @endforeach
             </div>
         @endif
+
+        <div class="modal-overlay memberships-modal memberships-details-modal" id="membershipDetailsModal" role="presentation" aria-hidden="true" hidden>
+            <section class="modal-box memberships-modal-box memberships-details-box" role="dialog" aria-modal="true" aria-labelledby="membershipDetailsTitle" tabindex="-1">
+                <header class="modal-header">
+                    <h2 id="membershipDetailsTitle">Plan details</h2>
+                    <button type="button" class="modal-close" id="membershipDetailsClose" aria-label="Close plan details">&times;</button>
+                </header>
+
+                <div class="membership-details-layout">
+                    <div class="membership-details-information">
+                        <p class="membership-details-type" id="membershipDetailsType">Set type</p>
+                        <h3 class="membership-details-name" id="membershipDetailsName"></h3>
+                        <p class="membership-details-description" id="membershipDetailsDescription"></p>
+                        <dl class="membership-details-list">
+                            <div><dt>Discount</dt><dd id="membershipDetailsDiscount"></dd></div>
+                            <div><dt>Price</dt><dd id="membershipDetailsPrice"></dd></div>
+                            <div><dt>Member limit</dt><dd id="membershipDetailsPlayers"></dd></div>
+                            <div><dt>Expiry</dt><dd id="membershipDetailsExpiry"></dd></div>
+                            <div><dt>Status</dt><dd id="membershipDetailsStatus"></dd></div>
+                        </dl>
+                        <section class="membership-details-members" aria-labelledby="membershipDetailsMembersHeading">
+                            <h4 id="membershipDetailsMembersHeading">Members <span id="membershipDetailsMembersCount"></span></h4>
+                            <ul id="membershipDetailsMembers"></ul>
+                            <p id="membershipDetailsNoMembers" hidden>No members yet</p>
+                        </section>
+                    </div>
+                    <div class="membership-details-qr">
+                        <img id="membershipDetailsQr" alt="QR code containing plan information only" width="256" height="256">
+                    </div>
+                </div>
+
+                <div class="memberships-form-actions membership-details-actions">
+                    <button type="button" class="memberships-button memberships-button-secondary" id="membershipDetailsEdit">Edit</button>
+                    <form method="POST" id="membershipDetailsDeactivateForm" class="membership-deactivate-form">
+                        @csrf
+                        @method('PATCH')
+                        <button type="submit" class="memberships-button memberships-button-danger" id="membershipDetailsDeactivate">Deactivate</button>
+                    </form>
+                    <button type="button" class="memberships-button memberships-button-primary" id="membershipDetailsReactivate" hidden>Reactivate</button>
+                </div>
+            </section>
+        </div>
 
         <div class="modal-overlay memberships-modal{{ $membershipModalHasErrors ? ' open' : '' }}" id="membershipModal" role="presentation" aria-hidden="{{ $membershipModalHasErrors ? 'false' : 'true' }}" @unless ($membershipModalHasErrors) hidden @endunless>
             <section class="modal-box memberships-modal-box" role="dialog" aria-modal="true" aria-labelledby="membershipModalTitle">

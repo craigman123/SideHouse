@@ -1,9 +1,14 @@
 document.addEventListener('DOMContentLoaded', () => {
     const modal = document.getElementById('membershipModal');
     const summaryModal = document.getElementById('membershipSummaryModal');
+    const detailsModal = document.getElementById('membershipDetailsModal');
     const openButton = document.getElementById('openMembershipModal');
     const closeButton = document.getElementById('membershipModalClose');
     const cancelButton = document.getElementById('cancelMembershipModal');
+    const detailsCloseButton = document.getElementById('membershipDetailsClose');
+    const detailsEditButton = document.getElementById('membershipDetailsEdit');
+    const detailsReactivateButton = document.getElementById('membershipDetailsReactivate');
+    const detailsDeactivateForm = document.getElementById('membershipDetailsDeactivateForm');
     const summaryCloseButton = document.getElementById('membershipSummaryClose');
     const backButton = document.getElementById('backToMembershipForm');
     const previewButton = document.getElementById('previewMembershipButton');
@@ -46,6 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let allowStoreSubmit = false;
     let originalPlan = null;
     let originalPlanHasMembers = form.dataset.initialHasMembers === 'true';
+    let activePlanTrigger = null;
 
     function showToast(message, type = 'success') {
         if (!toastContainer || !message) return;
@@ -114,6 +120,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         activeModal = modal;
+        setModalVisible(detailsModal, false);
         setModalVisible(summaryModal, false);
         setModalVisible(modal, true);
 
@@ -124,6 +131,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function openSummaryModal() {
         activeModal = summaryModal;
+        setModalVisible(detailsModal, false);
         setModalVisible(modal, false);
         setModalVisible(summaryModal, true);
         summaryCloseButton?.focus();
@@ -131,6 +139,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function returnToForm() {
         activeModal = modal;
+        setModalVisible(detailsModal, false);
         setModalVisible(summaryModal, false);
         setModalVisible(modal, true);
         previewButton.focus();
@@ -139,6 +148,14 @@ document.addEventListener('DOMContentLoaded', () => {
     function closeFormModal() {
         if (activeModal !== modal) return;
         setModalVisible(modal, false);
+        activeModal = null;
+        document.body.style.overflow = previousBodyOverflow;
+        if (returnFocus instanceof HTMLElement && returnFocus.isConnected) returnFocus.focus();
+    }
+
+    function closeDetailsModal() {
+        if (activeModal !== detailsModal) return;
+        setModalVisible(detailsModal, false);
         activeModal = null;
         document.body.style.overflow = previousBodyOverflow;
         if (returnFocus instanceof HTMLElement && returnFocus.isConnected) returnFocus.focus();
@@ -184,7 +201,7 @@ document.addEventListener('DOMContentLoaded', () => {
         openFormModal(false, planType);
     }
 
-    function openEditForm(button) {
+    function openEditForm(button, statusOverride = null) {
         const plan = {
             id: button.dataset.planId,
             type: button.dataset.type || '',
@@ -195,7 +212,7 @@ document.addEventListener('DOMContentLoaded', () => {
             discountValue: button.dataset.discountValue || '',
             players: button.dataset.players || '',
             expiryDate: button.dataset.expiryDate || '',
-            status: button.dataset.status || 'active',
+            status: statusOverride || button.dataset.status || 'active',
             hasMembers: button.dataset.hasMembers === 'true',
             updateUrl: button.dataset.updateUrl,
         };
@@ -215,6 +232,72 @@ document.addEventListener('DOMContentLoaded', () => {
         configurePlanFields();
         returnFocus = button;
         openFormModal(false, planType);
+    }
+
+    function openPlanDetails(trigger) {
+        const data = trigger.dataset;
+        const typeLabel = data.type === 'coupon' ? 'Coupon' : data.type === 'card' ? 'Card' : 'Set type';
+        const discountLabel = data.discountType === 'percentage'
+            ? `${Number(data.discountValue).toLocaleString('en-PH')}% off`
+            : `${formatCurrency(data.discountValue)} off`;
+        const qr = trigger.querySelector('.membership-card-qr img');
+        const members = JSON.parse(data.members || '[]');
+        const memberCount = Number(data.membersCount || 0);
+        const detailsMembers = document.getElementById('membershipDetailsMembers');
+        const status = data.statusLabel || 'Active';
+
+        document.getElementById('membershipDetailsType').textContent = typeLabel;
+        document.getElementById('membershipDetailsName').textContent = data.title || '';
+        document.getElementById('membershipDetailsDescription').textContent = data.description || 'No description';
+        document.getElementById('membershipDetailsDiscount').textContent = discountLabel;
+        document.getElementById('membershipDetailsPrice').textContent = Number(data.price) === 0
+            ? 'Free'
+            : formatCurrency(data.price);
+        document.getElementById('membershipDetailsPlayers').textContent = data.type === 'card'
+            ? data.players
+            : 'Not applicable';
+        document.getElementById('membershipDetailsExpiry').textContent = formatDate(data.expiryDate);
+        document.getElementById('membershipDetailsStatus').textContent = status;
+        document.getElementById('membershipDetailsStatus').className = `membership-details-status membership-details-status--${data.status}`;
+        document.getElementById('membershipDetailsMembersCount').textContent = `(${memberCount})`;
+        document.getElementById('membershipDetailsNoMembers').hidden = memberCount > 0;
+        detailsMembers.hidden = memberCount === 0;
+        while (detailsMembers.firstChild) detailsMembers.removeChild(detailsMembers.firstChild);
+        members.forEach((name) => {
+            const item = document.createElement('li');
+            item.textContent = name;
+            detailsMembers.appendChild(item);
+        });
+        if (memberCount > members.length) {
+            const more = document.createElement('li');
+            more.className = 'membership-card-more';
+            more.textContent = `+${memberCount - members.length} more`;
+            detailsMembers.appendChild(more);
+        }
+
+        if (qr) {
+            const detailsQr = document.getElementById('membershipDetailsQr');
+            detailsQr.src = qr.getAttribute('src');
+            detailsQr.alt = `QR code with plan information for ${data.title || ''}`;
+        }
+
+        detailsEditButton.textContent = data.type ? 'Edit' : 'Set type';
+        detailsDeactivateForm.action = trigger.dataset.deactivateUrl;
+        detailsDeactivateForm.dataset.planName = data.title || 'this plan';
+        detailsDeactivateForm.hidden = data.status === 'inactive';
+        detailsReactivateButton.hidden = data.status !== 'inactive';
+        activePlanTrigger = trigger;
+        returnFocus = trigger;
+
+        if (!activeModal) {
+            previousBodyOverflow = document.body.style.overflow;
+            document.body.style.overflow = 'hidden';
+        }
+        activeModal = detailsModal;
+        setModalVisible(modal, false);
+        setModalVisible(summaryModal, false);
+        setModalVisible(detailsModal, true);
+        detailsCloseButton?.focus();
     }
 
     function initialPlanFromForm() {
@@ -356,8 +439,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     openButton.addEventListener('click', openCreateForm);
-    document.querySelectorAll('.membership-edit-button').forEach((button) => {
-        button.addEventListener('click', () => openEditForm(button));
+    document.querySelectorAll('.membership-card').forEach((trigger) => {
+        trigger.addEventListener('click', () => openPlanDetails(trigger));
+        trigger.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                openPlanDetails(trigger);
+            }
+        });
     });
     document.querySelectorAll('.membership-deactivate-form').forEach((deactivateForm) => {
         deactivateForm.addEventListener('submit', (event) => {
@@ -369,11 +458,21 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     closeButton?.addEventListener('click', closeFormModal);
     cancelButton?.addEventListener('click', closeFormModal);
+    detailsCloseButton?.addEventListener('click', closeDetailsModal);
+    detailsEditButton?.addEventListener('click', () => {
+        if (activePlanTrigger) openEditForm(activePlanTrigger);
+    });
+    detailsReactivateButton?.addEventListener('click', () => {
+        if (activePlanTrigger) openEditForm(activePlanTrigger, 'active');
+    });
     summaryCloseButton?.addEventListener('click', returnToForm);
     backButton?.addEventListener('click', returnToForm);
     previewButton.addEventListener('click', requestSummary);
     modal.addEventListener('click', (event) => {
         if (event.target === modal) closeFormModal();
+    });
+    detailsModal.addEventListener('click', (event) => {
+        if (event.target === detailsModal) closeDetailsModal();
     });
     summaryModal.addEventListener('click', (event) => {
         if (event.target === summaryModal) returnToForm();
@@ -385,6 +484,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (event.key === 'Escape') {
             event.preventDefault();
             if (activeModal === summaryModal) returnToForm();
+            else if (activeModal === detailsModal) closeDetailsModal();
             else closeFormModal();
             return;
         }
@@ -462,7 +562,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     if (modal.classList.contains('open')) {
-        returnFocus = Array.from(document.querySelectorAll('.membership-edit-button'))
+        returnFocus = Array.from(document.querySelectorAll('.membership-card'))
             .find((button) => button.dataset.planId === editingPlanIdInput.value) || openButton;
         openFormModal(true);
     }

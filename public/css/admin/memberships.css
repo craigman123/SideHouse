@@ -100,8 +100,9 @@
     display: grid;
     box-sizing: border-box;
     min-width: 0;
-    grid-template-columns: minmax(104px, 144px) minmax(0, 1fr);
-    align-items: start;
+    grid-column: span 1;
+    grid-template-columns: minmax(96px, 128px) minmax(0, 1fr);
+    align-items: center;
     gap: var(--s4);
     padding: var(--s4);
     border: 1px solid transparent;
@@ -111,13 +112,30 @@
     background-clip: padding-box, border-box;
     color: var(--text);
     box-shadow: var(--shadow-card);
+    cursor: pointer;
+    transition: opacity 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.membership-card:hover {
+    border-color: var(--brand);
+    transform: translateY(-2px);
+}
+
+.membership-card:focus-visible {
+    outline: 2px solid var(--brand-hover);
+    outline-offset: 3px;
+}
+
+.membership-card--inactive {
+    opacity: 0.62;
 }
 
 .membership-card--coupon {
-    display: flex;
-    flex-direction: column;
-    gap: var(--s3);
-    padding: var(--s5) var(--s4);
+    min-height: 220px;
+    grid-template-columns: minmax(84px, 96px) minmax(0, 1fr);
+    align-content: center;
+    gap: var(--s4);
+    padding: 68px var(--s4) var(--s4);
     border: 0;
     border-radius: 0;
     background: var(--surface);
@@ -132,25 +150,20 @@
     box-shadow: none;
 }
 
-.membership-card--expiring-soon {
-    outline: 1px solid var(--warning);
-    outline-offset: -1px;
-}
-
-.membership-card-visual {
-    position: relative;
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    gap: var(--s3);
+.membership-card--card {
+    min-height: 176px;
+    grid-column: span 2;
 }
 
 .membership-type-icon-box {
+    position: absolute;
+    z-index: 1;
+    top: var(--s3);
+    left: var(--s3);
     display: grid;
     box-sizing: border-box;
-    width: 44px;
-    height: 44px;
-    flex: 0 0 44px;
+    width: 40px;
+    height: 40px;
     place-items: center;
     border: 1px solid var(--border);
     border-radius: var(--r-sm);
@@ -159,10 +172,9 @@
 }
 
 .membership-type-icon-box--card {
-    position: absolute;
-    z-index: 1;
-    top: calc(0px - var(--s2));
-    right: calc(0px - var(--s2));
+    top: var(--s3);
+    right: var(--s3);
+    left: auto;
 }
 
 .membership-type-icon {
@@ -188,34 +200,27 @@
     background: #fff;
 }
 
-.membership-card--coupon .membership-card-visual {
-    justify-content: flex-start;
-}
-
 .membership-card--coupon .membership-card-qr img {
-    width: 92px;
-    max-width: 92px;
+    width: 84px;
+    max-width: 84px;
 }
 
 .membership-card-content {
     display: grid;
-    min-width: 0;
-    gap: var(--s3);
-}
-
-.membership-card-heading {
-    display: grid;
+    align-content: center;
     min-width: 0;
     gap: var(--s2);
+}
+
+.membership-card--card .membership-card-content {
+    padding-right: 52px;
 }
 
 .membership-card-title-row {
     display: flex;
     min-width: 0;
-    align-items: flex-start;
-    justify-content: space-between;
+    align-items: center;
     gap: var(--s2);
-    padding-right: 44px;
 }
 
 .membership-card-title {
@@ -227,133 +232,163 @@
     overflow-wrap: anywhere;
 }
 
-.membership-type-badge,
-.membership-status-badge {
-    display: inline-flex;
-    width: fit-content;
-    min-height: 24px;
+.membership-card-inactive-label {
     flex: 0 0 auto;
-    align-items: center;
-    padding: 2px var(--s2);
-    border: 1px solid var(--border);
-    border-radius: var(--r-pill);
-    background: var(--surface-2);
     color: var(--text-muted);
     font-size: var(--font-size-small);
-    font-weight: var(--font-weight-button);
     line-height: 1.2;
 }
 
-.membership-type-badge--coupon {
-    border-color: color-mix(in srgb, var(--brand) 55%, var(--border));
-    color: var(--brand-hover);
-}
-
-.membership-type-badge--card {
-    border-color: color-mix(in srgb, var(--info) 45%, var(--border));
-    color: var(--info);
-}
-
-.membership-type-badge--unset {
-    border-color: var(--warning);
-    color: var(--warning);
-}
-
-.membership-status-badge--active {
-    border-color: color-mix(in srgb, var(--brand) 55%, var(--border));
-    color: var(--brand-hover);
-}
-
-.membership-status-badge--expiring-soon,
-.membership-status-badge--expired {
-    border-color: var(--warning);
-    color: var(--warning);
-}
-
-.membership-status-badge--inactive {
-    border-color: var(--danger);
-    color: var(--danger);
-}
-
-.membership-card-description {
+.membership-card-discount,
+.membership-card-expiry {
     margin: 0;
+    color: var(--text);
+    font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
+    overflow-wrap: anywhere;
+}
+
+.membership-card-expiry {
     color: var(--text-muted);
     font-size: var(--font-size-small);
+}
+
+.membership-details-box {
+    width: min(100%, 960px);
+    max-width: 960px;
+}
+
+.membership-details-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 280px);
+    align-items: start;
+    gap: var(--s5);
+    max-height: 65vh;
+    max-height: 65dvh;
+    overflow-y: auto;
+    padding: var(--s1);
+}
+
+.membership-details-information {
+    min-width: 0;
+}
+
+.membership-details-type {
+    margin: 0 0 var(--s2);
+    color: var(--brand-hover);
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-button);
+}
+
+.membership-details-name {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--font-size-h3);
+    font-weight: var(--font-weight-h3);
+    overflow-wrap: anywhere;
+}
+
+.membership-details-description {
+    margin: var(--s2) 0 0;
+    color: var(--text-muted);
     line-height: var(--line-height-body);
     overflow-wrap: anywhere;
     white-space: pre-wrap;
 }
 
-.membership-card-details {
+.membership-details-list {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--s2) var(--s3);
-    margin: 0;
+    gap: var(--s3);
+    margin: var(--s4) 0 0;
 }
 
-.membership-card-details div {
+.membership-details-list div {
     min-width: 0;
 }
 
-.membership-card-details dt {
+.membership-details-list dt {
     color: var(--text-muted);
     font-size: var(--font-size-small);
 }
 
-.membership-card-details dd {
+.membership-details-list dd {
     margin: var(--s1) 0 0;
     color: var(--text);
     font-weight: var(--font-weight-button);
     overflow-wrap: anywhere;
 }
 
-.membership-card-members {
+.membership-details-status--inactive {
+    color: var(--text-muted);
+}
+
+.membership-details-members {
+    margin-top: var(--s4);
     padding-top: var(--s3);
     border-top: 1px solid var(--border);
 }
 
-.membership-card-members h3 {
+.membership-details-members h4 {
     margin: 0 0 var(--s2);
     color: var(--text);
     font-size: var(--font-size-small);
     font-weight: var(--font-weight-button);
 }
 
-.membership-card-members h3 span,
+.membership-details-members h4 span,
 .membership-card-more {
     color: var(--text-muted);
 }
 
-.membership-card-members ul {
+.membership-details-members ul {
     display: grid;
     gap: var(--s1);
     margin: 0;
     padding-left: var(--s5);
 }
 
-.membership-card-members li {
+.membership-details-members [hidden],
+.membership-details-actions [hidden],
+.membership-deactivate-form[hidden] {
+    display: none;
+}
+
+.membership-details-members li {
     color: var(--text);
     overflow-wrap: anywhere;
 }
 
-.membership-card-members p {
+.membership-details-members p {
     margin: 0;
     color: var(--text-muted);
 }
 
-.membership-card-actions {
+.membership-details-qr {
     display: flex;
-    flex-wrap: wrap;
+    justify-content: center;
+    padding: var(--s3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+}
+
+.membership-details-qr img {
+    display: block;
+    width: 100%;
+    max-width: 256px;
+    height: auto;
+    aspect-ratio: 1;
+    object-fit: contain;
+    background: #fff;
+}
+
+.membership-details-actions {
     align-items: center;
-    gap: var(--s2);
 }
 
 .membership-deactivate-form {
     margin: 0;
-}
-
-.membership-card--coupon .membership-card-actions {
-    margin-top: var(--s1);
 }
 
 .memberships-modal {
@@ -363,6 +398,12 @@
 html.admin-layout-shell .memberships-modal-box,
 html.owner-layout-shell .memberships-modal-box {
     width: min(100%, 720px);
+}
+
+html.admin-layout-shell .membership-details-box,
+html.owner-layout-shell .membership-details-box {
+    width: min(100%, 960px);
+    max-width: 960px;
 }
 
 .memberships-modal-box .modal-header h2 {
@@ -574,11 +615,19 @@ html.owner-layout-shell .memberships-summary-box {
 
 @media (max-width: 900px) {
     .memberships-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
 @media (max-width: 640px) {
+    .memberships-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .membership-card--card {
+        grid-column: 1;
+    }
+
     .memberships-header {
         align-items: flex-start;
         flex-direction: column;
@@ -598,7 +647,7 @@ html.owner-layout-shell .memberships-summary-box {
 
     .membership-card--card,
     .membership-card--unset {
-        grid-template-columns: 92px minmax(0, 1fr);
+        grid-template-columns: minmax(84px, 96px) minmax(0, 1fr);
         gap: var(--s3);
         padding: var(--s3);
     }
@@ -609,18 +658,20 @@ html.owner-layout-shell .memberships-summary-box {
     }
 
     .membership-card--coupon {
-        padding: var(--s5) var(--s3);
+        grid-template-columns: 78px minmax(0, 1fr);
+        gap: var(--s3);
+        padding: 64px var(--s3) var(--s3);
     }
 
     .membership-card-title-row {
         flex-wrap: wrap;
-        padding-right: 0;
     }
 
     .membership-type-icon-box--card {
-        top: calc(0px - var(--s1));
-        right: calc(0px - var(--s1));
+        top: var(--s2);
+        right: var(--s2);
     }
+
 }
 
 @media (max-width: 420px) {
@@ -630,22 +681,37 @@ html.owner-layout-shell .memberships-summary-box {
 
     .membership-card--card,
     .membership-card--unset {
-        grid-template-columns: 1fr;
-    }
-
-    .membership-card--card .membership-card-visual,
-    .membership-card--unset .membership-card-visual {
-        justify-content: flex-start;
+        grid-template-columns: 76px minmax(0, 1fr);
+        gap: var(--s2);
     }
 
     .membership-card--card .membership-card-qr img,
     .membership-card--unset .membership-card-qr img {
-        width: 80px;
+        max-width: 72px;
     }
 
-    .membership-card-details,
+    .membership-card--coupon {
+        grid-template-columns: 68px minmax(0, 1fr);
+        padding: 60px var(--s3) var(--s3);
+    }
+
+    .membership-card--coupon .membership-card-qr img {
+        width: 66px;
+        max-width: 66px;
+    }
+
+    .membership-details-layout,
+    .membership-details-list,
     .membership-receipt-details {
         grid-template-columns: 1fr;
+    }
+
+    .membership-details-qr {
+        grid-row: 1;
+    }
+
+    .membership-details-qr img {
+        max-width: 208px;
     }
 
     .memberships-form-actions {
