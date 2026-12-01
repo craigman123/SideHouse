@@ -13,13 +13,20 @@
         @if ($profile)
             <div class="membership-perks-row">
                 <p class="membership-eyebrow">Your membership</p>
-                <button class="membership-button membership-perks-button" type="button" data-membership-perks-open aria-haspopup="dialog" aria-controls="membershipPerksModal">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="m12 3 2.2 5.3L20 10l-5.8 1.7L12 17l-2.2-5.3L4 10l5.8-1.7L12 3Z"/>
-                        <path d="m19 16 .9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16Z"/>
-                    </svg>
-                    Buy perks
-                </button>
+                <div class="membership-header-actions">
+                    @if ($canEditMembershipProfile)
+                        <button class="membership-button membership-button-secondary membership-perks-button" type="button" data-active-discounts-open aria-haspopup="dialog" aria-controls="activeDiscountsModal">
+                            Active discount
+                        </button>
+                    @endif
+                    <button class="membership-button membership-perks-button" type="button" data-membership-perks-open aria-haspopup="dialog" aria-controls="membershipPerksModal">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="m12 3 2.2 5.3L20 10l-5.8 1.7L12 17l-2.2-5.3L4 10l5.8-1.7L12 3Z"/>
+                            <path d="m19 16 .9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16Z"/>
+                        </svg>
+                        Buy perks
+                    </button>
+                </div>
             </div>
             <section class="membership-summary" aria-labelledby="membership-summary-title">
                 <div class="membership-summary-heading">
@@ -31,8 +38,11 @@
                     </span>
                     <div>
                         <p class="membership-eyebrow">Status</p>
-                        <h2 id="membership-summary-title">Member</h2>
+                        <h2 id="membership-summary-title">{{ $rankLabels[$profile->rank] ?? ucfirst($profile->rank) }}</h2>
                     </div>
+                    @if ($canEditMembershipProfile)
+                        <button class="membership-button membership-button-secondary membership-edit-button" type="button" data-profile-edit aria-haspopup="dialog" aria-controls="membershipProfileEditModal">Edit</button>
+                    @endif
                 </div>
 
                 <div class="membership-preferences">
@@ -88,6 +98,9 @@
                                                 </svg>
                                             </span>
                                             <span class="membership-card-tile-type">Card</span>
+                                            @if ($cardPlan->is_owned)
+                                                <span class="membership-card-owned-badge">Owned</span>
+                                            @endif
                                         </span>
                                         <span class="membership-card-tile-name">{{ $cardPlan->name }}</span>
                                         <span class="membership-card-tile-discount">{{ $cardPlan->discount_label }}</span>
@@ -130,7 +143,9 @@
                                     <dd>Standard court bookings</dd>
                                 </div>
                             </dl>
-                            @if ($cardPlan->online_purchase_available)
+                            @if ($cardPlan->is_owned)
+                                <p class="membership-card-sale-note" role="status">Owned</p>
+                            @elseif ($cardPlan->online_purchase_available)
                                 <button
                                     class="membership-button membership-card-acquire"
                                     type="button"
@@ -263,6 +278,154 @@
                 </section>
             </div>
 
+            @if ($canEditMembershipProfile)
+                <div class="membership-modal-overlay" id="activeDiscountsModal" role="presentation" aria-hidden="true" aria-busy="false" hidden>
+                    <section class="membership-modal membership-perks-modal" role="dialog" aria-modal="true" aria-labelledby="active-discounts-title" aria-describedby="active-discounts-description">
+                        <header class="membership-modal-header">
+                            <div>
+                                <p class="membership-eyebrow">Your benefits</p>
+                                <h2 id="active-discounts-title">Active discount</h2>
+                            </div>
+                            <button class="membership-modal-close" type="button" data-active-discounts-close aria-label="Close Active discount">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                                    <path d="m6 6 12 12M18 6 6 18"/>
+                                </svg>
+                            </button>
+                        </header>
+                        <p class="membership-modal-description" id="active-discounts-description">View the Card discounts currently available to your account.</p>
+                        <p class="membership-perks-error" data-active-discounts-error role="alert" aria-live="assertive" hidden></p>
+
+                        <div class="membership-perks-view" data-active-cards-view="list">
+                            @if ($activeCards->isEmpty())
+                                <p class="membership-perks-empty">No active discounts yet. Buy perks to get one.</p>
+                            @else
+                                <div class="membership-card-grid">
+                                    @foreach ($activeCards as $activeCard)
+                                        <button class="membership-card-tile" type="button" data-active-card-open data-membership-id="{{ $activeCard->id }}" aria-label="View active {{ $activeCard->plan->name }} discount details">
+                                            <span class="membership-card-tile-top">
+                                                <span class="membership-card-chip" aria-hidden="true">
+                                                    <svg viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                                                        <rect x="1" y="1" width="22" height="18" rx="4"/>
+                                                        <path d="M7 6a5 5 0 0 1 0 8M10 4a8 8 0 0 1 0 12"/>
+                                                    </svg>
+                                                </span>
+                                                <span class="membership-card-tile-type">Card</span>
+                                                <span class="membership-card-owned-badge">Active</span>
+                                            </span>
+                                            <span class="membership-card-tile-name">{{ $activeCard->plan->name }}</span>
+                                            <span class="membership-card-tile-discount">{{ $activeCard->discount_label }}</span>
+                                            <span class="membership-card-tile-validity">{{ $activeCard->expiry_label }}</span>
+                                            <span class="membership-card-tile-wordmark">Side House</span>
+                                        </button>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+
+                        @foreach ($activeCards as $activeCard)
+                            <section class="membership-perks-view membership-card-plan-view" data-active-cards-view="details" data-membership-id="{{ $activeCard->id }}" aria-labelledby="active-card-title-{{ $activeCard->id }}" hidden>
+                                <button class="membership-perks-back" type="button" data-active-card-back aria-label="Back to active discounts"><span aria-hidden="true">←</span> Back to cards</button>
+                                <h3 class="membership-card-view-title" id="active-card-title-{{ $activeCard->id }}" data-active-card-heading tabindex="-1">{{ $activeCard->plan->name }}</h3>
+                                <article class="membership-card-preview" aria-label="Active membership Card">
+                                    <div class="membership-card-preview-heading">
+                                        <span class="membership-card-chip" aria-hidden="true">
+                                            <svg viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                                                <rect x="1" y="1" width="22" height="18" rx="4"/>
+                                                <path d="M7 6a5 5 0 0 1 0 8M10 4a8 8 0 0 1 0 12"/>
+                                            </svg>
+                                        </span>
+                                        <span class="membership-card-tile-type">Card</span>
+                                    </div>
+                                    <h4>{{ $activeCard->plan->name }}</h4>
+                                    <p class="membership-card-preview-discount">{{ $activeCard->discount_label }}</p>
+                                    <p class="membership-card-tile-validity">{{ $activeCard->expiry_label }}</p>
+                                    <p class="membership-card-tile-wordmark">Side House</p>
+                                    <img class="membership-card-preview-qr" src="data:image/svg+xml;base64,{{ $activeCard->qr_svg_base64 }}" alt="QR code containing Card plan information only" width="220" height="220">
+                                    <p class="membership-card-qr-note">Plan information only; this is not a payment code.</p>
+                                </article>
+                                <dl class="membership-card-facts">
+                                    <div><dt>Discount</dt><dd>{{ $activeCard->discount_label }}</dd></div>
+                                    <div><dt>Applies to</dt><dd>Standard court bookings</dd></div>
+                                    <div><dt>Price paid</dt><dd>{{ $activeCard->paid_price_label }}</dd></div>
+                                    <div><dt>Start date</dt><dd>{{ $activeCard->start_date->format('M j, Y') }}</dd></div>
+                                    <div><dt>Expiry</dt><dd>{{ $activeCard->expiry_date->format('M j, Y') }}</dd></div>
+                                    <div><dt>Status</dt><dd>{{ ucfirst($activeCard->status) }}</dd></div>
+                                </dl>
+                                <button class="membership-button membership-button-secondary membership-card-deactivate" type="button" data-active-card-deactivate aria-label="Deactivate {{ $activeCard->plan->name }}">Deactivate</button>
+                            </section>
+
+                            <section class="membership-perks-view membership-card-plan-view" data-active-cards-view="confirm" data-membership-id="{{ $activeCard->id }}" aria-labelledby="active-card-confirm-title-{{ $activeCard->id }}" hidden>
+                                <button class="membership-perks-back" type="button" data-active-card-confirm-back aria-label="Back to {{ $activeCard->plan->name }} details"><span aria-hidden="true">←</span> Back to card</button>
+                                <h3 class="membership-card-view-title" id="active-card-confirm-title-{{ $activeCard->id }}" data-active-card-heading tabindex="-1">Deactivate {{ $activeCard->plan->name }}?</h3>
+                                <p class="membership-card-deactivate-confirmation">Deactivate {{ $activeCard->plan->name }}? You will stop getting {{ $activeCard->discount_label }} standard court bookings. This can't be undone and the amount you paid is not refunded.</p>
+                                <div class="membership-card-deactivate-actions">
+                                    <button class="membership-button membership-button-secondary" type="button" data-active-card-confirm-back>Keep card</button>
+                                    <button class="membership-button membership-card-deactivate-confirm" type="button" data-card-deactivate data-deactivate-url="{{ route('user.membership.cards.deactivate', ['membership' => $activeCard->id]) }}" aria-label="Confirm deactivation of {{ $activeCard->plan->name }}">Deactivate card</button>
+                                </div>
+                            </section>
+                        @endforeach
+                    </section>
+                </div>
+
+                <div class="membership-modal-overlay" id="membershipProfileEditModal" role="presentation" aria-hidden="true" aria-busy="false" hidden>
+                    <section class="membership-modal" role="dialog" aria-modal="true" aria-labelledby="membership-edit-title" aria-describedby="membership-edit-description">
+                        <header class="membership-modal-header">
+                            <div>
+                                <p class="membership-eyebrow">Side House community</p>
+                                <h2 id="membership-edit-title">Edit membership profile</h2>
+                            </div>
+                            <button class="membership-modal-close" type="button" data-membership-close aria-label="Close edit membership profile">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                                    <path d="m6 6 12 12M18 6 6 18"/>
+                                </svg>
+                            </button>
+                        </header>
+                        <p class="membership-modal-description" id="membership-edit-description">Update the details shown on your membership profile.</p>
+                        <form class="membership-form" data-membership-form data-http-method="PATCH" action="{{ $profileUpdateUrl }}" method="POST" novalidate>
+                            @csrf
+                            <div class="membership-field">
+                                <label for="membershipSkillLevel">Skill level</label>
+                                <select id="membershipSkillLevel" name="skill_level" required aria-invalid="false" aria-describedby="membershipSkillLevelError">
+                                    <option value="">Choose your level</option>
+                                    @foreach ($skillLevels as $value => $label)
+                                        <option value="{{ $value }}" @selected($profile->skill_level === $value)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                <span class="membership-field-error" id="membershipSkillLevelError" data-error-for="skill_level" role="alert" hidden></span>
+                            </div>
+                            <fieldset class="membership-field membership-days-field" data-error-control="playing_days" aria-invalid="false" aria-describedby="membershipPlayingDaysError">
+                                <legend>Playing days <span>Choose at least one</span></legend>
+                                <div class="membership-day-options">
+                                    @foreach ($playingDays as $weekday => $label)
+                                        <label class="membership-day-option">
+                                            <input type="checkbox" name="playing_days[]" value="{{ $weekday }}" @checked(in_array($weekday, $profileDayNumbers, true))>
+                                            <span>{{ $label }}</span>
+                                        </label>
+                                    @endforeach
+                                </div>
+                                <span class="membership-field-error" id="membershipPlayingDaysError" data-error-for="playing_days" role="alert" hidden></span>
+                            </fieldset>
+                            <div class="membership-field">
+                                <label for="membershipContactName">Name</label>
+                                <input id="membershipContactName" name="name" type="text" value="{{ $profile->contact_name }}" maxlength="255" autocomplete="name" required aria-invalid="false" aria-describedby="membershipNameError">
+                                <span class="membership-field-error" id="membershipNameError" data-error-for="name" role="alert" hidden></span>
+                            </div>
+                            <div class="membership-field">
+                                <label for="membershipContactPhone">Phone number</label>
+                                <input id="membershipContactPhone" name="phone_number" type="tel" value="{{ $profile->contact_phone }}" maxlength="30" placeholder="09XX XXX XXXX" autocomplete="tel" required aria-invalid="false" aria-describedby="membershipPhoneError">
+                                <span class="membership-field-error" id="membershipPhoneError" data-error-for="phone_number" role="alert" hidden></span>
+                            </div>
+                            <div class="membership-field">
+                                <label for="membershipContactEmail">Email</label>
+                                <input id="membershipContactEmail" name="email" type="email" value="{{ $profile->contact_email }}" maxlength="255" autocomplete="email" required aria-invalid="false" aria-describedby="membershipEmailError">
+                                <span class="membership-field-error" id="membershipEmailError" data-error-for="email" role="alert" hidden></span>
+                            </div>
+                            <button class="membership-button membership-submit" type="submit" data-membership-submit>Save changes</button>
+                        </form>
+                    </section>
+                </div>
+            @endif
+
             <section class="open-plays" aria-labelledby="open-plays-title">
                 <div class="open-plays-heading">
                     <div>
@@ -362,7 +525,7 @@
                 <button class="membership-button" type="button" data-membership-open>Be a member</button>
             </section>
 
-            <div class="membership-modal-overlay" id="membershipJoinModal" role="presentation" aria-hidden="true" hidden>
+            <div class="membership-modal-overlay" id="membershipJoinModal" role="presentation" aria-hidden="true" aria-busy="false" hidden>
                 <section class="membership-modal" role="dialog" aria-modal="true" aria-labelledby="membership-modal-title" aria-describedby="membership-modal-description">
                     <header class="membership-modal-header">
                         <div>

@@ -23,6 +23,7 @@ use App\Http\Controllers\User\FeedbackController;
 use App\Http\Controllers\User\LumiController;
 use App\Http\Controllers\User\MembershipProfileController;
 use App\Http\Controllers\User\CardPurchaseController;
+use App\Http\Controllers\User\MembershipCardController;
 use App\Http\Controllers\User\NotificationController;
 use App\Http\Controllers\User\User_UserController;
 use App\Http\Controllers\User\UserDashboardController;
@@ -419,6 +420,12 @@ Route::middleware(['auth', 'admin.mfa', 'customer.only', 'customer.mfa', 'thrott
     Route::post('/my-membership', [MembershipProfileController::class, 'store'])
         ->middleware('throttle:10,1')
         ->name('user.membership.store');
+    Route::patch('/my-membership/profile', [MembershipProfileController::class, 'update'])
+        ->middleware('throttle:10,1,membership-profile-update')
+        ->name('user.membership.profile.update');
+    Route::post('/my-membership/cards/{membership}/deactivate', [MembershipCardController::class, 'deactivate'])
+        ->middleware('throttle:10,1,membership-card-deactivate')
+        ->name('user.membership.cards.deactivate');
     Route::get('/my-membership/card-purchase-preview/{membershipPlan}', [MembershipProfileController::class, 'cardPurchasePreview'])
         ->middleware('throttle:30,1,card-purchase-preview')
         ->name('user.membership.card-purchase-preview');

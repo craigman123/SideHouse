@@ -41,10 +41,21 @@
     margin: 0;
 }
 
+.user-membership-page .membership-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--s2);
+}
+
 .user-membership-page .membership-summary-heading {
     display: flex;
     align-items: center;
     gap: var(--s3);
+}
+
+.user-membership-page .membership-edit-button {
+    margin-left: auto;
 }
 
 .user-membership-page .membership-summary-icon,
@@ -350,6 +361,18 @@
     transform: translateY(-1px);
 }
 
+.user-membership-page .membership-button-secondary {
+    border-color: var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.user-membership-page .membership-button-secondary:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--brand) 60%, var(--border));
+    background: color-mix(in srgb, var(--brand) 10%, var(--surface-2));
+    color: var(--text);
+}
+
 .user-membership-page .membership-button:disabled {
     cursor: wait;
     opacity: .7;
@@ -523,6 +546,19 @@
     font-size: var(--font-size-small);
     font-weight: var(--font-weight-button);
     letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.user-membership-page .membership-card-owned-badge {
+    margin-left: auto;
+    padding: 2px var(--s2);
+    border: 1px solid color-mix(in srgb, var(--brand) 55%, var(--border));
+    border-radius: var(--r-pill);
+    background: color-mix(in srgb, var(--brand) 12%, var(--surface));
+    color: var(--brand-hover);
+    font-size: 11px;
+    font-weight: var(--font-weight-button);
+    letter-spacing: .04em;
     text-transform: uppercase;
 }
 
@@ -730,8 +766,26 @@
 }
 
 .user-membership-page .membership-card-acquire,
-.user-membership-page .membership-card-confirm {
+.user-membership-page .membership-card-confirm,
+.user-membership-page .membership-card-deactivate {
     justify-self: end;
+}
+
+.user-membership-page .membership-card-deactivate-confirmation {
+    margin: 0;
+    padding: var(--s4);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+    color: var(--text);
+    line-height: var(--line-height-body);
+}
+
+.user-membership-page .membership-card-deactivate-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--s2);
 }
 
 .user-membership-page .membership-card-sale-note,
@@ -943,6 +997,10 @@
         flex-wrap: wrap;
     }
 
+    .user-membership-page .membership-header-actions {
+        width: 100%;
+    }
+
     .user-membership-page .membership-preferences,
     .user-membership-page .membership-form,
     .user-membership-page .membership-card-facts {
@@ -966,7 +1024,16 @@
         justify-self: stretch;
     }
 
-    .user-membership-page .membership-perks-button {
+    .user-membership-page .membership-header-actions .membership-perks-button {
+        flex: 1 1 140px;
+        width: auto;
+    }
+
+    .user-membership-page .membership-card-deactivate-actions {
+        flex-direction: column-reverse;
+    }
+
+    .user-membership-page .membership-card-deactivate-actions .membership-button {
         width: 100%;
     }
 

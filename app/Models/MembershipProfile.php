@@ -15,6 +15,7 @@ class MembershipProfile extends Model
         'contact_email',
         'contact_phone',
         'joined_at',
+        'rank',
     ];
 
     protected $casts = [

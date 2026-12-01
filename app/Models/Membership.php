@@ -33,6 +33,11 @@ class Membership extends Model
         return $this->belongsTo(MembershipPlan::class, 'membership_plan_id');
     }
 
+    public function cardPurchase()
+    {
+        return $this->hasOne(CardPurchase::class, 'membership_id');
+    }
+
     /**
      * True if this membership is currently in force — status is 'active'
      * AND today hasn't passed its expiry date yet. A row can be marked

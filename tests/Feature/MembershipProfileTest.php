@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\Booking;
+use App\Models\CardPurchase;
 use App\Models\Court;
 use App\Models\CourtBlock;
 use App\Models\CreditWallet;
+use App\Models\Membership;
 use App\Models\MembershipPlan;
 use App\Models\MembershipProfile;
 use App\Models\User;
@@ -194,10 +196,208 @@ class MembershipProfileTest extends TestCase
             'user_id' => $user->user_id,
             'contact_name' => 'Sample Player',
             'contact_email' => 'sample-player@example.test',
+            'rank' => 'member',
         ]);
         $this->assertDatabaseCount('membership_profile_days', 2);
         $this->assertDatabaseCount('memberships', 0);
         $this->assertDatabaseCount('membership_plans', 0);
+    }
+
+    public function test_active_discounts_show_only_owned_active_unexpired_cards_and_buy_perks_marks_owned(): void
+    {
+        $user = $this->makeUser();
+        $otherUser = $this->makeUser();
+        $this->createProfile($user);
+        $this->createProfile($otherUser);
+        $ownedPlan = $this->createPlan(['name' => 'Owned Christmas Gift']);
+        $otherPlan = $this->createPlan(['name' => 'Other Player Gift']);
+        $expiredPlan = $this->createPlan(['name' => 'Expired Gift']);
+        $cancelledPlan = $this->createPlan(['name' => 'Cancelled Gift']);
+        $couponPlan = $this->createPlan(['name' => 'Coupon Gift', 'type' => 'coupon']);
+
+        $ownedMembership = Membership::query()->create([
+            'user_id' => $user->user_id,
+            'membership_plan_id' => $ownedPlan->id,
+            'start_date' => now()->subDay()->toDateString(),
+            'expiry_date' => now('Asia/Manila')->addDays(10)->toDateString(),
+            'status' => 'active',
+        ]);
+        CardPurchase::query()->create([
+            'user_id' => $user->user_id,
+            'membership_plan_id' => $ownedPlan->id,
+            'plan_name' => $ownedPlan->name,
+            'plan_price' => 650,
+            'discount_type' => $ownedPlan->discount_type,
+            'discount_value' => $ownedPlan->discount_value,
+            'expiry_date' => $ownedMembership->expiry_date->toDateString(),
+            'duration_days' => 30,
+            'credits_applied' => 0,
+            'amount_due' => 650,
+            'status' => 'paid',
+            'membership_id' => $ownedMembership->id,
+        ]);
+        $otherMembership = Membership::query()->create([
+            'user_id' => $otherUser->user_id,
+            'membership_plan_id' => $otherPlan->id,
+            'start_date' => now()->subDay()->toDateString(),
+            'expiry_date' => now('Asia/Manila')->addDays(10)->toDateString(),
+            'status' => 'active',
+        ]);
+        Membership::query()->create([
+            'user_id' => $user->user_id,
+            'membership_plan_id' => $expiredPlan->id,
+            'start_date' => now()->subMonth()->toDateString(),
+            'expiry_date' => now('Asia/Manila')->subDay()->toDateString(),
+            'status' => 'active',
+        ]);
+        Membership::query()->create([
+            'user_id' => $user->user_id,
+            'membership_plan_id' => $cancelledPlan->id,
+            'start_date' => now()->subDay()->toDateString(),
+            'expiry_date' => now('Asia/Manila')->addDays(10)->toDateString(),
+            'status' => 'cancelled',
+        ]);
+        Membership::query()->create([
+            'user_id' => $user->user_id,
+            'membership_plan_id' => $couponPlan->id,
+            'start_date' => now()->subDay()->toDateString(),
+            'expiry_date' => now('Asia/Manila')->addDays(10)->toDateString(),
+            'status' => 'active',
+        ]);
+
+        $content = $this->signIn($user)->get(route('user.membership'))
+            ->assertOk()
+            ->assertSee('Active discount')
+            ->assertSee('₱650.00')
+            ->assertSee('Owned')
+            ->assertDontSee('No active discounts yet. Buy perks to get one.')
+            ->getContent();
+
+        $this->assertSame(1, substr_count($content, 'data-active-card-open'));
+        $this->assertStringContainsString('data-membership-id="'.$ownedMembership->id.'"', $content);
+        $this->assertStringNotContainsString('data-membership-id="'.$otherMembership->id.'"', $content);
+        $this->assertSame(3, substr_count($content, 'data-card-plan-acquire'));
+        $this->assertSame(3, substr_count($content, 'data-card-plan-acquire'));
+    }
+
+    public function test_active_discount_modal_shows_the_empty_state_without_an_active_card(): void
+    {
+        $user = $this->makeUser();
+        $this->createProfile($user);
+
+        $this->signIn($user)->get(route('user.membership'))
+            ->assertOk()
+            ->assertSee('No active discounts yet. Buy perks to get one.');
+    }
+
+    public function test_members_can_edit_only_their_own_profile_and_posted_rank_is_ignored(): void
+    {
+        $user = $this->makeUser();
+        $otherUser = $this->makeUser();
+        $profile = $this->createProfile($user);
+        $otherProfile = $this->createProfile($otherUser);
+        $payload = [
+            'skill_level' => 'advanced',
+            'playing_days' => [3, 5],
+            'name' => 'Updated Profile Name',
+            'phone_number' => '+639171234567',
+            'email' => 'updated-profile@example.test',
+            'rank' => 'admin',
+        ];
+
+        $this->patchJson(route('user.membership.profile.update'), $payload)
+            ->assertUnauthorized();
+        $admin = $this->makeUser('admin');
+        $this->signIn($admin, ['view_as' => 'customer'])
+            ->patchJson(route('user.membership.profile.update'), $payload)
+            ->assertForbidden();
+
+        $this->signIn($user)
+            ->patchJson(route('user.membership.profile.update'), $payload)
+            ->assertOk()
+            ->assertJsonPath('message', 'Membership profile updated.');
+
+        $this->assertDatabaseHas('membership_profiles', [
+            'id' => $profile->id,
+            'user_id' => $user->user_id,
+            'skill_level' => 'advanced',
+            'contact_name' => 'Updated Profile Name',
+            'contact_email' => 'updated-profile@example.test',
+            'contact_phone' => '+639171234567',
+            'rank' => 'member',
+        ]);
+        $this->assertDatabaseHas('membership_profiles', [
+            'id' => $otherProfile->id,
+            'contact_name' => $otherUser->name,
+            'rank' => 'member',
+        ]);
+        $this->assertDatabaseCount('membership_profile_days', 3);
+        $this->assertDatabaseHas('membership_profile_days', ['profile_id' => $profile->id, 'weekday' => 3]);
+        $this->assertDatabaseHas('membership_profile_days', ['profile_id' => $profile->id, 'weekday' => 5]);
+
+        $this->get(route('user.membership'))
+            ->assertOk()
+            ->assertSee('data-http-method="PATCH"', false)
+            ->assertSee('value="Updated Profile Name"', false)
+            ->assertSee('>Advanced</span>', false)
+            ->assertSee('>Wednesday</span>', false)
+            ->assertSee('>Friday</span>', false);
+    }
+
+    public function test_card_deactivation_is_idempotent_and_rejects_nonowners_guests_view_as_and_nonactive_rows(): void
+    {
+        $user = $this->makeUser();
+        $otherUser = $this->makeUser();
+        $admin = $this->makeUser('admin');
+        $this->createProfile($user);
+        $this->createProfile($otherUser);
+        $plan = $this->createPlan(['name' => 'Christmas Gift']);
+        $activeCard = Membership::query()->create([
+            'user_id' => $user->user_id,
+            'membership_plan_id' => $plan->id,
+            'start_date' => now()->toDateString(),
+            'expiry_date' => now('Asia/Manila')->addMonth()->toDateString(),
+            'status' => 'active',
+        ]);
+        $otherCard = Membership::query()->create([
+            'user_id' => $otherUser->user_id,
+            'membership_plan_id' => $plan->id,
+            'start_date' => now()->toDateString(),
+            'expiry_date' => now('Asia/Manila')->addMonth()->toDateString(),
+            'status' => 'active',
+        ]);
+        $expiredCard = Membership::query()->create([
+            'user_id' => $user->user_id,
+            'membership_plan_id' => $plan->id,
+            'start_date' => now()->subMonth()->toDateString(),
+            'expiry_date' => now('Asia/Manila')->subDay()->toDateString(),
+            'status' => 'expired',
+        ]);
+        $url = route('user.membership.cards.deactivate', ['membership' => $activeCard->id]);
+
+        $this->postJson($url)->assertUnauthorized();
+        $this->signIn($user)->postJson(route('user.membership.cards.deactivate', ['membership' => $otherCard->id]))
+            ->assertNotFound();
+        $this->postJson(route('user.membership.cards.deactivate', ['membership' => $expiredCard->id]))
+            ->assertStatus(409);
+        $this->signIn($admin, ['view_as' => 'customer'])->postJson($url)
+            ->assertForbidden();
+
+        $this->signIn($user)->postJson($url)
+            ->assertOk()
+            ->assertJsonPath('message', 'Card deactivated.');
+        $this->postJson($url)
+            ->assertOk()
+            ->assertJsonPath('message', 'Card already deactivated.');
+
+        $this->assertDatabaseHas('memberships', [
+            'id' => $activeCard->id,
+            'status' => 'cancelled',
+        ]);
+        $this->assertDatabaseHas('memberships', [
+            'id' => $otherCard->id,
+            'status' => 'active',
+        ]);
     }
 
     public function test_buy_perks_modal_lists_cards_with_sale_eligibility_and_shared_labels(): void

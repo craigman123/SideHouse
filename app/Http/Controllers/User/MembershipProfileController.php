@@ -4,6 +4,7 @@ namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreMembershipProfileRequest;
+use App\Models\Membership;
 use App\Models\MembershipPlan;
 use App\Models\MembershipProfile;
 use App\Models\User;
@@ -13,6 +14,7 @@ use App\Services\UserAccessService;
 use App\Support\CardPlanPurchaseRules;
 use App\Support\CardPurchaseQuote;
 use App\Support\GuardSessionState;
+use App\Support\MembershipPlanExpiry;
 use App\Support\MembershipPlanDiscountLabel;
 use App\Support\MembershipPlanQrPayload;
 use App\Support\QrCodeGenerator;
@@ -45,23 +47,70 @@ class MembershipProfileController extends Controller
             ->first();
 
         $cardPlans = collect();
+        $activeCards = collect();
         if ($profile) {
+            if (! $isAdminViewingAsCustomer) {
+                $activeCards = Membership::query()
+                    ->with(['plan', 'cardPurchase'])
+                    ->where('user_id', auth()->id())
+                    ->where('status', 'active')
+                    ->whereDate('expiry_date', '>=', CarbonImmutable::now('Asia/Manila')->toDateString())
+                    ->whereHas('plan', fn ($query) => $query->where('type', 'card'))
+                    ->orderByDesc('expiry_date')
+                    ->get()
+                    ->map(function (Membership $membership): Membership {
+                        $plan = $membership->plan;
+                        $paidPrice = $membership->cardPurchase?->plan_price;
+                        $membership->setAttribute('discount_label', MembershipPlanDiscountLabel::format($plan));
+                        $membership->setAttribute(
+                            'expiry_label',
+                            MembershipPlanExpiry::resolve($membership->expiry_date)['status'] === 'expired'
+                                ? 'Expired '.$membership->expiry_date->format('M j, Y')
+                                : 'Valid through '.$membership->expiry_date->format('M j, Y')
+                        );
+                        $membership->setAttribute(
+                            'paid_price_label',
+                            $paidPrice === null ? 'No purchase recorded' : '₱'.number_format((float) $paidPrice, 2)
+                        );
+                        $membership->setAttribute('qr_svg_base64', base64_encode(QrCodeGenerator::svg(
+                            MembershipPlanQrPayload::encode([
+                                'type' => 'card',
+                                'title' => $plan->name,
+                                'description' => $plan->description ?? '',
+                                'price' => $paidPrice ?? $plan->price,
+                                'discount_type' => $plan->discount_type,
+                                'discount_value' => $plan->discount_value,
+                                'players' => $plan->players,
+                                'expiry_date' => $membership->expiry_date->toDateString(),
+                            ]),
+                            220
+                        )));
+
+                        return $membership;
+                    });
+            }
+
+            $ownedPlanIds = $activeCards->pluck('membership_plan_id')->map(fn ($id) => (int) $id)->all();
             $cardPlans = MembershipPlan::query()
                 ->where('type', 'card')
                 ->orderBy('name')
                 ->get()
-                ->map(static function (MembershipPlan $plan) use ($isAdminViewingAsCustomer): MembershipPlan {
+                ->map(static function (MembershipPlan $plan) use ($isAdminViewingAsCustomer, $ownedPlanIds): MembershipPlan {
+                    $isOwned = in_array((int) $plan->id, $ownedPlanIds, true);
                     $plan->setAttribute('discount_label', MembershipPlanDiscountLabel::format($plan));
                     $plan->setAttribute('validity_label', CardPlanPurchaseRules::validityLabel($plan));
+                    $plan->setAttribute('is_owned', $isOwned);
                     $plan->setAttribute(
                         'online_purchase_available',
-                        ! $isAdminViewingAsCustomer && CardPlanPurchaseRules::isOnlinePurchasable($plan)
+                        ! $isAdminViewingAsCustomer && ! $isOwned && CardPlanPurchaseRules::isOnlinePurchasable($plan)
                     );
                     $plan->setAttribute(
                         'online_purchase_unavailable_label',
-                        $isAdminViewingAsCustomer
+                        $isOwned
+                            ? 'Owned'
+                            : ($isAdminViewingAsCustomer
                             ? 'Purchases are unavailable in Switch access.'
-                            : 'Not available for online purchase yet.'
+                            : 'Not available for online purchase yet.')
                     );
 
                     return $plan;
@@ -74,7 +123,12 @@ class MembershipProfileController extends Controller
             'openPlays' => $profile ? $upcomingOpenPlays->forNext30Days() : [],
             'canJoinOpenPlays' => ! $isAdminViewingAsCustomer,
             'cardPlans' => $cardPlans,
+            'activeCards' => $activeCards,
+            'canEditMembershipProfile' => ! $isAdminViewingAsCustomer,
+            'profileUpdateUrl' => route('user.membership.profile.update'),
+            'profileDayNumbers' => $profile?->days->pluck('weekday')->map(fn ($day) => (int) $day)->all() ?? [],
             'userName' => $user->name,
+            'rankLabels' => config('membership.ranks', ['member' => 'Member']),
             'playingDays' => self::PLAYING_DAYS,
             'skillLevels' => [
                 'beginner' => 'Beginner',
@@ -173,6 +227,7 @@ class MembershipProfileController extends Controller
 
             $profile = MembershipProfile::query()->create([
                 'user_id' => $userId,
+                'rank' => 'member',
                 'skill_level' => $validated['skill_level'],
                 'contact_name' => $validated['name'],
                 'contact_email' => $validated['email'],
@@ -196,5 +251,36 @@ class MembershipProfileController extends Controller
         $request->session()->flash('success', $message);
 
         return response()->json(['message' => $message], $created ? 201 : 200);
+    }
+
+    public function update(StoreMembershipProfileRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+        $userId = auth()->id();
+
+        DB::transaction(function () use ($validated, $userId): void {
+            User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
+            $profile = MembershipProfile::query()
+                ->where('user_id', $userId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $profile->update([
+                'skill_level' => $validated['skill_level'],
+                'contact_name' => $validated['name'],
+                'contact_email' => $validated['email'],
+                'contact_phone' => $validated['phone_number'],
+            ]);
+
+            $profile->days()->delete();
+            $profile->days()->createMany(array_map(
+                static fn (int $weekday): array => ['weekday' => $weekday],
+                $validated['playing_days'],
+            ));
+        });
+
+        $request->session()->flash('success', 'Membership profile updated.');
+
+        return response()->json(['message' => 'Membership profile updated.']);
     }
 }

@@ -277,6 +277,62 @@ class CardPurchaseTest extends TestCase
         $this->assertDatabaseCount('memberships', 1);
     }
 
+    public function test_deactivated_card_no_longer_applies_its_booking_discount(): void
+    {
+        $settings = BusinessSetting::query()->firstOrCreate([], [
+            'open_hour' => 8,
+            'close_hour' => 22,
+            'step_minutes' => 60,
+            'min_duration_hours' => 1,
+            'max_duration_hours' => 10,
+            'closed_weekdays' => [],
+        ]);
+        $settings->update([
+            'open_hour' => 8,
+            'close_hour' => 22,
+            'step_minutes' => 60,
+            'min_duration_hours' => 1,
+            'max_duration_hours' => 10,
+            'closed_weekdays' => [],
+        ]);
+        Cache::forget('business_settings.current');
+        $user = $this->makeUser();
+        $this->createProfile($user);
+        $plan = $this->createPlan();
+        $membership = Membership::query()->create([
+            'user_id' => $user->user_id,
+            'membership_plan_id' => $plan->id,
+            'start_date' => now('Asia/Manila')->toDateString(),
+            'expiry_date' => now('Asia/Manila')->addDays(30)->toDateString(),
+            'status' => 'active',
+        ]);
+        $this->signIn($user)
+            ->postJson(route('user.membership.cards.deactivate', ['membership' => $membership->id]))
+            ->assertOk();
+
+        $court = Court::query()->create([
+            'name' => 'Deactivated Card Court',
+            'width' => 10,
+            'length' => 20,
+            'hourly_rate' => 500,
+            'status' => 'active',
+        ]);
+        $date = now('Asia/Manila')->addDay()->toDateString();
+        $response = $this->postJson(route('book.store'), [
+            'court_id' => $court->id,
+            'date' => $date,
+            'slots' => [$date.' 09:00'],
+            'payment_method' => 'qrph',
+            'contact_number' => $user->phone_number,
+            'use_credit' => false,
+            'idempotency_token' => str_repeat('e', 32),
+        ]);
+        $response->assertOk();
+
+        $this->assertSame('cancelled', $membership->fresh()->status);
+        $this->assertSame(500.0, (float) $response->json('bookings.0.amount'));
+    }
+
     public function test_expired_membership_allows_repurchase_and_fixed_plan_expiry_is_snapshotted(): void
     {
         $user = $this->makeUser();
