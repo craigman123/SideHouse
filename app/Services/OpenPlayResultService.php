@@ -86,6 +86,7 @@ class OpenPlayResultService
                     'display_name' => $booking->customer_name ?: 'Player',
                     'payment_status' => (string) $booking->status,
                     'is_active' => true,
+                    'is_member_at_entry' => $profile !== null,
                 ]);
             }
 
@@ -103,10 +104,11 @@ class OpenPlayResultService
         return DB::transaction(function () use ($result, $player) {
             $locked = $this->lockDraft($result);
             $this->clearTieDecisions($locked);
+            $profileId = $player->membershipProfile()->value('id');
             $existing = $locked->players()->where('user_id', $player->user_id)->first();
             if ($existing) {
                 $existing->update([
-                    'membership_profile_id' => $player->membershipProfile()->value('id'),
+                    'membership_profile_id' => $profileId,
                     'display_name' => $player->name,
                     'player_type' => 'account',
                     'is_active' => true,
@@ -117,10 +119,11 @@ class OpenPlayResultService
 
             return $locked->players()->create([
                 'user_id' => $player->user_id,
-                'membership_profile_id' => $player->membershipProfile()->value('id'),
+                'membership_profile_id' => $profileId,
                 'player_type' => 'account',
                 'display_name' => $player->name,
                 'is_active' => true,
+                'is_member_at_entry' => $profileId !== null,
             ]);
         });
     }
@@ -238,9 +241,13 @@ class OpenPlayResultService
             $calculation = $this->placementService->calculate($locked);
             $this->assertTiesResolved($calculation);
 
-            $this->refreshRewardProfiles($locked);
             $this->persistPlacements($locked, $calculation);
-            foreach ($locked->players()->where('is_active', true)->with('membershipProfile')->get() as $player) {
+            foreach ($locked->players()
+                ->where('is_active', true)
+                ->where('is_member_at_entry', true)
+                ->whereNotNull('membership_profile_id')
+                ->with('membershipProfile')
+                ->get() as $player) {
                 $this->applyPromotion($locked, $player, $actor, 'finalize');
             }
 
@@ -303,10 +310,12 @@ class OpenPlayResultService
             $reviewProfiles = $this->reversePriorPromotions($locked, $actor, $revisionNumber);
             $this->persistPlacements($locked, $calculation);
 
-            foreach ($locked->players()->where('is_active', true)->with('membershipProfile')->get() as $player) {
-                if ($player->membership_profile_id === null) {
-                    continue;
-                }
+            foreach ($locked->players()
+                ->where('is_active', true)
+                ->where('is_member_at_entry', true)
+                ->whereNotNull('membership_profile_id')
+                ->with('membershipProfile')
+                ->get() as $player) {
                 if (isset($reviewProfiles[(int) $player->membership_profile_id])) {
                     continue;
                 }
@@ -508,18 +517,6 @@ class OpenPlayResultService
         }
     }
 
-    private function refreshRewardProfiles(OpenPlayResult $result): void
-    {
-        foreach ($result->players()->whereNotNull('user_id')->get() as $player) {
-            $profileId = MembershipProfile::query()
-                ->where('user_id', $player->user_id)
-                ->value('id');
-            if ((int) $player->membership_profile_id !== (int) $profileId) {
-                $player->update(['membership_profile_id' => $profileId]);
-            }
-        }
-    }
-
     private function applyPromotion(
         OpenPlayResult $result,
         OpenPlayResultPlayer $player,
@@ -670,6 +667,7 @@ class OpenPlayResultService
                     'display_name' => $player->display_name,
                     'player_type' => $player->player_type,
                     'is_active' => (bool) $player->is_active,
+                    'is_member_at_entry' => (bool) $player->is_member_at_entry,
                     'wins' => (int) $player->wins,
                     'losses' => (int) $player->losses,
                     'effective_tokens' => $player->effective_tokens === null ? null : (int) $player->effective_tokens,

@@ -18,9 +18,11 @@ use App\Services\OpenPlayResultService;
 use App\Support\GuardSessionState;
 use Carbon\Carbon;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -104,6 +106,7 @@ class OpenPlayResultsTest extends TestCase
             'membership_profile_id' => $profile?->id,
             'player_type' => $user ? 'account' : 'guest',
             'display_name' => $user?->name ?? $guestName ?? 'Guest',
+            'is_member_at_entry' => $profile !== null,
             'wins' => $wins,
             'losses' => $losses,
             'is_active' => true,
@@ -181,7 +184,7 @@ class OpenPlayResultsTest extends TestCase
         $this->assertDatabaseCount('membership_skill_level_history', 1);
     }
 
-    public function test_membership_is_checked_again_when_the_result_is_finalized(): void
+    public function test_membership_added_after_draft_entry_does_not_make_player_eligible(): void
     {
         $staff = $this->actor();
         $member = $this->actor('user');
@@ -191,8 +194,94 @@ class OpenPlayResultsTest extends TestCase
 
         app(OpenPlayResultService::class)->finalize($result, $staff);
 
-        $this->assertSame($profile->id, $player->refresh()->membership_profile_id);
-        $this->assertSame('intermediate', $profile->refresh()->skill_level);
+        $this->assertFalse($player->refresh()->is_member_at_entry);
+        $this->assertNull($player->membership_profile_id);
+        $this->assertSame('beginner', $profile->refresh()->skill_level);
+        $this->assertDatabaseCount('membership_skill_level_history', 0);
+    }
+
+    public function test_promotions_require_membership_at_entry_and_a_profile_that_still_exists(): void
+    {
+        $staff = $this->actor();
+        $member = $this->actor('user');
+        $profileDeletedBeforeFinalize = $this->profile($member);
+        $resultWithDeletedProfile = $this->makeResult($staff);
+        $deletedProfilePlayer = $this->player(
+            $resultWithDeletedProfile,
+            $member,
+            8,
+            0,
+            profile: $profileDeletedBeforeFinalize,
+        );
+        $profileDeletedBeforeFinalize->delete();
+
+        app(OpenPlayResultService::class)->finalize($resultWithDeletedProfile, $staff);
+
+        $this->assertTrue($deletedProfilePlayer->refresh()->is_member_at_entry);
+        $this->assertNull($deletedProfilePlayer->membership_profile_id);
+        $this->assertDatabaseCount('membership_skill_level_history', 0);
+    }
+
+    public function test_finalize_and_correction_tolerate_an_account_deleted_after_entry(): void
+    {
+        $staff = $this->actor();
+        $owner = $this->actor('owner');
+        $member = $this->actor('user');
+        $profile = $this->profile($member);
+        $result = $this->makeResult($staff);
+        $player = $this->player($result, $member, 8, 0, profile: $profile);
+
+        app(OpenPlayResultService::class)->finalize($result, $staff);
+        $member->delete();
+
+        $this->assertNull($player->refresh()->user_id);
+        $this->assertNull($player->membership_profile_id);
+        $revision = app(OpenPlayResultService::class)->correct(
+            $result->refresh(),
+            [['id' => $player->id, 'wins' => 7, 'losses' => 1]],
+            'Corrected after account deletion',
+            $owner,
+        );
+
+        $this->assertSame(1, $player->refresh()->placement);
+        $this->assertNull($revision->after_snapshot['players'][0]['user_id']);
+        $this->assertSame('finalized', $result->refresh()->status);
+    }
+
+    public function test_database_checks_reject_invalid_result_status(): void
+    {
+        $result = $this->makeResult($this->actor());
+
+        $this->expectException(QueryException::class);
+        DB::table('open_play_results')->where('id', $result->id)->update(['status' => 'archived']);
+    }
+
+    public function test_database_checks_reject_invalid_player_type_and_negative_scores(): void
+    {
+        $result = $this->makeResult($this->actor());
+        $player = $this->player($result, null, 0, 0, 'Guest');
+
+        try {
+            DB::table('open_play_result_players')->where('id', $player->id)->update(['player_type' => 'other']);
+            $this->fail('An invalid player type should be rejected.');
+        } catch (QueryException) {
+            $this->assertDatabaseHas('open_play_result_players', [
+                'id' => $player->id,
+                'player_type' => 'guest',
+            ]);
+        }
+
+        $this->expectException(QueryException::class);
+        DB::table('open_play_result_players')->where('id', $player->id)->update(['wins' => -1]);
+    }
+
+    public function test_database_checks_reject_negative_losses(): void
+    {
+        $result = $this->makeResult($this->actor());
+        $player = $this->player($result, null, 0, 0, 'Guest');
+
+        $this->expectException(QueryException::class);
+        DB::table('open_play_result_players')->where('id', $player->id)->update(['losses' => -1]);
     }
 
     public function test_member_search_returns_only_members_and_treats_wildcards_literally(): void

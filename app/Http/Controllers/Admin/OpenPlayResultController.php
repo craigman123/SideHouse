@@ -286,6 +286,7 @@ class OpenPlayResultController extends Controller
             'display_name' => $player->display_name,
             'payment_status' => $player->payment_status,
             'is_active' => $player->is_active,
+            'is_member_at_entry' => $player->is_member_at_entry,
             'wins' => $player->wins,
             'losses' => $player->losses,
             'effective_tokens' => $player->effective_tokens,

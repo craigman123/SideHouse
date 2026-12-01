@@ -17,6 +17,7 @@ class OpenPlayResultPlayer extends Model
         'display_name',
         'payment_status',
         'is_active',
+        'is_member_at_entry',
         'wins',
         'losses',
         'effective_tokens',
@@ -35,6 +36,7 @@ class OpenPlayResultPlayer extends Model
 
     protected $casts = [
         'is_active' => 'boolean',
+        'is_member_at_entry' => 'boolean',
         'wins' => 'integer',
         'losses' => 'integer',
         'effective_tokens' => 'integer',
