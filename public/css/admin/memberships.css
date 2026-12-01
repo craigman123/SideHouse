@@ -378,7 +378,7 @@
 
 .membership-card--coupon .membership-card-divider::before {
     position: absolute;
-    top: calc(0px - var(--coupon-pad-top) + 10px);
+    top: calc(0px - var(--coupon-pad-top) - 5px);
     bottom: calc(0px - var(--coupon-pad-bottom) + 10px);
     left: 0;
     width: 2px;
@@ -553,7 +553,6 @@
 
 .membership-details-list {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--s3);
     margin: var(--s4) 0 0;
 }
