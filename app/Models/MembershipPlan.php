@@ -13,6 +13,7 @@ class MembershipPlan extends Model
         'name',
         'description',
         'price',
+        'type',
         'discount_type',
         'discount_value',
         'discount_percent',

@@ -22,6 +22,8 @@ class MembershipPlanController extends Controller
             'admin.memberships.index',
             'admin.memberships.store',
             'admin.memberships.summary',
+            'admin.memberships.update',
+            'admin.memberships.deactivate',
             'css/shared/dashboard-base.css'
         );
     }
@@ -33,6 +35,8 @@ class MembershipPlanController extends Controller
             'owner.memberships.index',
             'owner.memberships.store',
             'owner.memberships.summary',
+            'owner.memberships.update',
+            'owner.memberships.deactivate',
             'css/owner/owner-base.css'
         );
     }
@@ -45,6 +49,30 @@ class MembershipPlanController extends Controller
     public function ownerStore(StoreMembershipPlanRequest $request): RedirectResponse
     {
         return $this->store($request, 'owner.memberships.index');
+    }
+
+    public function adminUpdate(
+        StoreMembershipPlanRequest $request,
+        MembershipPlan $membershipPlan
+    ): RedirectResponse {
+        return $this->update($request, $membershipPlan, 'admin.memberships.index');
+    }
+
+    public function ownerUpdate(
+        StoreMembershipPlanRequest $request,
+        MembershipPlan $membershipPlan
+    ): RedirectResponse {
+        return $this->update($request, $membershipPlan, 'owner.memberships.index');
+    }
+
+    public function adminDeactivate(MembershipPlan $membershipPlan): RedirectResponse
+    {
+        return $this->deactivate($membershipPlan, 'admin.memberships.index');
+    }
+
+    public function ownerDeactivate(MembershipPlan $membershipPlan): RedirectResponse
+    {
+        return $this->deactivate($membershipPlan, 'owner.memberships.index');
     }
 
     public function adminSummary(StoreMembershipPlanRequest $request): JsonResponse
@@ -62,16 +90,23 @@ class MembershipPlanController extends Controller
         string $indexRoute,
         string $storeRoute,
         string $summaryRoute,
+        string $updateRoute,
+        string $deactivateRoute,
         string $membershipModalStylesheet
     ): View
     {
+        $membershipPlans = $this->membershipPlans();
+
         return view('admin.memberships.index', [
             'membershipLayout' => $layout,
             'membershipIndexRoute' => $indexRoute,
             'membershipStoreRoute' => $storeRoute,
             'membershipSummaryRoute' => $summaryRoute,
+            'membershipUpdateRoute' => $updateRoute,
+            'membershipDeactivateRoute' => $deactivateRoute,
             'membershipModalStylesheet' => $membershipModalStylesheet,
-            'membershipPlans' => $this->membershipPlans(),
+            'membershipPlans' => $membershipPlans,
+            'editingPlan' => $membershipPlans->firstWhere('id', old('editing_plan_id')),
         ]);
     }
 
@@ -86,6 +121,7 @@ class MembershipPlanController extends Controller
             ->endOfDay();
 
         return MembershipPlan::query()
+            ->withCount('memberships')
             ->withCount(['memberships as current_members_count' => function ($query) use ($today) {
                 $query->where('status', 'active')
                     ->where('expiry_date', '>=', $today)
@@ -123,13 +159,22 @@ class MembershipPlanController extends Controller
                     'expiring-soon' => 'Expiring soon',
                     'expired' => 'Expired',
                 ][$expiryStatus]);
+                $statusLabel = $membershipPlan->status === 'inactive'
+                    ? 'Inactive'
+                    : $membershipPlan->expiry_status_label;
+                $membershipPlan->setAttribute('status_badge_label', $statusLabel);
+                $membershipPlan->setAttribute(
+                    'status_badge_class',
+                    $membershipPlan->status === 'inactive' ? 'inactive' : $expiryStatus
+                );
                 $membershipPlan->setAttribute('qr_svg', QrCodeGenerator::svg($this->qrPayload([
+                    'type' => $membershipPlan->type,
                     'title' => $membershipPlan->name,
                     'description' => $membershipPlan->description ?? '',
                     'price' => $membershipPlan->price,
                     'discount_type' => $membershipPlan->discount_type,
                     'discount_value' => $membershipPlan->discount_value,
-                    'players' => $membershipPlan->players,
+                    'players' => $membershipPlan->type === 'card' ? $membershipPlan->players : null,
                     'expiry_date' => $membershipPlan->expiry_date?->toDateString(),
                 ]), 256));
 
@@ -142,13 +187,15 @@ class MembershipPlanController extends Controller
         $validated = $request->validated();
         $expiryDate = $validated['expiry_date'] ?? null;
         $membership = [
+            'type' => $validated['type'],
             'title' => $validated['title'],
             'description' => $validated['description'] ?? '',
             'price' => number_format((float) $validated['price'], 2, '.', ''),
             'discount_type' => $validated['discount_type'],
             'discount_value' => number_format((float) $validated['discount_value'], 2, '.', ''),
-            'players' => (int) $validated['players'],
+            'players' => $validated['type'] === 'card' ? (int) $validated['players'] : null,
             'expiry_date' => $expiryDate,
+            'status' => $validated['status'] ?? 'active',
             'created_at' => now()->format('M j, Y'),
         ];
 
@@ -161,6 +208,7 @@ class MembershipPlanController extends Controller
     private function qrPayload(array $membership): string
     {
         return json_encode([
+            'type' => $membership['type'] ?? null,
             'title' => $membership['title'],
             'description' => $membership['description'],
             'price' => $membership['price'],
@@ -175,18 +223,59 @@ class MembershipPlanController extends Controller
     {
         $validated = $request->validated();
 
-        MembershipPlan::create([
-            'name' => $validated['title'],
-            'description' => $validated['description'] ?? null,
-            'price' => $validated['price'],
-            'discount_type' => $validated['discount_type'],
-            'discount_value' => $validated['discount_value'],
-            'players' => $validated['players'],
-            'expiry_date' => $validated['expiry_date'] ?? null,
-        ]);
+        MembershipPlan::create($this->planAttributes($validated));
 
         return redirect()
             ->route($indexRoute)
-            ->with('success', 'Membership added.');
+            ->with('success', 'Membership plan created.');
+    }
+
+    private function update(
+        StoreMembershipPlanRequest $request,
+        MembershipPlan $membershipPlan,
+        string $indexRoute
+    ): RedirectResponse {
+        $validated = $request->validated();
+        $membershipPlan->update($this->planAttributes($validated, $membershipPlan));
+
+        return redirect()
+            ->route($indexRoute)
+            ->with('success', 'Membership plan updated.');
+    }
+
+    private function deactivate(MembershipPlan $membershipPlan, string $indexRoute): RedirectResponse
+    {
+        $membershipPlan->update(['status' => 'inactive']);
+
+        return redirect()
+            ->route($indexRoute)
+            ->with('success', 'Membership plan deactivated.');
+    }
+
+    /**
+     * Keep the legacy integer discount field current for signed-in booking
+     * pricing, while fixed-amount plans explicitly disable that percentage.
+     *
+     * @param array<string, mixed> $validated
+     * @return array<string, mixed>
+     */
+    private function planAttributes(array $validated, ?MembershipPlan $membershipPlan = null): array
+    {
+        $discountPercent = $validated['discount_type'] === 'percentage'
+            ? (int) $validated['discount_value']
+            : 0;
+
+        return [
+            'name' => $validated['title'],
+            'description' => $validated['description'] ?? null,
+            'price' => $validated['price'],
+            'type' => $validated['type'],
+            'discount_type' => $validated['discount_type'],
+            'discount_value' => $validated['discount_value'],
+            'discount_percent' => $discountPercent,
+            'players' => $validated['players'] ?? $membershipPlan?->players ?? 1,
+            'expiry_date' => $validated['expiry_date'] ?? null,
+            'status' => $validated['status'] ?? $membershipPlan?->status ?? 'active',
+        ];
     }
 }

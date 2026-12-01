@@ -342,6 +342,12 @@ Route::middleware(['auth', 'admin', 'admin.mfa', 'throttle.admin-management:120,
     Route::post('/memberships', [MembershipPlanController::class, 'adminStore'])
         ->middleware('throttle:5,1,membership-plan-store')
         ->name('admin.memberships.store');
+    Route::put('/memberships/{membershipPlan}', [MembershipPlanController::class, 'adminUpdate'])
+        ->middleware('throttle:5,1,membership-plan-update')
+        ->name('admin.memberships.update');
+    Route::patch('/memberships/{membershipPlan}/deactivate', [MembershipPlanController::class, 'adminDeactivate'])
+        ->middleware('throttle:5,1,membership-plan-deactivate')
+        ->name('admin.memberships.deactivate');
     // Profile
     // NOTE: PUT/DELETE /profile used to be duplicated here as well as in
     // the USER ROUTES group below, using the same route names

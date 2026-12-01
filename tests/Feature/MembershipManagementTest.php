@@ -38,16 +38,18 @@ class MembershipManagementTest extends TestCase
         ]);
     }
 
-    private function validPlan(string $title = 'Weekend Membership'): array
+    private function validPlan(string $title = 'Weekend Membership', string $type = 'coupon'): array
     {
         return [
             'title' => $title,
+            'type' => $type,
             'description' => 'A membership plan for weekend play.',
             'price' => '1250.00',
             'discount_type' => 'percentage',
             'discount_value' => '15',
             'players' => '4',
-            'expiry_date' => now()->addMonth()->toDateString(),
+            'expiry_date' => $type === 'coupon' ? now()->addMonth()->toDateString() : '',
+            'status' => 'active',
         ];
     }
 
@@ -70,20 +72,16 @@ class MembershipManagementTest extends TestCase
         $this->assertNotFalse($cardStart);
         $this->assertNotFalse($cardEnd);
         $card = substr($content, $cardStart, $cardEnd - $cardStart);
+        $this->assertStringContainsString(
+            'membership-status-badge membership-status-badge--'.$status,
+            $card
+        );
         $labels = [
             'active' => 'Active',
             'expiring-soon' => 'Expiring soon',
             'expired' => 'Expired',
         ];
-        $label = $labels[$status];
-
-        $this->assertStringContainsString('class="membership-card-icon"', $card);
-        $this->assertStringContainsString(
-            'membership-card-status membership-card-status--'.$status,
-            $card
-        );
-        $this->assertStringContainsString('aria-label="'.$label.'"', $card);
-        $this->assertStringContainsString('title="'.$label.'"', $card);
+        $this->assertStringContainsString($labels[$status], $card);
 
         if ($status === 'expiring-soon') {
             $this->assertStringContainsString('membership-card--expiring-soon', $card);
@@ -91,11 +89,6 @@ class MembershipManagementTest extends TestCase
             $this->assertStringNotContainsString('membership-card--expiring-soon', $card);
         }
 
-        if ($status === 'expired') {
-            $this->assertStringContainsString('class="membership-card-expired-overlay"', $card);
-            $this->assertStringContainsString('aria-label="EXPIRED"', $card);
-            $this->assertStringContainsString('>EXPIRED</span>', $card);
-        }
     }
 
     private function assertMembershipModalIsClosedAndAssetsAreIncluded(
@@ -138,7 +131,7 @@ class MembershipManagementTest extends TestCase
             ->assertOk()
             ->assertSee('Memberships')
             ->assertSee('Add membership')
-            ->assertSee("Create membership plans with a price, discount, player count and optional expiry. Each card's QR holds the plan details.", false)
+            ->assertSee('Create Coupon and Card plans.')
             ->assertSee('membershipModal')
             ->assertSee('role="dialog" aria-modal="true"', false)
             ->assertSee(route('admin.memberships.index'));
@@ -150,24 +143,26 @@ class MembershipManagementTest extends TestCase
 
         $this->post(route('admin.memberships.store'), $this->validPlan('Admin Plan'))
             ->assertRedirect(route('admin.memberships.index'))
-            ->assertSessionHas('success', 'Membership added.');
+            ->assertSessionHas('success', 'Membership plan created.');
 
         $adminPlan = MembershipPlan::query()->where('name', 'Admin Plan')->firstOrFail();
         $this->assertSame('1250.00', $adminPlan->price);
+        $this->assertSame('coupon', $adminPlan->type);
         $this->assertSame('percentage', $adminPlan->discount_type);
         $this->assertSame('15.00', $adminPlan->discount_value);
-        $this->assertSame(0, $adminPlan->discount_percent);
+        $this->assertSame(15, $adminPlan->discount_percent);
         $this->assertSame(4, $adminPlan->players);
 
         $adminCards = $this->get(route('admin.memberships.index'))
             ->assertOk()
-            ->assertSee('class="membership-card"', false)
+            ->assertSee('membership-card--coupon', false)
             ->assertSee('class="membership-card-qr"', false)
             ->assertSee('data:image/svg+xml;base64,', false)
             ->assertSee('Admin Plan')
             ->assertSee('₱1,250.00')
-            ->assertSee('15.00%')
-            ->assertSee('Players')
+            ->assertSee('15% off')
+            ->assertSee('Coupon')
+            ->assertSee('Member limit')
             ->assertSee($adminPlan->expiry_date->format('M j, Y'))
             ->assertSee('No members yet');
         $adminCards->assertDontSee('<table', false);
@@ -178,7 +173,7 @@ class MembershipManagementTest extends TestCase
             ->assertOk()
             ->assertSee('Memberships')
             ->assertSee('Add membership')
-            ->assertSee("Create membership plans with a price, discount, player count and optional expiry. Each card's QR holds the plan details.", false)
+            ->assertSee('Create Coupon and Card plans.')
             ->assertSee('href="'.route('owner.memberships.index').'"', false);
         $this->assertMembershipModalIsClosedAndAssetsAreIncluded(
             $ownerPage,
@@ -187,7 +182,7 @@ class MembershipManagementTest extends TestCase
 
         $this->post(route('owner.memberships.store'), $this->validPlan('Owner Plan'))
             ->assertRedirect(route('owner.memberships.index'))
-            ->assertSessionHas('success', 'Membership added.');
+            ->assertSessionHas('success', 'Membership plan created.');
 
         $ownerPlan = MembershipPlan::query()->where('name', 'Owner Plan')->firstOrFail();
         $ownerPage->assertSee('Admin Plan');
@@ -195,13 +190,13 @@ class MembershipManagementTest extends TestCase
 
         $this->get(route('owner.memberships.index'))
             ->assertOk()
-            ->assertSee('class="membership-card"', false)
+            ->assertSee('membership-card--coupon', false)
             ->assertSee('class="membership-card-qr"', false)
             ->assertSee('data:image/svg+xml;base64,', false)
             ->assertSee('Owner Plan')
             ->assertSee('₱1,250.00')
-            ->assertSee('15.00%')
-            ->assertSee('Players')
+            ->assertSee('15% off')
+            ->assertSee('Coupon')
             ->assertSee($ownerPlan->expiry_date->format('M j, Y'))
             ->assertSee('No members yet')
             ->assertDontSee('<table', false);
@@ -233,7 +228,10 @@ class MembershipManagementTest extends TestCase
         $invalidPlans = [
             [['discount_type' => 'percentage', 'discount_value' => '101'], ['discount_value']],
             [['expiry_date' => now()->subDay()->toDateString()], ['expiry_date']],
-            [['players' => 'four'], ['players']],
+            [['expiry_date' => ''], ['expiry_date']],
+            [['type' => 'card', 'players' => ''], ['players']],
+            [['type' => 'card', 'players' => 'four'], ['players']],
+            [['type' => 'unknown'], ['type']],
             [['title' => ''], ['title']],
             [['price' => ''], ['price']],
             [['discount_type' => 'fixed', 'discount_value' => '0'], ['discount_value']],
@@ -260,24 +258,31 @@ class MembershipManagementTest extends TestCase
         $this->assertSame(0, MembershipPlan::query()->count());
     }
 
-    public function test_membership_expiry_is_optional_and_null_is_shown_in_the_table(): void
+    public function test_card_expiry_is_optional_and_coupon_member_limit_is_optional(): void
     {
-        $plan = $this->validPlan('No Expiry Plan');
+        $plan = $this->validPlan('No Expiry Plan', 'card');
         unset($plan['expiry_date']);
 
         $this->signIn($this->user('admin'))
             ->post(route('admin.memberships.store'), $plan)
             ->assertRedirect(route('admin.memberships.index'))
-            ->assertSessionHas('success', 'Membership added.');
+            ->assertSessionHas('success', 'Membership plan created.');
 
         $membership = MembershipPlan::query()->where('name', 'No Expiry Plan')->firstOrFail();
         $this->assertNull($membership->expiry_date);
 
         $this->get(route('admin.memberships.index'))
             ->assertOk()
-            ->assertSee('class="membership-card"', false)
+            ->assertSee('membership-card--card', false)
             ->assertSee('No expiry')
             ->assertSee('No members yet');
+
+        $coupon = $this->validPlan('Coupon Without Limit');
+        unset($coupon['players']);
+        $this->post(route('admin.memberships.store'), $coupon)
+            ->assertRedirect(route('admin.memberships.index'));
+        $couponPlan = MembershipPlan::query()->where('name', 'Coupon Without Limit')->firstOrFail();
+        $this->assertSame(1, $couponPlan->players);
     }
 
     public function test_membership_cards_show_expiry_statuses_in_the_app_timezone(): void
@@ -298,6 +303,7 @@ class MembershipManagementTest extends TestCase
         foreach ($plans as [$title, $expiryDate]) {
             MembershipPlan::create([
                 'name' => $title,
+                'type' => null,
                 'description' => 'Expiry status test plan.',
                 'price' => '1250.00',
                 'discount_type' => 'percentage',
@@ -322,7 +328,7 @@ class MembershipManagementTest extends TestCase
             ['admin', 'admin.memberships.summary', 'admin.memberships.store', 'admin.memberships.index'],
             ['owner', 'owner.memberships.summary', 'owner.memberships.store', 'owner.memberships.index'],
         ] as [$role, $summaryRoute, $storeRoute, $indexRoute]) {
-            $plan = $this->validPlan(ucfirst($role).' Receipt Plan');
+            $plan = $this->validPlan(ucfirst($role).' Receipt Plan', 'card');
             unset($plan['expiry_date']);
             $existingPlanCount = MembershipPlan::query()->count();
 
@@ -331,6 +337,7 @@ class MembershipManagementTest extends TestCase
                 ->assertOk()
                 ->assertJsonPath('membership.title', ucfirst($role).' Receipt Plan')
                 ->assertJsonPath('membership.description', $plan['description'])
+                ->assertJsonPath('membership.type', 'card')
                 ->assertJsonPath('membership.price', '1250.00')
                 ->assertJsonPath('membership.discount_type', 'percentage')
                 ->assertJsonPath('membership.discount_value', '15.00')
@@ -355,7 +362,7 @@ class MembershipManagementTest extends TestCase
 
     public function test_membership_cards_show_current_members_with_a_capped_name_list(): void
     {
-        $plan = $this->validPlan('Members Plan');
+        $plan = $this->validPlan('Members Plan', 'card');
         unset($plan['expiry_date']);
         $this->signIn($this->user('owner'))
             ->post(route('owner.memberships.store'), $plan)
@@ -426,6 +433,148 @@ class MembershipManagementTest extends TestCase
             ->assertJsonValidationErrors('discount_value');
 
         $this->assertSame(0, MembershipPlan::query()->count());
+    }
+
+    public function test_coupon_and_card_plans_keep_legacy_discount_percent_in_sync(): void
+    {
+        $coupon = $this->validPlan('Coupon Plan');
+        unset($coupon['players']);
+
+        $this->signIn($this->user('admin'))
+            ->post(route('admin.memberships.store'), $coupon)
+            ->assertRedirect(route('admin.memberships.index'));
+
+        $couponPlan = MembershipPlan::query()->where('name', 'Coupon Plan')->firstOrFail();
+        $this->assertSame('coupon', $couponPlan->type);
+        $this->assertSame(15, $couponPlan->discount_percent);
+
+        $card = $this->validPlan('Card Plan', 'card');
+        $card['discount_type'] = 'fixed';
+        $card['discount_value'] = '250.50';
+
+        $this->signIn($this->user('owner'))
+            ->post(route('owner.memberships.store'), $card)
+            ->assertRedirect(route('owner.memberships.index'));
+
+        $cardPlan = MembershipPlan::query()->where('name', 'Card Plan')->firstOrFail();
+        $this->assertSame('card', $cardPlan->type);
+        $this->assertNull($cardPlan->expiry_date);
+        $this->assertSame(4, $cardPlan->players);
+        $this->assertSame(0, $cardPlan->discount_percent);
+        $this->assertSame('250.50', $cardPlan->discount_value);
+    }
+
+    public function test_untyped_existing_plan_is_not_guessed_and_can_be_classified_on_edit(): void
+    {
+        $plan = MembershipPlan::create([
+            'name' => 'Legacy Plan',
+            'description' => 'Existing record with no type.',
+            'price' => '0.00',
+            'discount_type' => 'percentage',
+            'discount_value' => '10.00',
+            'discount_percent' => 10,
+            'players' => 1,
+            'expiry_date' => now()->addMonth()->toDateString(),
+        ]);
+
+        $this->signIn($this->user('owner'))
+            ->get(route('owner.memberships.index'))
+            ->assertOk()
+            ->assertSee('Set type');
+
+        $card = $this->validPlan('Legacy Plan', 'card');
+        $card['editing_plan_id'] = $plan->id;
+
+        $this->put(route('owner.memberships.update', $plan), $card)
+            ->assertRedirect(route('owner.memberships.index'));
+
+        $this->assertSame('card', $plan->fresh()->type);
+        $this->assertSame(15, $plan->fresh()->discount_percent);
+    }
+
+    public function test_edit_and_deactivate_preserve_member_records(): void
+    {
+        $plan = MembershipPlan::create([
+            'name' => 'Plan With Members',
+            'type' => 'coupon',
+            'description' => 'A coupon.',
+            'price' => '100.00',
+            'discount_type' => 'percentage',
+            'discount_value' => '10.00',
+            'discount_percent' => 10,
+            'players' => 1,
+            'expiry_date' => now()->addMonth()->toDateString(),
+        ]);
+        $member = $this->user('user');
+        $membership = Membership::create([
+            'user_id' => $member->user_id,
+            'membership_plan_id' => $plan->id,
+            'start_date' => today()->toDateString(),
+            'expiry_date' => today()->addMonth()->toDateString(),
+            'status' => 'active',
+        ]);
+
+        $update = $this->validPlan('Updated Coupon');
+        $update['price'] = '200.00';
+        $update['discount_value'] = '20';
+        $update['editing_plan_id'] = $plan->id;
+
+        $this->signIn($this->user('admin'))
+            ->put(route('admin.memberships.update', $plan), $update)
+            ->assertRedirect(route('admin.memberships.index'));
+
+        $this->assertSame('Updated Coupon', $plan->fresh()->name);
+        $this->assertSame(20, $plan->fresh()->discount_percent);
+        $this->assertDatabaseHas('memberships', [
+            'id' => $membership->id,
+            'membership_plan_id' => $plan->id,
+        ]);
+
+        $this->patch(route('admin.memberships.deactivate', $plan))
+            ->assertRedirect(route('admin.memberships.index'))
+            ->assertSessionHas('success', 'Membership plan deactivated.');
+
+        $this->assertSame('inactive', $plan->fresh()->status);
+        $this->assertDatabaseHas('memberships', [
+            'id' => $membership->id,
+            'membership_plan_id' => $plan->id,
+        ]);
+    }
+
+    public function test_staff_and_customers_cannot_update_or_deactivate_plans(): void
+    {
+        $plan = MembershipPlan::create([
+            'name' => 'Protected Plan',
+            'type' => 'card',
+            'description' => null,
+            'price' => '0.00',
+            'discount_type' => 'percentage',
+            'discount_value' => '10.00',
+            'discount_percent' => 10,
+            'players' => 3,
+            'expiry_date' => null,
+        ]);
+
+        foreach (['staff', 'user'] as $role) {
+            $this->assertBlocked(
+                $this->signIn($this->user($role))
+                    ->put(route('admin.memberships.update', $plan), $this->validPlan('Updated'))
+            );
+            $this->assertBlocked(
+                $this->patch(route('owner.memberships.deactivate', $plan))
+            );
+        }
+    }
+
+    public function test_membership_styles_include_responsive_ticket_and_card_layouts(): void
+    {
+        $css = file_get_contents(public_path('css/admin/memberships.css'));
+
+        $this->assertIsString($css);
+        $this->assertStringContainsString('.membership-card--coupon', $css);
+        $this->assertStringContainsString('clip-path: polygon(', $css);
+        $this->assertStringContainsString('.membership-card--card', $css);
+        $this->assertStringContainsString('@media (max-width: 420px)', $css);
     }
 
     public function test_membership_store_is_throttled_to_five_requests_per_minute(): void

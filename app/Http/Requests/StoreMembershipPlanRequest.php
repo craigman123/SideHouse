@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\MembershipPlan;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreMembershipPlanRequest extends FormRequest
@@ -13,24 +14,51 @@ class StoreMembershipPlanRequest extends FormRequest
 
     public function rules(): array
     {
-        $discountValue = ['required', 'numeric', 'decimal:0,2'];
+        $type = $this->input('type');
+        $plan = $this->route('membershipPlan');
+        $isSummaryRequest = in_array($this->route()?->getName(), [
+            'admin.memberships.summary',
+            'owner.memberships.summary',
+        ], true);
+        if (! $plan && $isSummaryRequest && $this->filled('editing_plan_id')) {
+            $plan = MembershipPlan::query()->find($this->input('editing_plan_id'));
+        }
+        $isUpdate = $plan instanceof MembershipPlan;
+        $expiryDateChanged = ! $isUpdate
+            || $this->input('expiry_date') !== $plan->expiry_date?->toDateString();
+        $expiryNeedsFutureDate = ! $isUpdate
+            || $expiryDateChanged
+            || $type !== $plan->type;
 
         if ($this->input('discount_type') === 'percentage') {
-            $discountValue[] = 'min:1';
-            $discountValue[] = 'max:100';
+            $discountValue = ['required', 'integer', 'min:1', 'max:100'];
         } else {
-            $discountValue[] = 'gt:0';
-            $discountValue[] = 'max:99999999.99';
+            $discountValue = ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:99999999.99'];
         }
+
+        $expiryDate = ['nullable', 'date'];
+        if ($type === 'coupon') {
+            $expiryDate = ['required', 'date'];
+        }
+
+        if ($expiryNeedsFutureDate && $this->filled('expiry_date')) {
+            $expiryDate[] = 'after:today';
+        }
+
+        $players = $type === 'card'
+            ? ['required', 'integer', 'min:1', 'max:2147483647']
+            : ['nullable', 'integer', 'min:1', 'max:2147483647'];
 
         return [
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
             'price' => ['required', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2'],
+            'type' => ['required', 'in:coupon,card'],
             'discount_type' => ['required', 'in:percentage,fixed'],
             'discount_value' => $discountValue,
-            'players' => ['required', 'integer', 'min:1', 'max:2147483647'],
-            'expiry_date' => ['nullable', 'date', 'after:today'],
+            'players' => $players,
+            'expiry_date' => $expiryDate,
+            'status' => ['sometimes', 'required', 'in:active,inactive'],
         ];
     }
 }
