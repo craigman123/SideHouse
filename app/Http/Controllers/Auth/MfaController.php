@@ -8,6 +8,7 @@ use App\Services\CustomerMfaService;
 use App\Services\PrivilegedMfaService;
 use App\Support\ActivityLogger;
 use App\Support\GuardSessionState;
+use App\Support\RoleSafeLoginRedirect;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -214,19 +215,24 @@ class MfaController extends Controller
             GuardSessionState::key('mfa_passed_at') => now()->timestamp,
             GuardSessionState::key('mfa_passed_user_id') => $user->user_id,
         ]);
+        $request->session()->forget('url.intended');
         GuardSessionState::regenerateSession($request);
+        $guard = GuardSessionState::currentGuard();
+        $redirects = app(RoleSafeLoginRedirect::class);
+        $redirects->flashReplacementNotice($request, $guard);
+        $destination = $redirects->destination($request, $user, $guard);
 
         if ($request->expectsJson()) {
             return response()->json([
                 'message'        => 'MFA enabled successfully',
                 'recovery_codes' => $recoveryCodes,
-                'redirect'       => $this->homePath($user),
+                'redirect'       => $destination,
                 'csrf_token'     => csrf_token(),
             ]);
         }
 
         return redirect()
-            ->to($this->homePath($user))
+            ->to($destination)
             ->with('recovery_codes', $recoveryCodes);
     }
 
@@ -353,27 +359,27 @@ class MfaController extends Controller
             GuardSessionState::key('mfa_passed_at') => now()->timestamp,
             GuardSessionState::key('mfa_passed_user_id') => $user->user_id,
         ]);
+        $request->session()->forget('url.intended');
         GuardSessionState::regenerateSession($request);
+        $guard = GuardSessionState::currentGuard();
+        $redirects = app(RoleSafeLoginRedirect::class);
+        $redirects->flashReplacementNotice($request, $guard);
+        $destination = $redirects->destination($request, $user, $guard);
 
         if ($request->expectsJson()) {
             return response()->json([
                 'message'    => 'Verified',
-                'redirect'   => $this->homePath($user),
+                'redirect'   => $destination,
                 'csrf_token' => csrf_token(),
             ]);
         }
 
-        return redirect()->intended($this->homePath($user));
+        return redirect($destination);
     }
 
     private function homePath(User $user): string
     {
-        return match ($user->role) {
-            'owner' => route('owner.dashboard', absolute: false),
-            'admin' => route('admin.dashboard', absolute: false),
-            'staff' => route('staff.dashboard', absolute: false),
-            default => route('user.dashboard', absolute: false),
-        };
+        return app(RoleSafeLoginRedirect::class)->homePath($user);
     }
 
     /**

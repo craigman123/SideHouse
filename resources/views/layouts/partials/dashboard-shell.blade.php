@@ -101,6 +101,8 @@
         <script src="{{ asset('js/shared/system-monitor.js') . '?v=' . filemtime(public_path('js/shared/system-monitor.js')) }}" defer></script>
     @endif
 
+    <div id="flashData" data-notice="{{ session('account_replaced_notice') }}"></div>
+    <script src="{{ asset('js/toast/flash-toast.js') }}" defer></script>
     <div id="logout-confirm-modal" class="mfa-modal hidden">
         <div class="mfa-modal-overlay"></div>
         <div class="mfa-modal-content">

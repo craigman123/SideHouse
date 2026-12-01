@@ -1018,25 +1018,15 @@ class User_UserController extends Controller
         );
 
         $multiGuard = config('auth.multi_guard');
-        $guard = GuardSessionState::currentGuard();
-        if ($multiGuard) {
-            Auth::guard($guard)->logout();
-            GuardSessionState::forgetGuard($request, $guard);
-        } else {
-            auth()->logout();
-        }
+        $guard = GuardSessionState::logoutCurrentGuard($request);
 
         $user->delete();
 
         if ($multiGuard) {
-            GuardSessionState::regenerateSession($request);
             $loginRoute = $guard === 'customer' ? 'login' : $guard.'.login';
 
             return redirect()->route($loginRoute);
         }
-
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
 
         return redirect()->route('landing');
     }

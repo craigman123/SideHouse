@@ -9,6 +9,7 @@ use App\Services\PrivilegedMfaService;
 use App\Support\ActivityLogger;
 use App\Support\GuardSessionState;
 use App\Support\GoogleIdentity;
+use App\Support\RoleSafeLoginRedirect;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -111,10 +112,12 @@ class AuthController extends Controller
             return $this->lockedAccountResponse($request);
         }
 
-        if (!Auth::attempt($credentials)) {
+        $guard = GuardSessionState::currentGuard();
+        $previousUser = Auth::guard($guard)->user();
+        if (! Auth::attempt($credentials)) {
             ActivityLogger::log(
                 'user.login_failed',
-                'Failed login attempt from ' . $request->ip() . '.',
+                'Failed login attempt from '.$request->ip().'.',
             );
 
             if ($request->expectsJson()) {
@@ -124,9 +127,9 @@ class AuthController extends Controller
             return back()->withErrors(['username' => 'Invalid username or password.'])->onlyInput('username');
         }
 
-        $request->session()->forget(GuardSessionState::key('view_as'));
-        $request->session()->regenerate();
         $user = auth()->user();
+        $this->prepareSuccessfulLogin($request, $user, $guard, $previousUser);
+        GuardSessionState::regenerateSession($request);
         $this->resetLumiPopoverSession($request);
         $this->recordSuccessfulLogin($request, $user);
 
@@ -173,14 +176,7 @@ class AuthController extends Controller
             return $this->privilegedMfaResponse($request, $user);
         }
 
-        if ($request->expectsJson()) {
-            return response()->json([
-                'redirect' => $this->homePath($user),
-                'message' => 'Logged in successfully!',
-            ]);
-        }
-
-        return redirect($this->homePath($user))->with('success', 'Logged in successfully!');
+        return $this->loginRedirectResponse($request, $user);
     }
 
     public function showRegister()
@@ -205,12 +201,12 @@ class AuthController extends Controller
             'role' => 'user',
         ]);
 
-        $request->session()->forget(GuardSessionState::key('view_as'));
-        if (config('auth.multi_guard')) {
-            Auth::guard('customer')->login($user);
-        } else {
-            Auth::login($user);
-        }
+        $guard = config('auth.multi_guard') ? 'customer' : GuardSessionState::currentGuard();
+        $previousUser = Auth::guard($guard)->user();
+        $this->prepareSuccessfulLogin($request, $user, $guard, $previousUser);
+        Auth::shouldUse($guard);
+        Auth::guard($guard)->login($user);
+        GuardSessionState::regenerateSession($request);
         $this->resetLumiPopoverSession($request);
         $this->recordSuccessfulLogin($request, $user);
 
@@ -220,7 +216,10 @@ class AuthController extends Controller
             subject: $user,
         );
 
-        return redirect()->route('user.dashboard')->with('success', 'Account created! Welcome to Side House.');
+        $this->flashReplacementNotice($request, $guard);
+
+        return redirect($this->loginDestination($request, $user, $guard))
+            ->with('success', 'Account created! Welcome to Side House.');
     }
 
     /**
@@ -276,9 +275,11 @@ class AuthController extends Controller
             return $this->lockedAccountResponse($request);
         }
 
-        $request->session()->forget(GuardSessionState::key('view_as'));
+        $guard = config('auth.multi_guard') ? 'customer' : GuardSessionState::currentGuard();
+        $previousUser = Auth::guard($guard)->user();
+        $this->prepareSuccessfulLogin($request, $user, $guard, $previousUser);
         Auth::login($user);
-        $request->session()->regenerate();
+        GuardSessionState::regenerateSession($request);
         $this->resetLumiPopoverSession($request);
         $this->recordSuccessfulLogin($request, $user);
 
@@ -296,19 +297,17 @@ class AuthController extends Controller
 
         if ($user->requiresMfa()) {
             if (app(PrivilegedMfaService::class)->isTemporarilyDisabled($user)) {
-                return response()->json([
-                    'message' => 'Logged in successfully!',
-                    'redirect' => $this->homePath($user),
-                ]);
+                return $this->loginRedirectResponse($request, $user);
             }
 
             return $this->privilegedMfaResponse($request, $user);
         }
 
-        return response()->json([
-            'message' => $isNewAccount ? 'Account created! Welcome to Side House.' : 'Logged in successfully!',
-            'redirect' => $this->homePath($user),
-        ]);
+        return $this->loginRedirectResponse(
+            $request,
+            $user,
+            $isNewAccount ? 'Account created! Welcome to Side House.' : 'Logged in successfully!',
+        );
     }
 
     private function loginOnRoleGuard(Request $request, array $credentials)
@@ -338,7 +337,11 @@ class AuthController extends Controller
             return $this->lockedAccountResponse($request);
         }
 
+        Auth::shouldUse($guard);
         if (Auth::guard($guard)->user()?->is($user)) {
+            $this->prepareSuccessfulLogin($request, $user, $guard, $user);
+            GuardSessionState::regenerateSession($request);
+
             if ($guard === 'customer' && $this->customerMfaRequired($request, $user)) {
                 return $this->customerMfaResponse($request);
             }
@@ -360,12 +363,13 @@ class AuthController extends Controller
             return $this->loginRedirectResponse($request, $user);
         }
 
+        $previousUser = Auth::guard($guard)->user();
         Auth::shouldUse($guard);
+        $this->prepareSuccessfulLogin($request, $user, $guard, $previousUser);
         GuardSessionState::runPreservingToken(
             $request,
             fn () => Auth::guard($guard)->login($user),
         );
-        $request->session()->forget(GuardSessionState::key('view_as'));
         GuardSessionState::regenerateSession($request);
         $this->resetLumiPopoverSession($request);
         $this->recordSuccessfulLogin($request, $user);
@@ -409,10 +413,7 @@ class AuthController extends Controller
 
         if ($user->requiresMfa()) {
             if (app(PrivilegedMfaService::class)->isTemporarilyDisabled($user)) {
-                return response()->json([
-                    'message' => $isNewAccount ? 'Account created! Welcome to Side House.' : 'Logged in successfully!',
-                    'redirect' => $this->homePath($user),
-                ]);
+                return $this->loginRedirectResponse($request, $user);
             }
 
             return $this->privilegedMfaResponse($request, $user);
@@ -449,7 +450,11 @@ class AuthController extends Controller
             return $this->lockedAccountResponse($request);
         }
 
+        Auth::shouldUse($guard);
         if (Auth::guard($guard)->user()?->is($user)) {
+            $this->prepareSuccessfulLogin($request, $user, $guard, $user);
+            GuardSessionState::regenerateSession($request);
+
             if ($guard === 'customer' && $this->customerMfaRequired($request, $user)) {
                 return $this->customerMfaResponse($request);
             }
@@ -470,16 +475,17 @@ class AuthController extends Controller
 
             return response()->json([
                 'message' => 'Logged in successfully!',
-                'redirect' => $this->homePath($user),
+                'redirect' => $this->loginDestination($request, $user, $guard),
             ]);
         }
 
+        $previousUser = Auth::guard($guard)->user();
         Auth::shouldUse($guard);
+        $this->prepareSuccessfulLogin($request, $user, $guard, $previousUser);
         GuardSessionState::runPreservingToken(
             $request,
             fn () => Auth::guard($guard)->login($user),
         );
-        $request->session()->forget(GuardSessionState::key('view_as'));
         GuardSessionState::regenerateSession($request);
         $this->resetLumiPopoverSession($request);
         $this->recordSuccessfulLogin($request, $user);
@@ -504,10 +510,11 @@ class AuthController extends Controller
             return $this->privilegedMfaResponse($request, $user);
         }
 
-        return response()->json([
-            'message' => $isNewAccount ? 'Account created! Welcome to Side House.' : 'Logged in successfully!',
-            'redirect' => $this->homePath($user),
-        ]);
+        return $this->loginRedirectResponse(
+            $request,
+            $user,
+            $isNewAccount ? 'Account created! Welcome to Side House.' : 'Logged in successfully!',
+        );
     }
 
     private function guardForRole(string $role): ?string
@@ -572,16 +579,48 @@ class AuthController extends Controller
         ]);
     }
 
-    private function loginRedirectResponse(Request $request, User $user)
+    private function prepareSuccessfulLogin(
+        Request $request,
+        User $user,
+        string $guard,
+        ?User $previousUser,
+    ): void {
+        $redirects = app(RoleSafeLoginRedirect::class);
+        $intended = $redirects->captureIntended($request, $user);
+        $sameAccount = $previousUser?->is($user) ?? false;
+
+        GuardSessionState::prepareForLogin($request, $guard, $sameAccount);
+        $redirects->rememberIntended($request, $guard, $intended);
+        $redirects->markReplacement($request, $guard, $previousUser !== null && ! $sameAccount);
+    }
+
+    private function loginDestination(Request $request, User $user, string $guard): string
     {
+        return app(RoleSafeLoginRedirect::class)->destination($request, $user, $guard);
+    }
+
+    private function flashReplacementNotice(Request $request, string $guard): void
+    {
+        app(RoleSafeLoginRedirect::class)->flashReplacementNotice($request, $guard);
+    }
+
+    private function loginRedirectResponse(
+        Request $request,
+        User $user,
+        string $message = 'Logged in successfully!',
+    ) {
+        $guard = GuardSessionState::currentGuard();
+        $this->flashReplacementNotice($request, $guard);
+        $destination = $this->loginDestination($request, $user, $guard);
+
         if ($request->expectsJson()) {
             return response()->json([
-                'redirect' => $this->homePath($user),
-                'message' => 'Logged in successfully!',
+                'redirect' => $destination,
+                'message' => $message,
             ]);
         }
 
-        return redirect($this->homePath($user))->with('success', 'Logged in successfully!');
+        return redirect($destination)->with('success', $message);
     }
 
     private function lockedAccountResponse(Request $request)
@@ -643,16 +682,6 @@ class AuthController extends Controller
         $request->session()->put(GuardSessionState::key('lumi_login_popover_pending'), true);
     }
 
-    private function homePath(User $user): string
-    {
-        return match ($user->role) {
-            'owner' => route('owner.dashboard', absolute: false),
-            'admin' => route('admin.dashboard', absolute: false),
-            'staff' => route('staff.dashboard', absolute: false),
-            default => route('user.dashboard', absolute: false),
-        };
-    }
-
     public function logout(Request $request)
     {
         $guard = GuardSessionState::currentGuard();
@@ -668,16 +697,7 @@ class AuthController extends Controller
             );
         }
 
-        if (config('auth.multi_guard')) {
-            Auth::guard($guard)->logout();
-            GuardSessionState::forgetGuard($request, $guard);
-            GuardSessionState::regenerateSession($request);
-        } else {
-            $request->session()->forget('view_as');
-            Auth::logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
-        }
+        $guard = GuardSessionState::logoutCurrentGuard($request);
 
         $loginRoute = config('auth.multi_guard') && $guard !== 'customer'
             ? $guard.'.login'

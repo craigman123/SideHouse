@@ -6,7 +6,6 @@ use App\Models\User;
 use App\Support\GuardSessionState;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 class EnsureAccessVersion
@@ -64,19 +63,12 @@ class EnsureAccessVersion
     private function logoutForRevokedAccess(Request $request): Response
     {
         $loginRoute = 'login';
-        if (config('auth.multi_guard')) {
-            $guard = GuardSessionState::currentGuard();
-            Auth::guard($guard)->logout();
-            GuardSessionState::forgetGuard($request, $guard);
-            GuardSessionState::regenerateSession($request);
+        $multiGuard = (bool) config('auth.multi_guard');
+        $guard = GuardSessionState::logoutCurrentGuard($request);
+        if ($multiGuard) {
             if ($guard !== 'customer') {
                 $loginRoute = $guard.'.login';
             }
-        } else {
-            $request->session()->forget('view_as');
-            Auth::logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
         }
 
         if ($request->expectsJson()) {
@@ -91,19 +83,12 @@ class EnsureAccessVersion
     private function logoutForLockedAccount(Request $request): Response
     {
         $loginRoute = 'login';
-        if (config('auth.multi_guard')) {
-            $guard = GuardSessionState::currentGuard();
-            Auth::guard($guard)->logout();
-            GuardSessionState::forgetGuard($request, $guard);
-            GuardSessionState::regenerateSession($request);
+        $multiGuard = (bool) config('auth.multi_guard');
+        $guard = GuardSessionState::logoutCurrentGuard($request);
+        if ($multiGuard) {
             if ($guard !== 'customer') {
                 $loginRoute = $guard.'.login';
             }
-        } else {
-            $request->session()->forget('view_as');
-            Auth::logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
         }
 
         if ($request->expectsJson()) {

@@ -17,6 +17,8 @@ class GuardSessionState
         'mfa_temp_secret_user_id',
         'mfa_setup_voluntary',
         'view_as',
+        'post_login_redirect',
+        'login_replaced_notice_pending',
         'lumi_login_popover_pending',
         'lumi_login_popover_shown',
         'lumi_suggestions_seen',
@@ -43,6 +45,48 @@ class GuardSessionState
             : self::SESSION_KEYS;
 
         $request->session()->forget($keys);
+    }
+
+    public static function prepareForLogin(Request $request, string $guard, bool $preserveMfa): void
+    {
+        $request->session()->forget(['url.intended', 'account_replaced_notice']);
+
+        if (! $preserveMfa) {
+            self::forgetGuard($request, $guard);
+
+            return;
+        }
+
+        $request->session()->forget([
+            self::key('access_version_user_id', $guard),
+            self::key('access_version', $guard),
+            self::key('view_as', $guard),
+            self::key('post_login_redirect', $guard),
+            self::key('login_replaced_notice_pending', $guard),
+        ]);
+    }
+
+    public static function logoutCurrentGuard(Request $request): string
+    {
+        $multiGuard = (bool) config('auth.multi_guard');
+        $guard = self::currentGuard();
+
+        $request->session()->forget(['url.intended', 'account_replaced_notice']);
+
+        if ($multiGuard) {
+            Auth::guard($guard)->logout();
+            self::forgetGuard($request, $guard);
+            self::regenerateSession($request);
+            $request->session()->regenerateToken();
+
+            return $guard;
+        }
+
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return $guard;
     }
 
     public static function regenerateSession(Request $request): void
