@@ -32,6 +32,68 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (flash?.dataset.success) showToast(flash.dataset.success);
 
+    const perksOpenButton = document.querySelector('[data-membership-perks-open]');
+    const perksModal = document.getElementById('membershipPerksModal');
+    if (perksOpenButton && perksModal) {
+        const perksCloseButtons = perksModal.querySelectorAll('[data-membership-perks-close]');
+        let perksReturnFocus = null;
+        let perksPreviousOverflow = '';
+
+        function perksFocusableElements() {
+            return Array.from(perksModal.querySelectorAll(
+                'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+            )).filter((element) => !element.hidden && element.getClientRects().length > 0);
+        }
+
+        function openPerksModal() {
+            if (!perksModal.hidden) return;
+            perksReturnFocus = perksOpenButton;
+            perksPreviousOverflow = document.body.style.overflow;
+            document.body.style.overflow = 'hidden';
+            perksModal.hidden = false;
+            perksModal.setAttribute('aria-hidden', 'false');
+            perksModal.querySelector('[data-membership-perks-close]')?.focus();
+        }
+
+        function closePerksModal() {
+            if (perksModal.hidden) return;
+            perksModal.hidden = true;
+            perksModal.setAttribute('aria-hidden', 'true');
+            document.body.style.overflow = perksPreviousOverflow;
+            perksReturnFocus?.focus();
+        }
+
+        perksOpenButton.addEventListener('click', openPerksModal);
+        perksCloseButtons.forEach((button) => button.addEventListener('click', closePerksModal));
+        perksModal.addEventListener('click', (event) => {
+            if (event.target === perksModal) closePerksModal();
+        });
+        perksModal.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                closePerksModal();
+                return;
+            }
+            if (event.key !== 'Tab') return;
+
+            const focusable = perksFocusableElements();
+            if (!focusable.length) {
+                event.preventDefault();
+                return;
+            }
+
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (event.shiftKey && (document.activeElement === first || !perksModal.contains(document.activeElement))) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && (document.activeElement === last || !perksModal.contains(document.activeElement))) {
+                event.preventDefault();
+                first.focus();
+            }
+        });
+    }
+
     const openButton = document.querySelector('[data-membership-open]');
     const modal = document.getElementById('membershipJoinModal');
     const form = document.querySelector('[data-membership-form]');

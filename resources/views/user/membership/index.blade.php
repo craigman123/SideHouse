@@ -12,34 +12,85 @@
     <div class="membership-page">
         @if ($profile)
             <section class="membership-summary" aria-labelledby="membership-summary-title">
-                <div class="membership-summary-heading">
-                    <span class="membership-summary-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 3 19 6v5c0 4.5-2.8 8-7 10-4.2-2-7-5.5-7-10V6l7-3Z"/>
-                            <path d="m9 12 2 2 4-4"/>
-                        </svg>
-                    </span>
-                    <div>
-                        <p class="membership-eyebrow">Status</p>
-                        <h2 id="membership-summary-title">Member</h2>
-                    </div>
-                </div>
-
-                <div class="membership-preferences">
-                    <section class="membership-preference" aria-labelledby="membership-skill-title">
-                        <h3 id="membership-skill-title">Skill level</h3>
-                        <span class="membership-chip">{{ $skillLevels[$profile->skill_level] ?? ucfirst($profile->skill_level) }}</span>
-                    </section>
-                    <section class="membership-preference" aria-labelledby="membership-days-title">
-                        <h3 id="membership-days-title">Playing days</h3>
-                        <div class="membership-chips">
-                            @foreach ($profile->days as $day)
-                                <span class="membership-chip">{{ $playingDays[$day->weekday] ?? '' }}</span>
-                            @endforeach
+                <div class="membership-summary-header">
+                    <div class="membership-summary-main">
+                        <div class="membership-summary-heading">
+                            <span class="membership-summary-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M12 3 19 6v5c0 4.5-2.8 8-7 10-4.2-2-7-5.5-7-10V6l7-3Z"/>
+                                    <path d="m9 12 2 2 4-4"/>
+                                </svg>
+                            </span>
+                            <div>
+                                <p class="membership-eyebrow">Status</p>
+                                <h2 id="membership-summary-title">Member</h2>
+                            </div>
                         </div>
-                    </section>
+
+                        <div class="membership-preferences">
+                            <section class="membership-preference" aria-labelledby="membership-skill-title">
+                                <h3 id="membership-skill-title">Skill level</h3>
+                                <span class="membership-chip">{{ $skillLevels[$profile->skill_level] ?? ucfirst($profile->skill_level) }}</span>
+                            </section>
+                            <section class="membership-preference" aria-labelledby="membership-days-title">
+                                <h3 id="membership-days-title">Playing days</h3>
+                                <div class="membership-chips">
+                                    @foreach ($profile->days as $day)
+                                        <span class="membership-chip">{{ $playingDays[$day->weekday] ?? '' }}</span>
+                                    @endforeach
+                                </div>
+                            </section>
+                        </div>
+                    </div>
+                    <button class="membership-button membership-perks-button" type="button" data-membership-perks-open aria-haspopup="dialog" aria-controls="membershipPerksModal">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="m12 3 2.2 5.3L20 10l-5.8 1.7L12 17l-2.2-5.3L4 10l5.8-1.7L12 3Z"/>
+                            <path d="m19 16 .9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16Z"/>
+                        </svg>
+                        Members perks
+                    </button>
                 </div>
             </section>
+
+            <div class="membership-modal-overlay" id="membershipPerksModal" role="presentation" aria-hidden="true" hidden>
+                <section class="membership-modal membership-perks-modal" role="dialog" aria-modal="true" aria-labelledby="membership-perks-title" aria-describedby="membership-perks-description">
+                    <header class="membership-modal-header">
+                        <div>
+                            <p class="membership-eyebrow">Side House community</p>
+                            <h2 id="membership-perks-title">Members perks</h2>
+                        </div>
+                        <button class="membership-modal-close" type="button" data-membership-perks-close aria-label="Close members perks">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                                <path d="m6 6 12 12M18 6 6 18"/>
+                            </svg>
+                        </button>
+                    </header>
+                    <p class="membership-modal-description" id="membership-perks-description">Discounts available with active Card plans.</p>
+
+                    @if ($cardPerks->isEmpty())
+                        <p class="membership-perks-empty">No card perks available right now.</p>
+                    @else
+                        <div class="membership-perks-list">
+                            @foreach ($cardPerks as $cardPerk)
+                                <article class="membership-perk">
+                                    <div class="membership-perk-heading">
+                                        <h3>{{ $cardPerk->name }}</h3>
+                                        <span class="membership-perk-discount">{{ $cardPerk->discount_label }}</span>
+                                    </div>
+                                    <p class="membership-perk-validity">
+                                        @if ($cardPerk->expiry_date)
+                                            <span>Valid through</span>
+                                            <time datetime="{{ $cardPerk->expiry_date->toDateString() }}">{{ $cardPerk->expiry_date->format('M j, Y') }}</time>
+                                        @else
+                                            <span>No expiry</span>
+                                        @endif
+                                    </p>
+                                </article>
+                            @endforeach
+                        </div>
+                    @endif
+                </section>
+            </div>
 
             <section class="open-plays" aria-labelledby="open-plays-title">
                 <div class="open-plays-heading">

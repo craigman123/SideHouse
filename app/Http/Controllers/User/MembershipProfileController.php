@@ -4,9 +4,12 @@ namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreMembershipProfileRequest;
+use App\Models\MembershipPlan;
 use App\Models\MembershipProfile;
 use App\Models\User;
 use App\Services\UpcomingOpenPlays;
+use App\Support\MembershipPlanDiscountLabel;
+use App\Support\MembershipPlanExpiry;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,9 +34,28 @@ class MembershipProfileController extends Controller
             ->where('user_id', auth()->id())
             ->first();
 
+        $cardPerks = collect();
+        if ($profile) {
+            $cardPerks = MembershipPlan::query()
+                ->where('type', 'card')
+                ->where('status', 'active')
+                ->orderBy('name')
+                ->get()
+                ->filter(
+                    static fn (MembershipPlan $plan): bool => MembershipPlanExpiry::resolve($plan->expiry_date)['status'] !== 'expired'
+                )
+                ->map(static function (MembershipPlan $plan): MembershipPlan {
+                    $plan->setAttribute('discount_label', MembershipPlanDiscountLabel::format($plan));
+
+                    return $plan;
+                })
+                ->values();
+        }
+
         return view('user.membership.index', [
             'profile' => $profile,
             'openPlays' => $profile ? $upcomingOpenPlays->forNext30Days() : [],
+            'cardPerks' => $cardPerks,
             'userName' => auth()->user()->name,
             'playingDays' => self::PLAYING_DAYS,
             'skillLevels' => [
