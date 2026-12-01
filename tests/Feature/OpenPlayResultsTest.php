@@ -325,7 +325,7 @@ class OpenPlayResultsTest extends TestCase
         $this->assertDatabaseCount('membership_skill_level_history', 0);
     }
 
-    public function test_finalize_rejects_an_open_play_that_has_not_ended_in_manila_time(): void
+    public function test_finalize_requires_a_time_strictly_after_the_open_play_end_in_manila(): void
     {
         $staff = $this->actor();
         $result = $this->makeResult($staff, [
@@ -333,19 +333,19 @@ class OpenPlayResultsTest extends TestCase
             'start_time' => '19:00:00',
             'end_time' => '23:00:00',
         ]);
-        $this->travelTo(Carbon::parse('2030-01-01 20:00:00', 'Asia/Manila'));
-
-        $rejected = false;
-        try {
-            app(OpenPlayResultService::class)->finalize($result, $staff);
-        } catch (ValidationException) {
-            $rejected = true;
-        } finally {
-            $this->travelBack();
+        foreach (['22:59:59', '23:00:00'] as $time) {
+            $this->travelTo(Carbon::parse("2030-01-01 {$time}", 'Asia/Manila'));
+            $rejected = false;
+            try {
+                app(OpenPlayResultService::class)->finalize($result, $staff);
+            } catch (ValidationException) {
+                $rejected = true;
+            } finally {
+                $this->travelBack();
+            }
+            $this->assertTrue($rejected, "Finalization should be rejected at {$time}.");
+            $this->assertSame('draft', $result->refresh()->status);
         }
-
-        $this->assertTrue($rejected);
-        $this->assertSame('draft', $result->refresh()->status);
     }
 
     public function test_draft_save_updates_scores_and_requires_explicit_no_show_removal(): void

@@ -492,7 +492,7 @@ class OpenPlayResultService
             $end = $end->addDay();
         }
 
-        if (CarbonImmutable::now(self::TIMEZONE)->lessThan($end)) {
+        if (CarbonImmutable::now(self::TIMEZONE)->lessThanOrEqualTo($end)) {
             throw ValidationException::withMessages(['result' => 'An open play can only be finalized after its end time.']);
         }
     }
