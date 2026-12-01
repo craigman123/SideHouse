@@ -27,16 +27,18 @@
     padding: clamp(var(--s4), 3vw, var(--s6));
 }
 
-.user-membership-page .membership-summary-header {
+.user-membership-page .membership-perks-row {
+    box-sizing: border-box;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    width: 100%;
     gap: var(--s4);
+    padding: 0 clamp(var(--s4), 3vw, var(--s6));
 }
 
-.user-membership-page .membership-summary-main {
-    flex: 1;
-    min-width: 0;
+.user-membership-page .membership-perks-row .membership-eyebrow {
+    margin: 0;
 }
 
 .user-membership-page .membership-summary-heading {
@@ -290,6 +292,7 @@
 }
 
 .user-membership-page .membership-perks-button {
+    box-sizing: border-box;
     flex: 0 0 auto;
     gap: var(--s2);
     white-space: nowrap;
@@ -595,8 +598,7 @@
         padding: 0;
     }
 
-    .user-membership-page .membership-summary-header {
-        align-items: flex-start;
+    .user-membership-page .membership-perks-row {
         flex-wrap: wrap;
     }
 
@@ -623,7 +625,7 @@
     }
 
     .user-membership-page .membership-perks-button {
-        margin-left: auto;
+        width: 100%;
     }
 
     .user-membership-page .membership-toast-container {

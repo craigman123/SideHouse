@@ -171,7 +171,7 @@ class MembershipProfileTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('message', 'You are now a Side House member.');
 
-        $this->get(route('user.membership'))
+        $memberPage = $this->get(route('user.membership'))
             ->assertOk()
             ->assertSee('Current open plays')
             ->assertSee('Member')
@@ -182,6 +182,10 @@ class MembershipProfileTest extends TestCase
             ->assertSee('Members perks')
             ->assertSee('data-membership-perks-open', false)
             ->assertDontSee('Be a member');
+        $this->assertMatchesRegularExpression(
+            '/<div class="membership-perks-row">[\s\S]*?data-membership-perks-open[\s\S]*?<\/div>\s*<section class="membership-summary"/',
+            $memberPage->getContent(),
+        );
 
         $this->assertDatabaseHas('membership_profiles', [
             'user_id' => $user->user_id,
