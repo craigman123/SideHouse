@@ -256,9 +256,16 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('membershipDetailsPlayers').textContent = data.type === 'card'
             ? data.players
             : 'Not applicable';
-        document.getElementById('membershipDetailsExpiry').textContent = formatDate(data.expiryDate);
+        const expiryStatus = data.expiryStatus || 'active';
+        const expiryDetails = document.getElementById('membershipDetailsExpiry');
+        expiryDetails.textContent = formatExpiryDetails(
+            data.expiryDate,
+            expiryStatus,
+            data.expiryDays
+        );
+        expiryDetails.className = `membership-details-expiry membership-details-expiry--${expiryStatus}`;
         document.getElementById('membershipDetailsStatus').textContent = status;
-        document.getElementById('membershipDetailsStatus').className = `membership-details-status membership-details-status--${data.status}`;
+        document.getElementById('membershipDetailsStatus').className = `membership-details-status membership-details-status--${expiryStatus === 'expired' ? 'expired' : data.status}`;
         document.getElementById('membershipDetailsMembersCount').textContent = `(${memberCount})`;
         document.getElementById('membershipDetailsNoMembers').hidden = memberCount > 0;
         detailsMembers.hidden = memberCount === 0;
@@ -362,6 +369,16 @@ document.addEventListener('DOMContentLoaded', () => {
             month: 'short',
             day: 'numeric',
         }).format(new Date(year, month - 1, day));
+    }
+
+    function formatExpiryDetails(value, status, daysRemaining) {
+        if (!value) return 'No expiry';
+        if (status === 'expired') return `Expired on ${formatDate(value)}`;
+        if (status === 'expiring-soon') {
+            const days = Number(daysRemaining);
+            return days === 0 ? 'Expires today' : `Expires in ${days} days`;
+        }
+        return formatDate(value);
     }
 
     function svgDataUri(svg) {

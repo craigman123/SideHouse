@@ -182,7 +182,7 @@
     filter: drop-shadow(0 0 2px var(--brand-hover));
 }
 
-.membership-card--coupon > :not(.membership-type-icon-box) {
+.membership-card--coupon > :not(.membership-type-icon-box):not(.membership-card-expired-overlay) {
     position: relative;
     z-index: 1;
 }
@@ -193,7 +193,79 @@
 
 .membership-card--card {
     min-height: 176px;
-    grid-column: span 2;
+    grid-column: 1 / -1;
+}
+
+.membership-card--card::before {
+    position: absolute;
+    z-index: 0;
+    inset: 1px;
+    border-radius: inherit;
+    background-image:
+        linear-gradient(132deg, transparent 24%, color-mix(in srgb, var(--brand) 8%, transparent) 43%, transparent 58%),
+        radial-gradient(ellipse at 108% 118%, transparent 0 34%, color-mix(in srgb, var(--brand) 18%, transparent) 34.3% 34.7%, transparent 35%),
+        radial-gradient(ellipse at 108% 118%, transparent 0 45%, color-mix(in srgb, var(--brand) 13%, transparent) 45.2% 45.5%, transparent 45.8%);
+    content: "";
+    pointer-events: none;
+}
+
+.membership-card--card > :not(.membership-type-icon-box):not(.membership-card-expired-overlay) {
+    position: relative;
+    z-index: 1;
+}
+
+.membership-card--expiring-soon.membership-card--card {
+    background-image: linear-gradient(var(--surface), var(--surface)), linear-gradient(var(--warning), var(--warning));
+}
+
+.membership-card--expiring-soon.membership-card--card .membership-card-divider {
+    background: repeating-linear-gradient(to bottom, var(--warning) 0 4px, transparent 4px 8px);
+}
+
+.membership-card--expiring-soon.membership-card--coupon::before {
+    background: var(--warning);
+}
+
+.membership-card--expiring-soon.membership-card--coupon .membership-card-divider::before {
+    background: repeating-linear-gradient(to bottom, var(--warning) 0 4px, transparent 4px 8px);
+}
+
+.membership-card--expiring-soon .membership-card-expiry {
+    color: var(--warning);
+}
+
+.membership-card--expired {
+    filter: grayscale(1);
+}
+
+.membership-card-expired-overlay {
+    position: absolute;
+    z-index: 4;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    border-radius: inherit;
+    background: color-mix(in srgb, color-mix(in srgb, var(--text) 50%, var(--surface) 50%) 68%, transparent);
+    color: var(--text-muted);
+    pointer-events: none;
+}
+
+.membership-card--coupon .membership-card-expired-overlay {
+    -webkit-mask: var(--coupon-shape-mask);
+    -webkit-mask-composite: source-in, source-in, source-in;
+    mask: var(--coupon-shape-mask);
+    mask-composite: intersect, intersect, intersect;
+}
+
+.membership-card-expired-overlay span {
+    padding: var(--s1) var(--s3);
+    border: 2px solid currentColor;
+    border-radius: var(--r-sm);
+    background: var(--surface-2);
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-button);
+    letter-spacing: 0.16em;
+    transform: rotate(-9deg);
 }
 
 .membership-type-icon-box {
@@ -331,8 +403,53 @@
 }
 
 .membership-card-expiry {
+    display: flex;
+    align-items: center;
+    gap: var(--s1);
     color: var(--text-muted);
     font-size: var(--font-size-small);
+}
+
+.membership-card-expiry-icon {
+    flex: 0 0 auto;
+    width: 14px;
+    height: 14px;
+}
+
+.membership-card-decorations {
+    display: flex;
+    min-height: 24px;
+    align-items: center;
+    gap: var(--s2);
+    margin-top: var(--s1);
+    color: color-mix(in srgb, var(--warning) 72%, var(--brand) 28%);
+}
+
+.membership-card-decorations-chip {
+    display: inline-flex;
+    width: 30px;
+    height: 21px;
+    flex: 0 0 auto;
+}
+
+.membership-card-decorations-chip svg {
+    width: 100%;
+    height: 100%;
+    fill: color-mix(in srgb, var(--warning) 18%, var(--surface));
+}
+
+.membership-card-decorations-contactless {
+    width: 17px;
+    height: 17px;
+    flex: 0 0 auto;
+}
+
+.membership-card-wordmark {
+    margin-left: auto;
+    color: var(--text-muted);
+    font-size: 9px;
+    font-weight: var(--font-weight-button);
+    letter-spacing: 0.14em;
 }
 
 .membership-details-box {
@@ -403,6 +520,15 @@
 
 .membership-details-status--inactive {
     color: var(--text-muted);
+}
+
+.membership-details-status--expired,
+#membershipDetailsExpiry.membership-details-expiry--expired {
+    color: var(--text-muted);
+}
+
+#membershipDetailsExpiry.membership-details-expiry--expiring-soon {
+    color: var(--warning);
 }
 
 .membership-details-members {
