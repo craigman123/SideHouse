@@ -14,6 +14,11 @@
         $roleGuard = \Illuminate\Support\Facades\Auth::getDefaultDriver();
         $canStoreWalkIn = ! config('auth.multi_guard') || in_array($roleGuard, ['admin', 'owner'], true);
         $canManageWeeklyClosures = ! config('auth.multi_guard') || in_array($roleGuard, ['admin', 'owner'], true);
+        $resultsAccess = app(\App\Services\UserAccessService::class);
+        $resultsRole = auth()->user() ? $resultsAccess->effectiveRole(auth()->user(), request()) : '';
+        $resultsAdminViewAs = auth()->user()
+            && $resultsAccess->realRole(auth()->user()) === 'admin'
+            && $resultsRole !== 'admin';
     @endphp
 
     <div class="bookings-workspace" id="bookingsWorkspace"
@@ -22,7 +27,20 @@
          data-block-store-url="{{ role_route('admin.blocks.store') }}"
          data-booking-update-url-template="{{ role_route('admin.bookings.update', ['booking' => '__ID__']) }}"
          data-block-update-url-template="{{ role_route('admin.blocks.update', ['block' => '__ID__']) }}"
-         data-block-delete-url-template="{{ role_route('admin.blocks.destroy', ['block' => '__ID__']) }}">
+         data-block-delete-url-template="{{ role_route('admin.blocks.destroy', ['block' => '__ID__']) }}"
+         data-open-play-results-store-url-template="{{ role_route('admin.open-play-results.store', ['courtBlock' => '__BLOCK__']) }}"
+         data-open-play-results-show-url-template="{{ role_route('admin.open-play-results.show', ['courtBlock' => '__BLOCK__']) }}"
+         data-open-play-results-draft-url-template="{{ role_route('admin.open-play-results.draft.update', ['openPlayResult' => '__RESULT__']) }}"
+         data-open-play-results-member-search-url="{{ role_route('admin.open-play-results.members.search') }}"
+         data-open-play-results-account-url-template="{{ role_route('admin.open-play-results.players.account', ['openPlayResult' => '__RESULT__', 'player' => '__PLAYER__']) }}"
+         data-open-play-results-guest-url-template="{{ role_route('admin.open-play-results.players.guest', ['openPlayResult' => '__RESULT__']) }}"
+         data-open-play-results-adjustment-url-template="{{ role_route('admin.open-play-results.players.adjustments', ['openPlayResult' => '__RESULT__', 'player' => '__PLAYER__']) }}"
+         data-open-play-results-ties-url-template="{{ role_route('admin.open-play-results.ties', ['openPlayResult' => '__RESULT__']) }}"
+         data-open-play-results-finalize-url-template="{{ role_route('admin.open-play-results.finalize', ['openPlayResult' => '__RESULT__']) }}"
+         data-open-play-results-correct-url-template="{{ role_route('admin.open-play-results.correct', ['openPlayResult' => '__RESULT__']) }}"
+         data-results-role="{{ $resultsRole }}"
+         data-open-play-results-write-disabled="{{ $resultsAdminViewAs ? 'true' : 'false' }}"
+         data-open-play-results-read-only-message="{{ $resultsAdminViewAs ? 'Admin view-as is read-only. Switch back to your admin view to record results.' : '' }}">
         <div class="bookings-view-tabs" role="tablist" aria-label="Bookings views">
             <button type="button" class="bookings-view-tab {{ $initialBookingsView === 'list' ? 'is-active' : '' }}" role="tab" aria-selected="{{ $initialBookingsView === 'list' ? 'true' : 'false' }}" aria-controls="bookingListView" data-bookings-view="list">
                 Booking list
@@ -346,6 +364,7 @@
                 <p class="court-past-edit-note" id="courtBlockPastNote" hidden>Past calendar events are read-only except for notes.</p>
                 <div class="court-block-modal-actions">
                     <button type="button" class="court-block-secondary btn-ghost-danger" id="courtBlockDetailsClose">Close</button>
+                    <button type="button" class="court-block-primary" id="courtBlockResultsOpen" hidden>Results</button>
                     <button type="button" class="court-block-secondary" id="courtBlockEditOpen">Edit event</button>
                     <button type="button" class="court-block-danger" id="courtBlockDelete">Delete event</button>
                 </div>
@@ -415,6 +434,68 @@
     </div>
     </div>
 
+    <div class="open-play-results-overlay" data-open-play-results-overlay hidden>
+        <section class="open-play-results-dialog" role="dialog" aria-modal="true" aria-labelledby="openPlayResultsTitle" tabindex="-1">
+            <header class="open-play-results-header">
+                <div>
+                    <p class="court-board-eyebrow">Open play</p>
+                    <h2 id="openPlayResultsTitle" data-results-title>Results</h2>
+                    <p class="open-play-results-meta" data-results-meta></p>
+                </div>
+                <button type="button" class="court-block-modal-close btn-ghost-danger" data-results-close aria-label="Close results">&times;</button>
+            </header>
+            <p class="open-play-results-notice" data-results-read-only hidden role="status"></p>
+            <p class="open-play-results-notice open-play-results-notice--review" data-results-review hidden role="alert"></p>
+            <p class="court-block-modal-message" data-results-message role="status" aria-live="polite"></p>
+            <div class="open-play-results-roster" data-results-players></div>
+            <section class="open-play-results-tools" aria-labelledby="openPlayRosterToolsTitle">
+                <h3 id="openPlayRosterToolsTitle">Add a player</h3>
+                <form class="open-play-results-inline-form" data-results-member-search>
+                    <label class="open-play-results-field">Search registered members
+                        <input type="search" name="q" minlength="2" maxlength="80" autocomplete="off" placeholder="Name or email">
+                    </label>
+                    <button type="submit" class="court-block-secondary">Search</button>
+                </form>
+                <div class="open-play-results-search-results" data-results-member-options></div>
+                <form class="open-play-results-inline-form" data-results-guest-form>
+                    <label class="open-play-results-field">Guest name
+                        <input type="text" name="name" maxlength="100" required>
+                    </label>
+                    <button type="submit" class="court-block-secondary">Add guest</button>
+                </form>
+            </section>
+            <section class="open-play-results-ties" data-results-ties hidden aria-labelledby="openPlayTiesTitle">
+                <h3 id="openPlayTiesTitle">Unresolved podium ties</h3>
+                <div data-results-tie-groups></div>
+            </section>
+            <section class="open-play-results-correction" data-results-correction hidden aria-labelledby="openPlayCorrectionTitle">
+                <h3 id="openPlayCorrectionTitle">Correction reason</h3>
+                <label class="open-play-results-field">Required reason
+                    <textarea name="correction_reason" rows="3" maxlength="500"></textarea>
+                </label>
+                <p class="calendar-field-error" data-correction-error hidden></p>
+                <button type="button" class="court-block-secondary" data-results-cancel-correction>Cancel correction</button>
+            </section>
+            <section class="open-play-results-finalize-confirm" data-results-finalize-confirm hidden aria-labelledby="openPlayFinalizeConfirmTitle">
+                <h3 id="openPlayFinalizeConfirmTitle">Confirm finalization</h3>
+                <p>These tokens and promotions will be recorded once you finalize.</p>
+                <ul data-results-finalize-summary></ul>
+                <div class="court-block-modal-actions">
+                    <button type="button" class="court-block-secondary btn-ghost-danger" data-results-cancel-finalize>Cancel</button>
+                    <button type="button" class="court-block-primary" data-results-confirm-finalize>Confirm finalize</button>
+                </div>
+            </section>
+            <p class="open-play-results-help" data-results-finalize-hint></p>
+            <footer class="court-block-modal-actions open-play-results-actions">
+                <button type="button" class="court-block-secondary btn-ghost-danger" data-results-close>Close</button>
+                <button type="button" class="court-block-secondary" data-results-save>Save draft</button>
+                <button type="button" class="court-block-primary" data-results-finalize>Finalize</button>
+                <button type="button" class="court-block-primary" data-results-submit-correction hidden>Submit correction</button>
+                <button type="button" class="court-block-primary" data-results-correct hidden>Correct</button>
+            </footer>
+        </section>
+    </div>
+
 @push('scripts')
     @php
         $courtBoardData = [
@@ -443,4 +524,5 @@
     <script src="{{ asset('js/shared/booking-price-calculator.js') . '?v=' . filemtime(public_path('js/shared/booking-price-calculator.js')) }}" defer></script>
     <script src="{{ asset('js/shared/bookings-board-watchdog.js') . '?v=' . filemtime(public_path('js/shared/bookings-board-watchdog.js')) }}" defer></script>
     <script src="{{ asset('js/shared/bookings-board.js') . '?v=' . filemtime(public_path('js/shared/bookings-board.js')) }}" defer></script>
+    <script src="{{ asset('js/shared/open-play-results.js') . '?v=' . filemtime(public_path('js/shared/open-play-results.js')) }}" defer></script>
 @endpush

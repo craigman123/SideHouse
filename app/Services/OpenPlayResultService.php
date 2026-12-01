@@ -94,17 +94,91 @@ class OpenPlayResultService
         });
     }
 
+    public function previewFromBlock(CourtBlock $block, User $actor): array
+    {
+        $this->authorization->assertCanRead($actor);
+        $block = CourtBlock::query()->with('court')->findOrFail($block->getKey());
+        if ($block->type !== 'open_play') {
+            throw ValidationException::withMessages(['open_play' => 'Results are only available for open plays.']);
+        }
+
+        $bookings = app(OpenPlayAvailability::class)->participantBookings($block);
+        $userIds = $bookings->pluck('user_id')->filter()->unique()->values();
+        $profiles = MembershipProfile::query()
+            ->whereIn('user_id', $userIds)
+            ->get()
+            ->keyBy(fn (MembershipProfile $profile) => (int) $profile->user_id);
+        $players = [];
+        $seenUsers = [];
+
+        foreach ($bookings as $booking) {
+            $userId = $booking->user_id === null ? null : (int) $booking->user_id;
+            if ($userId !== null) {
+                if (isset($seenUsers[$userId])) {
+                    continue;
+                }
+                $seenUsers[$userId] = true;
+            }
+
+            $profile = $userId === null ? null : $profiles->get($userId);
+            $players[] = [
+                'preview_key' => $userId === null ? 'booking:'.$booking->getKey() : 'user:'.$userId,
+                'booking_id' => (int) $booking->getKey(),
+                'user_id' => $userId,
+                'membership_profile_id' => $profile?->getKey(),
+                'player_type' => $userId === null ? 'guest' : 'account',
+                'display_name' => (string) ($booking->customer_name ?: 'Player'),
+                'payment_status' => (string) $booking->status,
+                'is_active' => true,
+                'is_member_at_entry' => $profile !== null,
+                'wins' => 0,
+                'losses' => 0,
+                'effective_tokens' => 0,
+                'placement' => null,
+                'manual_tie_order' => null,
+                'tie_decision_reason' => null,
+                'adjustments' => [],
+                'skill_level' => $profile?->skill_level,
+                'podium_progress' => $profile?->podium_progress,
+            ];
+        }
+
+        return [
+            'id' => null,
+            'court_block_id' => $block->getKey(),
+            'open_play_title' => (string) $block->title,
+            'open_play_date' => $block->block_date->toDateString(),
+            'start_time' => substr((string) $block->start_time, 0, 5),
+            'end_time' => substr((string) $block->end_time, 0, 5),
+            'court_label' => $block->court_id === null ? 'Any court' : ($block->court?->name ?? 'Any court'),
+            ...$this->settingsSnapshot(),
+            'status' => 'draft',
+            'finalized_at' => null,
+            'needs_manual_review' => false,
+            'server_now' => now(self::TIMEZONE)->toIso8601String(),
+            'level_order' => array_keys(config('membership.skill_levels', [])),
+            'live_standings' => ['players' => [], 'unresolved_ties' => []],
+            'players' => $players,
+        ];
+    }
+
     public function addRegisteredPlayer(
         OpenPlayResult $result,
         User $player,
         User $actor,
     ): OpenPlayResultPlayer {
         $this->authorization->assertCanWrite($actor);
+        if ($player->role !== 'user') {
+            throw ValidationException::withMessages(['player' => 'Only registered members can be added from search.']);
+        }
 
         return DB::transaction(function () use ($result, $player) {
             $locked = $this->lockDraft($result);
             $this->clearTieDecisions($locked);
             $profileId = $player->membershipProfile()->value('id');
+            if ($profileId === null) {
+                throw ValidationException::withMessages(['player' => 'Only registered members can be added from search.']);
+            }
             $existing = $locked->players()->where('user_id', $player->user_id)->first();
             if ($existing) {
                 $existing->update([

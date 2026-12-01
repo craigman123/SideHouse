@@ -1,0 +1,1101 @@
+(() => {
+    'use strict';
+
+    const workspace = document.getElementById('bookingsWorkspace');
+    const overlay = document.querySelector('[data-open-play-results-overlay]');
+    if (!workspace || !overlay) return;
+
+    const dialog = overlay.querySelector('[role="dialog"]');
+    const playersHost = overlay.querySelector('[data-results-players]');
+    const message = overlay.querySelector('[data-results-message]');
+    const memberOptions = overlay.querySelector('[data-results-member-options]');
+    const tieHost = overlay.querySelector('[data-results-tie-groups]');
+    const correctionPanel = overlay.querySelector('[data-results-correction]');
+    const finalizeConfirmation = overlay.querySelector('[data-results-finalize-confirm]');
+    const finalizeSummary = overlay.querySelector('[data-results-finalize-summary]');
+    const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
+    const url = (template, values = {}) => Object.entries(values).reduce(
+        (value, [key, replacement]) => value.replace(`__${key}__`, encodeURIComponent(String(replacement))),
+        template,
+    );
+    const storeUrl = workspace.dataset.openPlayResultsStoreUrlTemplate;
+    const showUrl = workspace.dataset.openPlayResultsShowUrlTemplate;
+    const draftUrl = workspace.dataset.openPlayResultsDraftUrlTemplate;
+    const memberSearchUrl = workspace.dataset.openPlayResultsMemberSearchUrl;
+    const accountUrl = workspace.dataset.openPlayResultsAccountUrlTemplate;
+    const guestUrl = workspace.dataset.openPlayResultsGuestUrlTemplate;
+    const adjustmentUrl = workspace.dataset.openPlayResultsAdjustmentUrlTemplate;
+    const tiesUrl = workspace.dataset.openPlayResultsTiesUrlTemplate;
+    const finalizeUrl = workspace.dataset.openPlayResultsFinalizeUrlTemplate;
+    const correctUrl = workspace.dataset.openPlayResultsCorrectUrlTemplate;
+
+    let result = null;
+    let isPreview = false;
+    let writeDisabled = workspace.dataset.openPlayResultsWriteDisabled === 'true';
+    let busy = false;
+    let previousDisabled = [];
+    let correctionMode = false;
+    let selectedBlockId = null;
+    let previousFocus = null;
+    let serverClockOffset = 0;
+    let finalizeTimer = null;
+
+    class RequestError extends Error {
+        constructor(messageText, errors = {}, status = 0) {
+            super(messageText);
+            this.errors = errors;
+            this.status = status;
+        }
+    }
+
+    function showToast(text, type = 'error') {
+        if (typeof window.showToast === 'function') window.showToast(text, type);
+    }
+
+    function setBusy(value) {
+        busy = value;
+        if (value) {
+            previousDisabled = Array.from(dialog.querySelectorAll('button, input, select, textarea'))
+                .map((control) => [control, control.disabled]);
+            dialog.querySelectorAll('button, input, select, textarea').forEach((control) => {
+                control.disabled = true;
+            });
+            dialog.setAttribute('aria-busy', 'true');
+            return;
+        }
+
+        dialog.removeAttribute('aria-busy');
+        previousDisabled.forEach(([control, wasDisabled]) => {
+            if (control.isConnected) control.disabled = wasDisabled;
+        });
+        previousDisabled = [];
+    }
+
+    async function requestJson(requestUrl, options = {}) {
+        const headers = { Accept: 'application/json' };
+        if (options.body !== undefined) {
+            headers['Content-Type'] = 'application/json';
+            headers['X-CSRF-TOKEN'] = csrfToken();
+        }
+        const response = await fetch(requestUrl, {
+            method: options.method || 'GET',
+            credentials: 'same-origin',
+            headers,
+            ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+        });
+        let payload;
+        try {
+            payload = await response.json();
+        } catch {
+            throw new RequestError('The server returned an unreadable response. Please try again.', {}, response.status);
+        }
+        if (!response.ok) {
+            throw new RequestError(
+                payload.message || 'The request could not be completed.',
+                payload.errors || {},
+                response.status,
+            );
+        }
+        return payload;
+    }
+
+    function clearErrors() {
+        overlay.querySelectorAll('[data-results-field-error]').forEach((fieldError) => fieldError.remove());
+        overlay.querySelectorAll('[aria-invalid="true"]').forEach((field) => field.removeAttribute('aria-invalid'));
+        const correctionError = overlay.querySelector('[data-correction-error]');
+        correctionError.hidden = true;
+        correctionError.textContent = '';
+        message.classList.remove('is-error');
+    }
+
+    function setFieldError(field, errorText) {
+        if (!field) return;
+        field.setAttribute('aria-invalid', 'true');
+        let error = field.parentElement?.querySelector('[data-results-field-error]');
+        if (!error) {
+            error = document.createElement('small');
+            error.className = 'calendar-field-error';
+            error.dataset.resultsFieldError = '';
+            error.setAttribute('role', 'alert');
+            field.insertAdjacentElement('afterend', error);
+        }
+        error.textContent = errorText;
+    }
+
+    function renderServerErrors(errors) {
+        Object.entries(errors || {}).forEach(([key, messages]) => {
+            const first = Array.isArray(messages) ? messages[0] : String(messages);
+            const playerMatch = key.match(/^players\.(\d+)\.(wins|losses)$/);
+            const adjustmentMatch = key.match(/^adjustments\.(\d+)\.(delta|reason)$/);
+            let field = null;
+            if (playerMatch) {
+                const card = playersHost.querySelectorAll('[data-result-player]')[Number(playerMatch[1])];
+                field = card?.querySelector(`[data-player-field="${playerMatch[2]}"]`);
+            } else if (adjustmentMatch) {
+                const card = playersHost.querySelectorAll('[data-result-player]')[Number(adjustmentMatch[1])];
+                field = card?.querySelector(`[data-adjustment-field="${adjustmentMatch[2]}"]`);
+            } else {
+                field = Array.from(overlay.querySelectorAll('[name]')).find((candidate) => candidate.name === key);
+            }
+            if (field) setFieldError(field, first);
+        });
+    }
+
+    async function runRequest(action, onSuccess, successMessage = '') {
+        if (busy) return;
+        clearErrors();
+        const wasPreview = isPreview;
+        setBusy(true);
+        try {
+            const payload = await action();
+            setBusy(false);
+            onSuccess(payload);
+            if (successMessage) showToast(successMessage, 'success');
+        } catch (error) {
+            setBusy(false);
+            if (wasPreview && !isPreview) render();
+            else updateActions();
+            renderServerErrors(error.errors);
+            message.textContent = error.message || 'The request could not be completed.';
+            message.classList.add('is-error');
+            showToast(message.textContent, 'error');
+        }
+    }
+
+    function identity(player) {
+        return player.user_id !== null && player.user_id !== undefined
+            ? `user:${player.user_id}`
+            : `booking:${player.booking_id}`;
+    }
+
+    function escapeSafeText(tagName, className, value) {
+        const element = document.createElement(tagName);
+        if (className) element.className = className;
+        element.textContent = value === null || value === undefined ? '' : String(value);
+        return element;
+    }
+
+    function playerLabel(player) {
+        if (player.player_type === 'guest') return 'Guest';
+        return player.is_member_at_entry ? 'Member' : 'Non-member account';
+    }
+
+    function playerValues(player) {
+        const card = Array.from(playersHost.querySelectorAll('[data-result-player]'))
+            .find((item) => item.dataset.playerKey === String(player.id ?? player.preview_key));
+        if (!card) return player;
+        const wins = card.querySelector('[data-player-field="wins"]');
+        const losses = card.querySelector('[data-player-field="losses"]');
+        const active = card.querySelector('[data-player-field="active"]');
+        if (wins) player.wins = wins.value;
+        if (losses) player.losses = losses.value;
+        if (active) player.is_active = active.checked;
+        return player;
+    }
+
+    function calculateLive() {
+        if (!result) return { tokens: {}, placements: {}, unresolvedTies: [] };
+        const allPlayers = result.players.map((original) => {
+            const player = playerValues({ ...original });
+            if (
+                Number(player.wins) !== Number(original.wins)
+                || Number(player.losses) !== Number(original.losses)
+                || Boolean(player.is_active) !== Boolean(original.is_active)
+            ) {
+                player.manual_tie_order = null;
+                player.tie_decision_reason = '';
+            }
+            return player;
+        });
+        const tokens = {};
+        const placements = {};
+        const scored = allPlayers.map((player) => {
+            const id = String(player.id ?? player.preview_key);
+            const wins = Number(player.wins) || 0;
+            const adjustmentTotal = (player.adjustments || []).reduce((total, adjustment) => total + Number(adjustment.delta || 0), 0);
+            const effectiveTokens = wins * Number(result.tokens_per_win || 0) + adjustmentTotal;
+            tokens[id] = effectiveTokens;
+            return { player, id, effectiveTokens, wins: Number(player.wins) || 0, losses: Number(player.losses) || 0 };
+        });
+        const eligible = scored
+            .filter((entry) => entry.player.is_active
+                && entry.effectiveTokens > 0
+                && entry.effectiveTokens >= Number(result.minimum_tokens_for_placement || 0))
+            .sort((left, right) => right.effectiveTokens - left.effectiveTokens
+                || right.wins - left.wins
+                || left.losses - right.losses);
+        const unresolvedTies = [];
+        let position = 1;
+        for (let offset = 0; offset < eligible.length;) {
+            const first = eligible[offset];
+            const group = [];
+            while (offset + group.length < eligible.length) {
+                const current = eligible[offset + group.length];
+                if (current.effectiveTokens !== first.effectiveTokens
+                    || current.wins !== first.wins
+                    || current.losses !== first.losses) break;
+                group.push(current);
+            }
+            const orders = group.map((entry) => Number(entry.player.manual_tie_order) || 0);
+            const resolved = group.length === 1
+                || (group.every((entry) => String(entry.player.tie_decision_reason || '').trim() !== '')
+                    && new Set(orders).size === group.length
+                    && orders.every((order) => order >= 1 && order <= group.length));
+            if (group.length > 1 && !resolved && position <= 3) {
+                unresolvedTies.push({
+                    entries: group,
+                    places: Array.from({ length: group.length }, (_, index) => position + index),
+                });
+            }
+            const ordered = resolved && group.length > 1
+                ? [...group].sort((left, right) => Number(left.player.manual_tie_order) - Number(right.player.manual_tie_order))
+                : group;
+            ordered.forEach((entry, index) => {
+                placements[entry.id] = resolved ? position + index : position;
+            });
+            position += group.length;
+            offset += group.length;
+        }
+        return { tokens, placements, unresolvedTies };
+    }
+
+    function entriesFromForm({ correction = false } = {}) {
+        const cards = Array.from(playersHost.querySelectorAll('[data-result-player]'));
+        const entries = [];
+        for (const [index, card] of cards.entries()) {
+            const player = result.players.find((item) => String(item.id ?? item.preview_key) === card.dataset.playerKey);
+            if (!player) continue;
+            const wins = card.querySelector('[data-player-field="wins"]');
+            const losses = card.querySelector('[data-player-field="losses"]');
+            const active = card.querySelector('[data-player-field="active"]');
+            for (const field of [wins, losses]) {
+                if (!field || field.value.trim() === '' || !field.validity.valid || !Number.isInteger(Number(field.value))) {
+                    setFieldError(field, 'Enter a whole number from 0 to 999.');
+                    field?.focus();
+                    return null;
+                }
+            }
+            const entry = {
+                id: Number(player.id),
+                wins: Number(wins.value),
+                losses: Number(losses.value),
+                active: active ? active.checked : Boolean(player.is_active),
+            };
+            if (correction) entries.push(entry);
+            else if (!isPreview) entries.push(entry);
+            else entries.push({ ...entry, client_key: identity(player) });
+            if (correction) {
+                const tieOrder = card.dataset.tieOrder;
+                if (tieOrder) entry.tie_order = Number(tieOrder);
+                entries[index] = entry;
+            }
+        }
+        return entries;
+    }
+
+    function saveDraftRequest() {
+        const entries = entriesFromForm();
+        if (!entries) throw new RequestError('Fix the highlighted player scores before saving.');
+        if (isPreview) {
+            return (async () => {
+                const created = await requestJson(url(storeUrl, { BLOCK: selectedBlockId }), { method: 'POST', body: {} });
+                result = created.result;
+                isPreview = false;
+                const enteredByKey = new Map(
+                    (result.players || []).map((player) => [identity(player), entries.find((entry) => entry.client_key === identity(player))]),
+                );
+                const mappedEntries = result.players.map((player) => {
+                    const entered = enteredByKey.get(identity(player));
+                    const mapped = {
+                        id: Number(player.id),
+                        wins: entered?.wins ?? Number(player.wins || 0),
+                        losses: entered?.losses ?? Number(player.losses || 0),
+                        active: entered?.active ?? true,
+                    };
+                    player.wins = mapped.wins;
+                    player.losses = mapped.losses;
+                    player.is_active = mapped.active;
+                    return mapped;
+                });
+                return requestJson(url(draftUrl, { RESULT: result.id }), {
+                    method: 'PATCH',
+                    body: { players: mappedEntries },
+                });
+            })();
+        }
+        return requestJson(url(draftUrl, { RESULT: result.id }), {
+            method: 'PATCH',
+            body: { players: entries },
+        });
+    }
+
+    function setResult(payload) {
+        result = payload.result;
+        isPreview = Boolean(payload.is_preview);
+        writeDisabled = Boolean(payload.write_disabled);
+        overlay.dataset.readOnlyMessage = payload.read_only_message || overlay.dataset.readOnlyMessage || '';
+        serverClockOffset = Date.parse(result?.server_now || '') - Date.now();
+        if (!Number.isFinite(serverClockOffset)) serverClockOffset = 0;
+        correctionMode = false;
+        finalizeConfirmation.hidden = true;
+        render();
+    }
+
+    function dateTimeEnd() {
+        if (!result?.open_play_date || !result?.start_time || !result?.end_time) return Number.NaN;
+        const date = result.open_play_date;
+        const start = new Date(`${date}T${String(result.start_time).slice(0, 5)}:00+08:00`);
+        const end = new Date(`${date}T${String(result.end_time).slice(0, 5)}:00+08:00`);
+        if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) return Number.NaN;
+        if (end <= start) end.setUTCDate(end.getUTCDate() + 1);
+        return end.getTime();
+    }
+
+    function playHasEnded() {
+        return Date.now() + serverClockOffset > dateTimeEnd();
+    }
+
+    function updateLive() {
+        const live = calculateLive();
+        playersHost.querySelectorAll('[data-result-player]').forEach((card) => {
+            const player = result.players.find((item) => String(item.id ?? item.preview_key) === card.dataset.playerKey);
+            if (!player) return;
+            const id = String(player.id ?? player.preview_key);
+            const token = card.querySelector('[data-live-tokens]');
+            const placement = card.querySelector('[data-live-placement]');
+            const active = card.querySelector('[data-player-field="active"]');
+            const isActive = active ? active.checked : Boolean(player.is_active);
+            if (token) token.textContent = isActive ? String(live.tokens[id] ?? 0) : '—';
+            if (placement) placement.textContent = isActive && live.placements[id]
+                ? `#${live.placements[id]}`
+                : isActive ? 'No placement' : 'Removed (no-show)';
+        });
+        renderTieGroups(live.unresolvedTies);
+        updateActions(live);
+    }
+
+    function appendField(parent, labelText, name, value, options = {}) {
+        const label = document.createElement('label');
+        label.className = 'open-play-results-field';
+        label.append(document.createTextNode(labelText));
+        let input;
+        if (options.multiline) {
+            input = document.createElement('textarea');
+            input.rows = options.rows || 2;
+        } else {
+            input = document.createElement('input');
+            input.type = options.type || 'text';
+        }
+        input.name = name;
+        input.value = value === null || value === undefined ? '' : String(value);
+        if (options.min !== undefined) input.min = String(options.min);
+        if (options.max !== undefined) input.max = String(options.max);
+        if (options.step !== undefined) input.step = String(options.step);
+        if (options.required) input.required = true;
+        if (options.field) input.dataset[options.field] = options.fieldValue || '';
+        label.append(input);
+        parent.append(label);
+        return input;
+    }
+
+    function renderPlayer(player, index, live) {
+        const key = String(player.id ?? player.preview_key);
+        const card = document.createElement('article');
+        card.className = 'open-play-results-player-card';
+        card.dataset.resultPlayer = '';
+        card.dataset.playerKey = key;
+        card.dataset.playerIndex = String(index);
+
+        const heading = document.createElement('div');
+        heading.className = 'open-play-results-player-heading';
+        heading.append(escapeSafeText('h3', '', player.display_name || 'Player'));
+        const values = document.createElement('div');
+        values.className = 'open-play-results-player-values';
+        const tokenValue = escapeSafeText('strong', '', `Tokens: ${live.tokens[key] ?? 0}`);
+        tokenValue.dataset.liveTokens = '';
+        const placementValue = escapeSafeText('strong', '', live.placements[key] ? `#${live.placements[key]}` : 'No placement');
+        placementValue.dataset.livePlacement = '';
+        values.append(tokenValue, placementValue);
+        card.append(heading);
+
+        const badges = document.createElement('div');
+        badges.className = 'open-play-results-badges';
+        badges.append(escapeSafeText('span', 'open-play-results-badge', playerLabel(player)));
+        if (player.payment_status !== null && player.payment_status !== undefined) {
+            const paid = player.payment_status === 'paid';
+            badges.append(escapeSafeText(
+                'span',
+                `open-play-results-badge ${paid ? 'open-play-results-badge--paid' : 'open-play-results-badge--unpaid'}`,
+                paid ? 'PAID' : `UNPAID · ${player.payment_status || 'not paid'}`,
+            ));
+        }
+        if (player.needs_manual_review) {
+            badges.append(escapeSafeText('span', 'open-play-results-badge open-play-results-badge--review', 'Needs manual review'));
+        }
+        card.append(badges);
+
+        const isEditable = !writeDisabled && (result.status === 'draft' || correctionMode);
+        if (isEditable) {
+            const fields = document.createElement('div');
+            fields.className = 'open-play-results-player-fields';
+            const presentLabel = document.createElement('label');
+            presentLabel.className = 'open-play-results-field open-play-results-presence';
+            presentLabel.textContent = 'Present / included';
+            const active = document.createElement('input');
+            active.type = 'checkbox';
+            active.checked = Boolean(player.is_active);
+            active.dataset.playerField = 'active';
+            presentLabel.append(active);
+            fields.append(presentLabel);
+            appendField(fields, 'Wins', `players[${index}][wins]`, player.wins, {
+                type: 'number', min: 0, max: 999, step: 1, required: true,
+                field: 'playerField', fieldValue: 'wins',
+            });
+            appendField(fields, 'Losses', `players[${index}][losses]`, player.losses, {
+                type: 'number', min: 0, max: 999, step: 1, required: true,
+                field: 'playerField', fieldValue: 'losses',
+            });
+            card.append(fields);
+        } else {
+            card.append(escapeSafeText('p', 'open-play-results-player-meta', `Wins: ${player.wins} · Losses: ${player.losses}${player.is_active ? '' : ' · Removed (no-show)'}`));
+        }
+
+        card.append(values);
+        if (Array.isArray(player.adjustments) && player.adjustments.length > 0) {
+            const list = document.createElement('ul');
+            list.className = 'open-play-results-adjustments';
+            player.adjustments.forEach((adjustment) => {
+                const sign = Number(adjustment.delta) > 0 ? '+' : '';
+                list.append(escapeSafeText('li', '', `${sign}${adjustment.delta}: ${adjustment.reason}`));
+            });
+            card.append(list);
+        }
+
+        if (isEditable && !isPreview) {
+            const form = document.createElement('form');
+            form.className = 'open-play-results-adjustment-form';
+            form.dataset.adjustmentForm = '';
+            form.dataset.playerId = String(player.id);
+            appendField(form, 'Token adjustment', `adjustments[${index}][delta]`, '', {
+                type: 'number', min: -999, max: 999, step: 1,
+                field: 'adjustmentField', fieldValue: 'delta',
+            });
+            appendField(form, 'Required reason', `adjustments[${index}][reason]`, '', {
+                type: 'text', max: 500,
+                field: 'adjustmentField', fieldValue: 'reason',
+            });
+            if (correctionMode) {
+                form.append(escapeSafeText('p', 'open-play-results-help', 'This adjustment will be included when you submit the correction.'));
+            } else {
+                const submit = document.createElement('button');
+                submit.type = 'submit';
+                submit.className = 'court-block-secondary';
+                submit.textContent = 'Add adjustment';
+                form.append(submit);
+            }
+            card.append(form);
+        }
+
+        return card;
+    }
+
+    function renderTieGroups(groups) {
+        const currentValues = new Map();
+        const currentReasons = new Map();
+        tieHost.querySelectorAll('[data-tie-order]').forEach((select) => {
+            currentValues.set(select.dataset.playerId, select.value);
+        });
+        tieHost.querySelectorAll('[data-tie-form]').forEach((form) => {
+            const key = Array.from(form.querySelectorAll('[data-tie-order]'))
+                .map((select) => select.dataset.playerId)
+                .sort()
+                .join(':');
+            const reason = form.querySelector('[name="reason"]')?.value || '';
+            if (reason) currentReasons.set(key, reason);
+        });
+        tieHost.replaceChildren();
+        const section = overlay.querySelector('[data-results-ties]');
+        section.hidden = groups.length === 0;
+        groups.forEach((group, groupIndex) => {
+            const panel = document.createElement('section');
+            panel.className = 'open-play-results-tie-group';
+            const firstPlace = group.places[0];
+            const lastPlace = group.places[group.places.length - 1];
+            panel.append(escapeSafeText('p', '', `Tie affects places ${firstPlace}–${lastPlace}. Order every tied player and give a reason.`));
+            const form = document.createElement('form');
+            form.className = 'open-play-results-tie-form';
+            form.dataset.tieForm = '';
+            form.dataset.groupIndex = String(groupIndex);
+            const choices = group.entries.map((entry) => entry.player);
+            choices.forEach((player) => {
+                const row = document.createElement('label');
+                row.className = 'open-play-results-tie-player';
+                row.append(escapeSafeText('span', '', player.display_name || 'Player'));
+                const select = document.createElement('select');
+                select.className = 'open-play-results-field';
+                select.setAttribute('aria-label', `Tie order for ${player.display_name || 'player'}`);
+                select.dataset.tieOrder = '';
+                select.dataset.playerId = String(player.id);
+                select.required = true;
+                select.add(new Option('Choose place', ''));
+                for (let order = 1; order <= choices.length; order += 1) {
+                    const option = new Option(`Place ${order} within tie`, String(order));
+                    select.add(option);
+                }
+                const current = Number(player.manual_tie_order);
+                const preservedOrder = currentValues.get(String(player.id));
+                select.value = preservedOrder !== undefined
+                    ? preservedOrder
+                    : current >= 1 && current <= choices.length ? String(current) : '';
+                row.append(select);
+                form.append(row);
+            });
+            if (result.status === 'draft' && !writeDisabled) {
+                const reason = document.createElement('label');
+                reason.className = 'open-play-results-field';
+                reason.textContent = 'Tie decision reason';
+                const textarea = document.createElement('textarea');
+                textarea.name = 'reason';
+                textarea.rows = 2;
+                textarea.maxLength = 500;
+                textarea.required = true;
+                const tieKey = choices.map((player) => String(player.id)).sort().join(':');
+                textarea.value = currentReasons.get(tieKey) || '';
+                reason.append(textarea);
+                form.append(reason);
+                const submit = document.createElement('button');
+                submit.type = 'submit';
+                submit.className = 'court-block-secondary';
+                submit.textContent = 'Save tie decision';
+                form.append(submit);
+            } else if (correctionMode && !writeDisabled) {
+                form.append(escapeSafeText(
+                    'p',
+                    'open-play-results-help',
+                    'This order will be recorded with the correction reason.',
+                ));
+            }
+            panel.append(form);
+            tieHost.append(panel);
+        });
+    }
+
+    function promotionSummary(player, place) {
+        if (!player.is_member_at_entry || !player.membership_profile_id || !player.skill_level) return '';
+        if (place < 1 || place > 3) return '';
+        const levels = result.level_order || [];
+        const currentIndex = levels.indexOf(player.skill_level);
+        if (currentIndex < 0) return `${player.display_name}: needs manual review (unknown level).`;
+        if (player.skill_level === 'competitive') return `${player.display_name}: stays Competitive (level cap).`;
+        const nextProgress = Number(player.podium_progress || 0) + 1;
+        if (nextProgress >= Number(result.podiums_per_level || 1)) {
+            return `${player.display_name}: ${player.skill_level} → ${levels[currentIndex + 1] || player.skill_level}.`;
+        }
+        return `${player.display_name}: podium progress ${nextProgress}/${result.podiums_per_level}; level stays ${player.skill_level}.`;
+    }
+
+    function buildFinalizeSummary() {
+        const live = calculateLive();
+        finalizeSummary.replaceChildren();
+        const ordered = result.players
+            .map((player) => playerValues({ ...player }))
+            .filter((player) => player.is_active)
+            .sort((left, right) => {
+            const leftKey = String(left.id ?? left.preview_key);
+            const rightKey = String(right.id ?? right.preview_key);
+            return (live.placements[leftKey] || Number.MAX_SAFE_INTEGER)
+                - (live.placements[rightKey] || Number.MAX_SAFE_INTEGER)
+                || String(left.display_name).localeCompare(String(right.display_name));
+            });
+        ordered.forEach((player) => {
+            const key = String(player.id ?? player.preview_key);
+            const place = live.placements[key];
+            const text = `${player.display_name}: ${live.tokens[key] || 0} token${live.tokens[key] === 1 ? '' : 's'}${place ? ` · place #${place}` : ' · no placement'}`;
+            finalizeSummary.append(escapeSafeText('li', '', text));
+            const promotion = promotionSummary(player, place || 0);
+            if (promotion) finalizeSummary.append(escapeSafeText('li', 'open-play-results-promotion', promotion));
+        });
+        if (ordered.length === 0) {
+            finalizeSummary.append(escapeSafeText('li', '', 'No active players to record.'));
+        }
+    }
+
+    function updateActions(live = calculateLive()) {
+        const saveButton = overlay.querySelector('[data-results-save]');
+        const finalizeButton = overlay.querySelector('[data-results-finalize]');
+        const correctButton = overlay.querySelector('[data-results-correct]');
+        const submitCorrection = overlay.querySelector('[data-results-submit-correction]');
+        const readOnly = writeDisabled;
+        const isDraft = result?.status === 'draft';
+        const isFinalized = result?.status === 'finalized';
+        saveButton.hidden = !isDraft || readOnly;
+        finalizeButton.hidden = !isDraft || readOnly;
+        correctButton.hidden = !isFinalized || readOnly || correctionMode
+            || !['owner', 'admin'].includes(workspace.dataset.resultsRole);
+        submitCorrection.hidden = !isFinalized || readOnly || !correctionMode;
+        saveButton.disabled = readOnly || busy;
+        finalizeButton.disabled = readOnly || busy || !playHasEnded() || live.unresolvedTies.length > 0;
+        correctButton.disabled = readOnly || busy;
+        const hint = overlay.querySelector('[data-results-finalize-hint]');
+        if (hint) {
+            if (!isDraft) hint.textContent = '';
+            else if (!playHasEnded()) hint.textContent = 'Finalize is available only after the open play ends (Asia/Manila).';
+            else if (live.unresolvedTies.length > 0) hint.textContent = 'Resolve every tie affecting places 1–3 before finalizing.';
+            else hint.textContent = 'Finalization is ready after the draft is saved.';
+        }
+    }
+
+    function render() {
+        if (!result) return;
+        overlay.querySelector('[data-results-title]').textContent = result.open_play_title || 'Open play results';
+        overlay.querySelector('[data-results-meta]').textContent =
+            `${result.open_play_date} · ${result.start_time}–${result.end_time} · ${result.court_label}`;
+        const readOnlyBanner = overlay.querySelector('[data-results-read-only]');
+        const serverMessage = overlay.dataset.readOnlyMessage || '';
+        readOnlyBanner.hidden = !writeDisabled;
+        readOnlyBanner.textContent = serverMessage || 'This view is read-only. Switch back to your admin view to record results.';
+        const reviewBanner = overlay.querySelector('[data-results-review]');
+        reviewBanner.hidden = !result.needs_manual_review && !result.players.some((player) => player.needs_manual_review);
+        reviewBanner.textContent = 'Needs manual review: a prior level change could not be safely reversed. Review the affected player history before taking further action.';
+        const isDraft = result.status === 'draft';
+        const isFinalized = result.status === 'finalized';
+        const statusText = isPreview
+            ? 'Not saved yet. Your first Save draft creates the result snapshot and booking roster.'
+            : isDraft ? 'Draft · editable until finalized.'
+                : `Finalized${result.finalized_at ? ` · ${new Date(result.finalized_at).toLocaleString()}` : ''}${correctionMode ? ' · correction mode' : ' · read-only'}`;
+        message.textContent = statusText;
+        message.classList.remove('is-error');
+        playersHost.replaceChildren();
+        const live = calculateLive();
+        result.players.forEach((player, index) => playersHost.append(renderPlayer(player, index, live)));
+        const tools = overlay.querySelector('.open-play-results-tools');
+        tools.hidden = isPreview || !isDraft || writeDisabled;
+        const correctionReason = correctionPanel.querySelector('[name="correction_reason"]');
+        correctionPanel.hidden = !correctionMode;
+        if (!correctionMode) correctionReason.value = '';
+        const finalizeConfirm = finalizeConfirmation;
+        if (result.status !== 'draft') finalizeConfirm.hidden = true;
+        overlay.querySelectorAll('[data-results-close]').forEach((button) => {
+            button.disabled = busy;
+        });
+        if (isFinalized && !correctionMode && workspace.dataset.resultsRole === 'staff') {
+            message.textContent = 'Finalized · read-only for staff.';
+        }
+        updateActions(live);
+        updateFinalizeTimer();
+    }
+
+    function updateFinalizeTimer() {
+        if (!overlay.hidden) updateActions();
+    }
+
+    function validateScores() {
+        let valid = true;
+        playersHost.querySelectorAll('[data-player-field="wins"], [data-player-field="losses"]').forEach((field) => {
+            if (field.value.trim() === '' || !field.validity.valid || !Number.isInteger(Number(field.value))) {
+                setFieldError(field, 'Enter a whole number from 0 to 999.');
+                valid = false;
+            }
+        });
+        return valid;
+    }
+
+    function addNewAdjustmentEntries() {
+        const adjustments = [];
+        let valid = true;
+        playersHost.querySelectorAll('[data-adjustment-form]').forEach((form) => {
+            const delta = form.querySelector('[data-adjustment-field="delta"]');
+            const reason = form.querySelector('[data-adjustment-field="reason"]');
+            if (!delta.value.trim() && !reason.value.trim()) return;
+            if (!delta.value.trim() || !delta.validity.valid || !Number.isInteger(Number(delta.value)) || Number(delta.value) === 0) {
+                setFieldError(delta, 'Enter a non-zero whole number from -999 to 999.');
+                valid = false;
+            }
+            if (!reason.value.trim() || reason.value.trim().length > 500) {
+                setFieldError(reason, 'A reason of 1 to 500 characters is required.');
+                valid = false;
+            }
+            const card = form.closest('[data-result-player]');
+            if (valid && card) adjustments.push({
+                player_id: Number(form.dataset.playerId),
+                delta: Number(delta.value),
+                reason: reason.value.trim(),
+            });
+        });
+        return valid ? adjustments : null;
+    }
+
+    function openOverlay(blockId, trigger) {
+        if (busy) return;
+        selectedBlockId = String(blockId);
+        previousFocus = trigger;
+        result = null;
+        correctionMode = false;
+        finalizeConfirmation.hidden = true;
+        overlay.dataset.readOnlyMessage = workspace.dataset.openPlayResultsReadOnlyMessage || '';
+        const readOnlyBanner = overlay.querySelector('[data-results-read-only]');
+        readOnlyBanner.hidden = !writeDisabled;
+        readOnlyBanner.textContent = overlay.dataset.readOnlyMessage;
+        overlay.hidden = false;
+        dialog.focus();
+        message.textContent = 'Loading open-play results…';
+        runRequest(
+            () => requestJson(url(showUrl, { BLOCK: selectedBlockId })),
+            (payload) => {
+                setResult(payload);
+                if (writeDisabled) showToast(overlay.dataset.readOnlyMessage, 'warning');
+                dialog.focus();
+            },
+        );
+    }
+
+    function closeOverlay() {
+        if (busy) return;
+        overlay.hidden = true;
+        finalizeConfirmation.hidden = true;
+        correctionMode = false;
+        result = null;
+        selectedBlockId = null;
+        if (finalizeTimer) {
+            window.clearInterval(finalizeTimer);
+            finalizeTimer = null;
+        }
+        if (previousFocus?.isConnected) previousFocus.focus();
+    }
+
+    function refreshResult() {
+        return requestJson(url(showUrl, { BLOCK: selectedBlockId }));
+    }
+
+    function validTieOrders(form) {
+        const selects = Array.from(form.querySelectorAll('[data-tie-order]'));
+        const orders = selects.map((select) => Number(select.value));
+        return selects.length >= 2 && new Set(orders).size === orders.length
+            && orders.every((order) => order >= 1 && order <= selects.length);
+    }
+
+    function collectTieEntries() {
+        const entries = [];
+        for (const form of tieHost.querySelectorAll('[data-tie-form]')) {
+            if (!validTieOrders(form)) {
+                const first = form.querySelector('[data-tie-order]');
+                setFieldError(first, 'Choose a unique order for each tied player.');
+                first?.focus();
+                return null;
+            }
+            const reason = form.querySelector('[name="reason"]')?.value.trim();
+            if (result.status === 'draft' && !reason) {
+                const field = form.querySelector('[name="reason"]');
+                setFieldError(field, 'A reason is required for a tie decision.');
+                field?.focus();
+                return null;
+            }
+            Array.from(form.querySelectorAll('[data-tie-order]')).forEach((select) => {
+                entries.push({
+                    id: Number(select.dataset.playerId),
+                    tie_order: Number(select.value),
+                });
+            });
+        }
+        return entries;
+    }
+
+    function collectCorrections() {
+        if (!validateScores()) return null;
+        const reasonField = correctionPanel.querySelector('[name="correction_reason"]');
+        const reason = reasonField.value.trim();
+        if (!reason || reason.length > 500) {
+            setFieldError(reasonField, 'A correction reason of 1 to 500 characters is required.');
+            reasonField.focus();
+            return null;
+        }
+        const players = entriesFromForm({ correction: true });
+        if (!players) return null;
+        const tieEntries = collectTieEntries();
+        if (!tieEntries) return null;
+        const byPlayer = new Map(players.map((entry) => [entry.id, entry]));
+        tieEntries.forEach((entry) => {
+            if (byPlayer.has(entry.id)) byPlayer.get(entry.id).tie_order = entry.tie_order;
+        });
+        const adjustments = addNewAdjustmentEntries();
+        if (!adjustments) return null;
+        return { reason, players, adjustments };
+    }
+
+    workspace.addEventListener('click', (event) => {
+        const trigger = event.target.closest('#courtBlockResultsOpen');
+        if (!trigger || trigger.hidden || trigger.disabled) return;
+        event.preventDefault();
+        event.stopPropagation();
+        openOverlay(trigger.dataset.courtBlockId, trigger);
+    });
+
+    overlay.addEventListener('click', (event) => {
+        if (event.target === overlay && !busy) closeOverlay();
+        const close = event.target.closest('[data-results-close]');
+        if (close && !busy) closeOverlay();
+
+        const memberButton = event.target.closest('[data-add-member]');
+        if (memberButton && !busy && result?.id) {
+            runRequest(async () => {
+                await saveDraftRequest();
+                await requestJson(url(accountUrl, {
+                    RESULT: result.id,
+                    PLAYER: memberButton.dataset.addMember,
+                }), { method: 'POST', body: {} });
+                return refreshResult();
+            }, setResult, 'Member added to the roster.');
+        }
+
+        const saveButton = event.target.closest('[data-results-save]');
+        if (saveButton && !saveButton.disabled && !busy) {
+            if (!validateScores()) return;
+            runRequest(saveDraftRequest, setResult, 'Draft saved.');
+        }
+
+        const finalizeButton = event.target.closest('[data-results-finalize]');
+        if (finalizeButton && !finalizeButton.disabled && !busy) {
+            if (!validateScores()) return;
+            runRequest(saveDraftRequest, (payload) => {
+                setResult(payload);
+                const live = calculateLive();
+                if (!playHasEnded() || live.unresolvedTies.length > 0) {
+                    message.textContent = !playHasEnded()
+                        ? 'Finalization is available only after the open play ends (Asia/Manila).'
+                        : 'Resolve every tie affecting places 1–3 before finalizing.';
+                    message.classList.add('is-error');
+                    return;
+                }
+                buildFinalizeSummary();
+                finalizeConfirmation.hidden = false;
+                finalizeConfirmation.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }, 'Draft saved.');
+        }
+
+        const confirmFinalize = event.target.closest('[data-results-confirm-finalize]');
+        if (confirmFinalize && !busy && result?.id) {
+            runRequest(
+                () => requestJson(url(finalizeUrl, { RESULT: result.id }), { method: 'POST', body: {} }),
+                (payload) => {
+                    setResult({ result: payload.result, is_preview: false, write_disabled: false });
+                    showToast('Open-play results finalized.', 'success');
+                },
+            );
+        }
+
+        const cancelFinalize = event.target.closest('[data-results-cancel-finalize]');
+        if (cancelFinalize && !busy) finalizeConfirmation.hidden = true;
+
+        const correctButton = event.target.closest('[data-results-correct]');
+        if (correctButton && !correctButton.disabled && !busy) {
+            correctionMode = true;
+            render();
+            correctionPanel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+
+        const cancelCorrection = event.target.closest('[data-results-cancel-correction]');
+        if (cancelCorrection && !busy) {
+            correctionMode = false;
+            render();
+        }
+
+        const correctSubmit = event.target.closest('[data-results-submit-correction]');
+        if (correctSubmit && !busy) {
+            const payload = collectCorrections();
+            if (!payload) return;
+            runRequest(async () => {
+                const response = await requestJson(url(correctUrl, { RESULT: result.id }), {
+                    method: 'POST',
+                    body: payload,
+                });
+                const refreshed = await refreshResult();
+                refreshed.revision = response.revision;
+                return refreshed;
+            }, (response) => {
+                setResult(response);
+                if (response.revision?.needs_manual_review) {
+                    result.needs_manual_review = true;
+                    render();
+                    showToast('Correction saved. Manual review is required.', 'warning');
+                } else {
+                    showToast('Correction saved.', 'success');
+                }
+            });
+        }
+    });
+
+    overlay.addEventListener('input', (event) => {
+        if (event.target.matches('[data-player-field="wins"], [data-player-field="losses"], [data-player-field="active"]')) {
+            const card = event.target.closest('[data-result-player]');
+            updateLive();
+        }
+    });
+
+    overlay.addEventListener('submit', (event) => {
+        const searchForm = event.target.closest('[data-results-member-search]');
+        if (searchForm) {
+            event.preventDefault();
+            if (busy || !result?.id || writeDisabled) return;
+            const query = new FormData(searchForm).get('q').toString().trim();
+            if (query.length < 2) {
+                setFieldError(searchForm.querySelector('[name="q"]'), 'Enter at least two characters.');
+                return;
+            }
+            runRequest(
+                () => requestJson(`${memberSearchUrl}?q=${encodeURIComponent(query)}`),
+                (payload) => {
+                    memberOptions.replaceChildren();
+                    if (payload.members.length === 0) {
+                        memberOptions.append(escapeSafeText('p', 'open-play-results-help', 'No registered members found.'));
+                    }
+                    payload.members.forEach((member) => {
+                        const row = document.createElement('div');
+                        row.className = 'open-play-results-search-result';
+                        row.append(escapeSafeText('span', '', `${member.name} · ${member.skill_level}`));
+                        const add = document.createElement('button');
+                        add.type = 'button';
+                        add.className = 'court-block-secondary';
+                        add.dataset.addMember = String(member.user_id);
+                        add.textContent = 'Add member';
+                        row.append(add);
+                        memberOptions.append(row);
+                    });
+                },
+            );
+            return;
+        }
+
+        const guestForm = event.target.closest('[data-results-guest-form]');
+        if (guestForm) {
+            event.preventDefault();
+            if (busy || !result?.id || writeDisabled) return;
+            const nameField = guestForm.querySelector('[name="name"]');
+            const name = nameField.value.trim();
+            if (!name || name.length > 100) {
+                setFieldError(nameField, 'Enter a guest name from 1 to 100 characters.');
+                return;
+            }
+            runRequest(async () => {
+                await saveDraftRequest();
+                await requestJson(url(guestUrl, { RESULT: result.id }), {
+                    method: 'POST',
+                    body: { name },
+                });
+                guestForm.reset();
+                return refreshResult();
+            }, setResult, 'Guest added to the roster.');
+            return;
+        }
+
+        const tieForm = event.target.closest('[data-tie-form]');
+        if (tieForm) {
+            event.preventDefault();
+            if (correctionMode) return;
+            if (busy || writeDisabled) return;
+            if (!validTieOrders(tieForm)) {
+                setFieldError(tieForm.querySelector('[data-tie-order]'), 'Choose a unique order for each tied player.');
+                return;
+            }
+            const reasonField = tieForm.querySelector('[name="reason"]');
+            const reason = reasonField?.value.trim();
+            if (!reason) {
+                setFieldError(reasonField, 'A reason is required for a tie decision.');
+                reasonField?.focus();
+                return;
+            }
+            const playerIds = Array.from(tieForm.querySelectorAll('[data-tie-order]'))
+                .sort((left, right) => Number(left.value) - Number(right.value))
+                .map((field) => Number(field.dataset.playerId));
+            runRequest(async () => {
+                await saveDraftRequest();
+                await requestJson(url(tiesUrl, { RESULT: result.id }), {
+                    method: 'POST',
+                    body: { player_ids: playerIds, reason },
+                });
+                return refreshResult();
+            }, setResult, 'Tie decision saved.');
+            return;
+        }
+
+        const adjustmentForm = event.target.closest('[data-adjustment-form]');
+        if (adjustmentForm) {
+            event.preventDefault();
+            if (busy || writeDisabled || !result?.id) return;
+            const deltaField = adjustmentForm.querySelector('[data-adjustment-field="delta"]');
+            const reasonField = adjustmentForm.querySelector('[data-adjustment-field="reason"]');
+            const delta = Number(deltaField.value);
+            const reason = reasonField.value.trim();
+            if (!deltaField.value.trim() || !deltaField.validity.valid || !Number.isInteger(delta) || delta === 0) {
+                setFieldError(deltaField, 'Enter a non-zero whole number from -999 to 999.');
+                return;
+            }
+            if (!reason || reason.length > 500) {
+                setFieldError(reasonField, 'A reason of 1 to 500 characters is required.');
+                return;
+            }
+            if (correctionMode) {
+                const payload = collectCorrections();
+                if (!payload) return;
+                runRequest(async () => {
+                    const response = await requestJson(url(correctUrl, { RESULT: result.id }), {
+                        method: 'POST',
+                        body: payload,
+                    });
+                    const refreshed = await refreshResult();
+                    refreshed.revision = response.revision;
+                    return refreshed;
+                }, (response) => {
+                    setResult(response);
+                    showToast(
+                        response.revision?.needs_manual_review
+                            ? 'Correction saved. Manual review is required.'
+                            : 'Correction saved.',
+                        response.revision?.needs_manual_review ? 'warning' : 'success',
+                    );
+                });
+                return;
+            }
+            runRequest(async () => {
+                await saveDraftRequest();
+                const endpoint = url(adjustmentUrl, {
+                    RESULT: result.id,
+                    PLAYER: adjustmentForm.dataset.playerId,
+                });
+                await requestJson(endpoint, {
+                    method: 'POST',
+                    body: { delta, reason },
+                });
+                return refreshResult();
+            }, setResult, 'Token adjustment added.');
+            return;
+        }
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (overlay.hidden) return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!busy) {
+                if (!finalizeConfirmation.hidden) finalizeConfirmation.hidden = true;
+                else closeOverlay();
+            }
+            return;
+        }
+        if (event.key !== 'Tab') return;
+        const focusable = Array.from(dialog.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'))
+            .filter((item) => !item.hidden && item.offsetParent !== null);
+        if (focusable.length === 0) {
+            event.preventDefault();
+            dialog.focus();
+        } else if (event.shiftKey && document.activeElement === focusable[0]) {
+            event.preventDefault();
+            focusable[focusable.length - 1].focus();
+        } else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) {
+            event.preventDefault();
+            focusable[0].focus();
+        }
+    }, true);
+
+    finalizeTimer = window.setInterval(updateFinalizeTimer, 15000);
+})();

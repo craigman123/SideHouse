@@ -37,9 +37,9 @@ class MembershipSkillLevelService
             $currentIndex = $this->levelIndex($fromLevel, $levels);
             if (
                 $role === 'staff'
-                && ($currentIndex < 0 || $this->levelIndex($toLevel, $levels) <= $currentIndex)
+                && ($currentIndex < 0 || $this->levelIndex($toLevel, $levels) !== $currentIndex + 1)
             ) {
-                throw new AuthorizationException('Staff can raise, but cannot lower, a skill level.');
+                throw new AuthorizationException('Staff can raise a skill level by one step at a time.');
             }
 
             $locked->skill_level = $toLevel;

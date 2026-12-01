@@ -9,8 +9,10 @@ use App\Models\OpenPlayResult;
 use App\Models\OpenPlayResultPlayer;
 use App\Models\User;
 use App\Services\MembershipSkillLevelService;
+use App\Services\OpenPlayPlacementService;
 use App\Services\OpenPlayResultAuthorization;
 use App\Services\OpenPlayResultService;
+use App\Services\UserAccessService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -30,14 +32,35 @@ class OpenPlayResultController extends Controller
         CourtBlock $courtBlock,
         Request $request,
         OpenPlayResultAuthorization $authorization,
+        OpenPlayResultService $results,
     ): JsonResponse {
-        $authorization->assertCanRead($request->user(), $request);
+        $role = $authorization->assertCanRead($request->user(), $request);
+        $isAdminViewAs = app(UserAccessService::class)->realRole($request->user()) === 'admin'
+            && $role !== 'admin';
         $result = OpenPlayResult::query()
             ->where('court_block_id', $courtBlock->getKey())
-            ->with(['players.tokenAdjustments'])
-            ->firstOrFail();
+            ->with(['players.tokenAdjustments', 'players.membershipProfile'])
+            ->first();
 
-        return response()->json(['result' => $this->resultPayload($result)]);
+        if (! $result) {
+            return response()->json([
+                'result' => $results->previewFromBlock($courtBlock, $request->user()),
+                'is_preview' => true,
+                'write_disabled' => $isAdminViewAs,
+                'read_only_message' => $isAdminViewAs
+                    ? 'Admin view-as is read-only. Switch back to your admin view to record results.'
+                    : null,
+            ]);
+        }
+
+        return response()->json([
+            'result' => $this->resultPayload($result),
+            'is_preview' => false,
+            'write_disabled' => $isAdminViewAs,
+            'read_only_message' => $isAdminViewAs
+                ? 'Admin view-as is read-only. Switch back to your admin view to record results.'
+                : null,
+        ]);
     }
 
     public function showResult(
@@ -48,7 +71,10 @@ class OpenPlayResultController extends Controller
         $authorization->assertCanRead($request->user(), $request);
 
         return response()->json([
-            'result' => $this->resultPayload($openPlayResult->load(['players.tokenAdjustments'])),
+            'result' => $this->resultPayload($openPlayResult->load([
+                'players.tokenAdjustments',
+                'players.membershipProfile',
+            ])),
         ]);
     }
 
@@ -259,6 +285,11 @@ class OpenPlayResultController extends Controller
 
     private function resultPayload(OpenPlayResult $result): array
     {
+        $players = $result->load([
+            'players.tokenAdjustments',
+            'players.membershipProfile',
+        ])->players;
+
         return [
             'id' => $result->id,
             'court_block_id' => $result->court_block_id,
@@ -272,7 +303,11 @@ class OpenPlayResultController extends Controller
             'minimum_tokens_for_placement' => $result->minimum_tokens_for_placement,
             'status' => $result->status,
             'finalized_at' => $result->finalized_at?->toIso8601String(),
-            'players' => $result->players->map(fn (OpenPlayResultPlayer $player) => $this->playerPayload($player))->all(),
+            'server_now' => now('Asia/Manila')->toIso8601String(),
+            'level_order' => array_keys(config('membership.skill_levels', [])),
+            'live_standings' => app(OpenPlayPlacementService::class)->calculate($result),
+            'needs_manual_review' => $players->contains(fn (OpenPlayResultPlayer $player) => $player->needs_manual_review),
+            'players' => $players->map(fn (OpenPlayResultPlayer $player) => $this->playerPayload($player))->all(),
         ];
     }
 
@@ -280,6 +315,7 @@ class OpenPlayResultController extends Controller
     {
         return [
             'id' => $player->id,
+            'booking_id' => $player->booking_id,
             'user_id' => $player->user_id,
             'membership_profile_id' => $player->membership_profile_id,
             'player_type' => $player->player_type,
@@ -293,6 +329,10 @@ class OpenPlayResultController extends Controller
             'placement' => $player->placement,
             'level_before' => $player->level_before,
             'level_after' => $player->level_after,
+            'manual_tie_order' => $player->manual_tie_order,
+            'tie_decision_reason' => $player->tie_decision_reason,
+            'skill_level' => $player->membershipProfile?->skill_level,
+            'podium_progress' => $player->membershipProfile?->podium_progress,
             'needs_manual_review' => $player->needs_manual_review,
             'adjustments' => $player->tokenAdjustments->map(fn ($adjustment) => [
                 'id' => $adjustment->id,

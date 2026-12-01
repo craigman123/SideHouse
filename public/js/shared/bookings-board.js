@@ -1200,6 +1200,10 @@
         const editEventButton = document.getElementById('courtBlockEditOpen');
         editEventButton.hidden = !canManageBlock(block);
         editEventButton.disabled = !canManageBlock(block);
+        const resultsButton = document.getElementById('courtBlockResultsOpen');
+        resultsButton.hidden = block.type !== 'open_play' || !hasPermission('calendar_events.open_play');
+        resultsButton.disabled = resultsButton.hidden;
+        resultsButton.dataset.courtBlockId = String(block.id);
         const deleteEventButton = document.getElementById('courtBlockDelete');
         deleteEventButton.hidden = !canManageBlock(block);
         deleteEventButton.disabled = !canManageBlock(block);

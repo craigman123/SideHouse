@@ -307,6 +307,55 @@ class OpenPlayResultsTest extends TestCase
             ->assertJsonCount(0, 'members');
     }
 
+    public function test_results_preview_is_read_only_until_first_save_and_draft_endpoints_validate_scores(): void
+    {
+        $staff = $this->actor();
+        $court = $this->court();
+        $block = $this->block($staff, $court->id);
+        $member = $this->actor('user');
+        $this->booking($court, $member, 'paid', 'Draft Player', '19:00', '20:00');
+        $this->booking($court, null, 'paid', 'Draft Guest', '21:00', '22:00');
+        $this->signInForRole($staff, 'staff');
+
+        $showUrl = role_route('admin.open-play-results.show', ['courtBlock' => $block->id]);
+        $preview = $this->getJson($showUrl)
+            ->assertOk()
+            ->assertJsonPath('is_preview', true)
+            ->assertJsonPath('result.players.0.display_name', 'Draft Player')
+            ->assertJsonPath('result.players.1.display_name', 'Draft Guest');
+        $this->assertDatabaseCount('open_play_results', 0);
+
+        $created = $this->postJson(role_route('admin.open-play-results.store', [
+            'courtBlock' => $block->id,
+        ]))->assertCreated();
+        $resultId = $created->json('result.id');
+        $playerId = $created->json('result.players.0.id');
+        $draftUrl = role_route('admin.open-play-results.draft.update', [
+            'openPlayResult' => $resultId,
+        ]);
+
+        $guestPlayerId = $created->json('result.players.1.id');
+        $this->patchJson($draftUrl, [
+            'players' => [
+                ['id' => $playerId, 'wins' => 3, 'losses' => 1],
+                ['id' => $guestPlayerId, 'wins' => 2, 'losses' => 0],
+            ],
+        ])->assertOk()
+            ->assertJsonPath('result.players.0.wins', 3);
+
+        $this->patchJson($draftUrl, [
+            'players' => [
+                ['id' => $playerId, 'wins' => -1, 'losses' => 1],
+                ['id' => $guestPlayerId, 'wins' => 2, 'losses' => 0],
+            ],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['players.0.wins']);
+
+        $this->assertSame(3, OpenPlayResultPlayer::query()->findOrFail($playerId)->wins);
+        $this->assertSame(2, OpenPlayResultPlayer::query()->findOrFail($guestPlayerId)->wins);
+        $this->assertNotNull($preview->json('result.open_play_date'));
+    }
+
     public function test_any_court_label_and_snapshot_survive_deleting_the_calendar_block(): void
     {
         $staff = $this->actor();
@@ -624,6 +673,19 @@ class OpenPlayResultsTest extends TestCase
             'end_time' => $end,
             'status' => $status,
             'amount' => 150,
+        ]);
+    }
+
+    private function signInForRole(User $user, string $role): void
+    {
+        $guard = config('auth.multi_guard') ? $role : 'web';
+        Auth::shouldUse($guard);
+        $suffix = config('auth.multi_guard') ? '_'.$guard : '';
+        $this->actingAs($user, $guard)->withSession([
+            'access_version_user_id'.$suffix => $user->user_id,
+            'access_version'.$suffix => 1,
+            'mfa_passed_at'.$suffix => now()->timestamp,
+            'mfa_passed_user_id'.$suffix => $user->user_id,
         ]);
     }
 }
