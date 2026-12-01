@@ -18,7 +18,7 @@
                         <path d="m12 3 2.2 5.3L20 10l-5.8 1.7L12 17l-2.2-5.3L4 10l5.8-1.7L12 3Z"/>
                         <path d="m19 16 .9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16Z"/>
                     </svg>
-                    Members perks
+                    Buy perks
                 </button>
             </div>
             <section class="membership-summary" aria-labelledby="membership-summary-title">
