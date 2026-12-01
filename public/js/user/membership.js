@@ -37,10 +37,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (perksOpenButton && perksModal) {
         const perksCloseButtons = perksModal.querySelectorAll('[data-membership-perks-close]');
         const perksViews = perksModal.querySelectorAll('[data-perks-view]');
+        const perksError = document.getElementById('membershipPerksError');
         let perksReturnFocus = null;
         let perksPreviousOverflow = '';
         let selectedPlanId = null;
         let selectedPlanTile = null;
+        let selectedPreviewUrl = null;
+        let modalBusy = false;
+        let controlsBeforeBusy = [];
 
         function perksView(name, planId = null) {
             return Array.from(perksViews).find((view) => (
@@ -61,7 +65,126 @@ document.addEventListener('DOMContentLoaded', () => {
         function resetPerksView() {
             selectedPlanId = null;
             selectedPlanTile = null;
+            selectedPreviewUrl = null;
             showPerksView('list');
+        }
+
+        function setModalBusy(isBusy) {
+            if (isBusy === modalBusy) return;
+            modalBusy = isBusy;
+            perksModal.setAttribute('aria-busy', String(isBusy));
+
+            if (isBusy) {
+                controlsBeforeBusy = Array.from(perksModal.querySelectorAll('button, input, select, textarea'))
+                    .map((control) => [control, control.disabled]);
+                controlsBeforeBusy.forEach(([control]) => {
+                    control.disabled = true;
+                });
+                return;
+            }
+
+            controlsBeforeBusy.forEach(([control, wasDisabled]) => {
+                control.disabled = wasDisabled;
+            });
+            controlsBeforeBusy = [];
+        }
+
+        function showPerksError(message) {
+            if (!perksError) return;
+            perksError.textContent = message;
+            perksError.hidden = !message;
+        }
+
+        function setPreviewText(view, field, value) {
+            view.querySelectorAll(`[data-preview-field="${field}"]`).forEach((element) => {
+                element.textContent = value;
+            });
+        }
+
+        function renderPreview(view, result) {
+            setPreviewText(view, 'name', result.card.name);
+            setPreviewText(view, 'discount', result.card.discount_label);
+            setPreviewText(view, 'validity', result.card.validity_label);
+            setPreviewText(view, 'plan-price', result.card.plan_price_label);
+            setPreviewText(view, 'balance', result.credits.available_balance_label);
+            setPreviewText(view, 'given-balance', result.credits.given_balance_label);
+            setPreviewText(view, 'reserved-balance', result.credits.reserved_balance_label);
+            setPreviewText(view, 'credits-applied', result.credits.applied_label);
+            setPreviewText(view, 'checkout-price', result.card.checkout_price_label);
+            setPreviewText(view, 'summary-credits', `−${result.credits.applied_label}`);
+            setPreviewText(view, 'amount-due', result.amount_due_label);
+            setPreviewText(view, 'buyer', result.buyer_name);
+
+            const qr = view.querySelector('[data-preview-field="qr"]');
+            if (qr) {
+                qr.src = `data:image/svg+xml;base64,${result.card.qr_svg_base64}`;
+                qr.hidden = false;
+            }
+
+            const useCredits = view.querySelector('[data-preview-field="use-credits"]');
+            if (useCredits) useCredits.checked = result.use_credits;
+
+            const confirmButton = view.querySelector('[data-card-plan-confirm]');
+            if (confirmButton) {
+                confirmButton.textContent = result.amount_due <= 0 ? 'Acquire with credits' : 'Continue to payment';
+                confirmButton.setAttribute('aria-label', `${confirmButton.textContent} for ${result.card.name}`);
+            }
+
+            const roundingNote = view.querySelector('[data-preview-field="rounding-note"]');
+            if (roundingNote) {
+                roundingNote.textContent = result.card.price_rounding_note;
+                roundingNote.hidden = !result.card.price_rounding_note;
+            }
+
+            const minimumWarning = view.querySelector('[data-preview-field="minimum-warning"]');
+            if (minimumWarning) {
+                minimumWarning.textContent = result.payment_available
+                    ? ''
+                    : `The remaining amount is below the ₱${result.payment_minimum_php}.00 minimum for QR payment. Turn off credits or choose another Card plan.`;
+                minimumWarning.hidden = result.payment_available;
+            }
+        }
+
+        async function loadPreview(url, useCredits, openPreview) {
+            if (modalBusy || !url || !selectedPlanId) return;
+
+            setModalBusy(true);
+            showPerksError('');
+            try {
+                const requestUrl = new URL(url, window.location.origin);
+                requestUrl.searchParams.set('use_credits', useCredits ? '1' : '0');
+                const response = await fetch(requestUrl.toString(), {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json' },
+                });
+
+                let result;
+                try {
+                    result = await response.json();
+                } catch (error) {
+                    throw new Error('The server returned an unreadable response.');
+                }
+
+                if (!response.ok) {
+                    throw new Error(
+                        typeof result.message === 'string'
+                            ? result.message
+                            : 'We could not load this card preview. Please try again.'
+                    );
+                }
+
+                const view = perksView('preview', selectedPlanId);
+                if (!view) throw new Error('This card preview is unavailable. Please refresh the page.');
+                renderPreview(view, result);
+                if (openPreview) showPerksView('preview', selectedPlanId, '[data-perks-view-heading]');
+            } catch (error) {
+                showPerksError(error instanceof Error
+                    ? error.message
+                    : 'We could not load this card preview. Check your connection and try again.');
+            } finally {
+                setModalBusy(false);
+            }
         }
 
         function perksFocusableElements() {
@@ -77,15 +200,18 @@ document.addEventListener('DOMContentLoaded', () => {
             document.body.style.overflow = 'hidden';
             perksModal.hidden = false;
             perksModal.setAttribute('aria-hidden', 'false');
+            perksModal.setAttribute('aria-busy', 'false');
+            showPerksError('');
             resetPerksView();
             perksModal.querySelector('[data-membership-perks-close]')?.focus();
         }
 
         function closePerksModal() {
-            if (perksModal.hidden) return;
+            if (perksModal.hidden || modalBusy) return;
             perksModal.hidden = true;
             perksModal.setAttribute('aria-hidden', 'true');
             document.body.style.overflow = perksPreviousOverflow;
+            showPerksError('');
             resetPerksView();
             perksReturnFocus?.focus();
         }
@@ -107,20 +233,27 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         perksModal.querySelectorAll('[data-card-plan-acquire]').forEach((button) => {
             button.addEventListener('click', () => {
-                showPerksView('summary', selectedPlanId, '[data-perks-view-heading]');
+                selectedPreviewUrl = button.dataset.previewUrl;
+                loadPreview(selectedPreviewUrl, true, true);
             });
         });
-        perksModal.querySelectorAll('[data-card-plan-summary-back]').forEach((button) => {
+        perksModal.querySelectorAll('[data-card-plan-preview-back]').forEach((button) => {
             button.addEventListener('click', () => {
                 showPerksView('details', selectedPlanId, '[data-card-plan-acquire]');
             });
         });
+        perksModal.querySelectorAll('[data-preview-field="use-credits"]').forEach((toggle) => {
+            toggle.addEventListener('change', () => {
+                loadPreview(selectedPreviewUrl, toggle.checked, false);
+            });
+        });
         perksModal.addEventListener('click', (event) => {
-            if (event.target === perksModal) closePerksModal();
+            if (event.target === perksModal && !modalBusy) closePerksModal();
         });
         perksModal.addEventListener('keydown', (event) => {
             if (event.key === 'Escape') {
                 event.preventDefault();
+                if (modalBusy) return;
                 closePerksModal();
                 return;
             }

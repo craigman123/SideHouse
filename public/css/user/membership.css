@@ -406,10 +406,30 @@
 
 .user-membership-page .membership-perks-modal {
     width: min(760px, 100%);
+    max-height: min(90vh, calc(100vh - var(--s4) * 2));
+    max-height: min(90dvh, calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - var(--s4) * 2));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.user-membership-page .membership-perks-modal .membership-modal-header {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    padding-block: var(--s2);
+    background: var(--surface);
 }
 
 .user-membership-page .membership-perks-view[hidden] {
     display: none;
+}
+
+.user-membership-page .membership-perks-error {
+    margin: var(--s3) 0;
+    padding: var(--s3);
+    border: 1px solid var(--danger);
+    border-radius: var(--r-md);
+    color: var(--danger);
 }
 
 .user-membership-page .membership-modal-header {
@@ -537,6 +557,122 @@
 .user-membership-page .membership-card-plan-view {
     display: grid;
     gap: var(--s3);
+}
+
+.user-membership-page .membership-card-preview {
+    display: grid;
+    gap: var(--s3);
+    min-width: 0;
+    padding: clamp(var(--s4), 4vw, var(--s6));
+    border: 1px solid color-mix(in srgb, var(--brand) 48%, var(--border));
+    border-radius: var(--r-lg);
+    background: linear-gradient(145deg, color-mix(in srgb, var(--brand) 14%, var(--surface)), var(--surface-2));
+}
+
+.user-membership-page .membership-card-preview-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.user-membership-page .membership-card-preview h4,
+.user-membership-page .membership-preview-section h4 {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--font-size-h3);
+    font-weight: var(--font-weight-h3);
+    overflow-wrap: anywhere;
+}
+
+.user-membership-page .membership-card-preview-discount {
+    margin: 0;
+    color: var(--brand-hover);
+    font-size: var(--font-size-h2);
+    font-weight: var(--font-weight-h2);
+}
+
+.user-membership-page .membership-card-preview .membership-card-tile-validity,
+.user-membership-page .membership-card-preview .membership-card-tile-wordmark {
+    margin: 0;
+}
+
+.user-membership-page .membership-card-preview .membership-card-tile-wordmark {
+    justify-self: end;
+}
+
+.user-membership-page .membership-card-preview-qr {
+    display: block;
+    width: min(220px, 100%);
+    height: auto;
+    justify-self: center;
+    border-radius: var(--r-sm);
+    background: var(--surface);
+}
+
+.user-membership-page .membership-card-qr-note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+    text-align: center;
+}
+
+.user-membership-page .membership-preview-section {
+    display: grid;
+    gap: var(--s3);
+    padding: var(--s4);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    background: var(--surface-2);
+}
+
+.user-membership-page .membership-card-fact-wide {
+    grid-column: 1 / -1;
+}
+
+.user-membership-page .membership-preview-balance,
+.user-membership-page .membership-preview-balance-breakdown,
+.user-membership-page .membership-preview-credit-total {
+    margin: 0;
+    color: var(--text-muted);
+}
+
+.user-membership-page .membership-preview-balance strong,
+.user-membership-page .membership-preview-credit-total strong {
+    color: var(--text);
+}
+
+.user-membership-page .membership-preview-balance-breakdown {
+    font-size: var(--font-size-small);
+}
+
+.user-membership-page .membership-credit-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s2);
+    min-height: 44px;
+    width: fit-content;
+    color: var(--text);
+    cursor: pointer;
+}
+
+.user-membership-page .membership-credit-toggle input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--brand);
+}
+
+.user-membership-page .membership-credit-toggle input:focus-visible,
+.user-membership-page .membership-perks-back:focus-visible,
+.user-membership-page .membership-modal-close:focus-visible,
+.user-membership-page .membership-card-acquire:focus-visible,
+.user-membership-page .membership-card-confirm:focus-visible {
+    outline: 2px solid var(--brand-hover);
+    outline-offset: 3px;
+}
+
+.user-membership-page .membership-preview-summary dd[data-preview-field="amount-due"] {
+    color: var(--brand-hover);
+    font-weight: var(--font-weight-button);
 }
 
 .user-membership-page .membership-perks-back {

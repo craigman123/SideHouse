@@ -418,6 +418,9 @@ Route::middleware(['auth', 'admin.mfa', 'customer.only', 'customer.mfa', 'thrott
     Route::post('/my-membership', [MembershipProfileController::class, 'store'])
         ->middleware('throttle:10,1')
         ->name('user.membership.store');
+    Route::get('/my-membership/card-purchase-preview/{membershipPlan}', [MembershipProfileController::class, 'cardPurchasePreview'])
+        ->middleware('throttle:30,1,card-purchase-preview')
+        ->name('user.membership.card-purchase-preview');
 
     // Book a court
     Route::get('/book', [User_UserController::class, 'createBooking'])->name('book.index');

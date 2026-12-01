@@ -51,7 +51,7 @@
                 </div>
             </section>
 
-            <div class="membership-modal-overlay" id="membershipPerksModal" role="presentation" aria-hidden="true" hidden>
+            <div class="membership-modal-overlay" id="membershipPerksModal" role="presentation" aria-hidden="true" aria-busy="false" hidden>
                 <section class="membership-modal membership-perks-modal" role="dialog" aria-modal="true" aria-labelledby="membership-perks-title" aria-describedby="membership-perks-description">
                     <header class="membership-modal-header">
                         <div>
@@ -65,6 +65,7 @@
                         </button>
                     </header>
                     <p class="membership-modal-description" id="membership-perks-description">Explore Card plans, their benefits, and online purchase availability.</p>
+                    <p class="membership-perks-error" id="membershipPerksError" role="alert" aria-live="assertive" hidden></p>
 
                     <div class="membership-perks-view" data-perks-view="list">
                         @if ($cardPlans->isEmpty())
@@ -130,52 +131,132 @@
                                 </div>
                             </dl>
                             @if ($cardPlan->online_purchase_available)
-                                <button class="membership-button membership-card-acquire" type="button" data-card-plan-acquire aria-label="Acquire {{ $cardPlan->name }}">Acquire</button>
+                                <button
+                                    class="membership-button membership-card-acquire"
+                                    type="button"
+                                    data-card-plan-acquire
+                                    data-preview-url="{{ route('user.membership.card-purchase-preview', ['membershipPlan' => $cardPlan->id]) }}"
+                                    aria-label="Acquire {{ $cardPlan->name }}"
+                                >Acquire</button>
                             @else
-                                <p class="membership-card-sale-note" role="status">Not available for online purchase yet.</p>
+                                <p class="membership-card-sale-note" role="status">{{ $cardPlan->online_purchase_unavailable_label }}</p>
                             @endif
                         </section>
 
                         @if ($cardPlan->online_purchase_available)
                             <section
-                                class="membership-perks-view membership-card-plan-view"
-                                data-perks-view="summary"
+                                class="membership-perks-view membership-card-plan-view membership-card-preview-view"
+                                data-perks-view="preview"
                                 data-plan-id="{{ $cardPlan->id }}"
-                                aria-labelledby="membership-card-summary-title-{{ $cardPlan->id }}"
+                                aria-labelledby="membership-card-preview-title-{{ $cardPlan->id }}"
                                 hidden
                             >
-                                <button class="membership-perks-back" type="button" data-card-plan-summary-back aria-label="Back to card details">
+                                <button class="membership-perks-back" type="button" data-card-plan-preview-back aria-label="Back to card details">
                                     <span aria-hidden="true">←</span> Back to details
                                 </button>
-                                <p class="membership-eyebrow">Final summary</p>
-                                <h3 class="membership-card-view-title" id="membership-card-summary-title-{{ $cardPlan->id }}" data-perks-view-heading tabindex="-1">{{ $cardPlan->name }}</h3>
-                                <dl class="membership-card-facts">
-                                    <div>
-                                        <dt>Discount</dt>
-                                        <dd>{{ $cardPlan->discount_label }}</dd>
+                                <h3 class="membership-card-view-title" id="membership-card-preview-title-{{ $cardPlan->id }}" data-perks-view-heading tabindex="-1">Card purchase preview</h3>
+
+                                <article class="membership-card-preview" aria-label="Card plan information">
+                                    <div class="membership-card-preview-heading">
+                                        <span class="membership-card-chip" aria-hidden="true">
+                                            <svg viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                                                <rect x="1" y="1" width="22" height="18" rx="4"/>
+                                                <path d="M7 6a5 5 0 0 1 0 8M10 4a8 8 0 0 1 0 12"/>
+                                            </svg>
+                                        </span>
+                                        <span class="membership-card-tile-type">Card</span>
                                     </div>
-                                    <div>
-                                        <dt>Validity</dt>
-                                        <dd>{{ $cardPlan->validity_label }}</dd>
-                                    </div>
-                                    <div>
-                                        <dt>Price</dt>
-                                        <dd>₱{{ number_format((float) $cardPlan->price, 2) }}</dd>
-                                    </div>
-                                    <div>
-                                        <dt>Buyer</dt>
-                                        <dd>{{ $profile->contact_name }}</dd>
-                                    </div>
-                                </dl>
-                                <p class="membership-card-checkout-note" id="membership-card-checkout-note-{{ $cardPlan->id }}">Online checkout will be available in the next step.</p>
-                                <button
-                                    class="membership-button membership-card-confirm"
-                                    type="button"
-                                    data-card-plan-confirm
-                                    aria-label="Confirm and pay for {{ $cardPlan->name }}"
-                                    aria-describedby="membership-card-checkout-note-{{ $cardPlan->id }}"
-                                    disabled
-                                >Confirm and pay</button>
+                                    <h4 data-preview-field="name">{{ $cardPlan->name }}</h4>
+                                    <p class="membership-card-preview-discount" data-preview-field="discount">{{ $cardPlan->discount_label }}</p>
+                                    <p class="membership-card-tile-validity" data-preview-field="validity">{{ $cardPlan->validity_label }}</p>
+                                    <p class="membership-card-tile-wordmark">Side House</p>
+                                    <img
+                                        class="membership-card-preview-qr"
+                                        data-preview-field="qr"
+                                        alt="QR code containing plan information only"
+                                        width="220"
+                                        height="220"
+                                        hidden
+                                    >
+                                    <p class="membership-card-qr-note">Plan information only; this is not a payment code.</p>
+                                </article>
+
+                                <section class="membership-preview-section" aria-labelledby="membership-preview-details-{{ $cardPlan->id }}">
+                                    <h4 id="membership-preview-details-{{ $cardPlan->id }}">Discount details</h4>
+                                    <dl class="membership-card-facts">
+                                        <div>
+                                            <dt>Discount</dt>
+                                            <dd data-preview-field="discount">{{ $cardPlan->discount_label }}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Validity</dt>
+                                            <dd data-preview-field="validity">{{ $cardPlan->validity_label }}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Price</dt>
+                                            <dd data-preview-field="plan-price">₱{{ number_format((float) $cardPlan->price, 2) }}</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Applies to</dt>
+                                            <dd>Standard court bookings</dd>
+                                        </div>
+                                        <div class="membership-card-fact-wide">
+                                            <dt>Not covered</dt>
+                                            <dd>Equipment and open play prices</dd>
+                                        </div>
+                                    </dl>
+                                </section>
+
+                                <section class="membership-preview-section" aria-labelledby="membership-preview-credits-{{ $cardPlan->id }}">
+                                    <h4 id="membership-preview-credits-{{ $cardPlan->id }}">Credits</h4>
+                                    <p class="membership-preview-balance">
+                                        Spendable balance: <strong data-preview-field="balance">₱0.00</strong>
+                                    </p>
+                                    <p class="membership-preview-balance-breakdown">
+                                        Given <span data-preview-field="given-balance">₱0.00</span>
+                                        <span aria-hidden="true">·</span>
+                                        Reserved <span data-preview-field="reserved-balance">₱0.00</span>
+                                    </p>
+                                    <label class="membership-credit-toggle">
+                                        <input type="checkbox" data-preview-field="use-credits" checked>
+                                        <span>Use credits</span>
+                                    </label>
+                                    <p class="membership-preview-credit-total">
+                                        Credits to apply: <strong data-preview-field="credits-applied">₱0.00</strong>
+                                    </p>
+                                </section>
+
+                                <section class="membership-preview-section membership-preview-summary" aria-labelledby="membership-preview-summary-{{ $cardPlan->id }}">
+                                    <h4 id="membership-preview-summary-{{ $cardPlan->id }}">Final summary</h4>
+                                    <dl class="membership-card-facts">
+                                        <div>
+                                            <dt>Card price</dt>
+                                            <dd data-preview-field="checkout-price">₱0.00</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Credits applied</dt>
+                                            <dd data-preview-field="summary-credits">−₱0.00</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Total to pay</dt>
+                                            <dd data-preview-field="amount-due">₱0.00</dd>
+                                        </div>
+                                        <div>
+                                            <dt>Buyer</dt>
+                                            <dd data-preview-field="buyer">{{ $profile->contact_name }}</dd>
+                                        </div>
+                                    </dl>
+                                    <p class="membership-card-checkout-note" data-preview-field="rounding-note" hidden></p>
+                                    <p class="membership-card-checkout-note" data-preview-field="minimum-warning" role="status" hidden></p>
+                                    <p class="membership-card-checkout-note">Online checkout will be available in the next step.</p>
+                                    <button
+                                        class="membership-button membership-card-confirm"
+                                        type="button"
+                                        data-card-plan-confirm
+                                        aria-label="Continue to payment for {{ $cardPlan->name }}"
+                                        disabled
+                                    >Continue to payment</button>
+                                </section>
                             </section>
                         @endif
                     @endforeach

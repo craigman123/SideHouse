@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Booking;
 use App\Models\Court;
 use App\Models\CourtBlock;
+use App\Models\CreditWallet;
 use App\Models\MembershipPlan;
 use App\Models\MembershipProfile;
 use App\Models\User;
@@ -241,7 +242,10 @@ class MembershipProfileTest extends TestCase
             ->assertSee('data-membership-perks-open', false)
             ->assertSee('id="membershipPerksModal"', false)
             ->assertSee('data-perks-view="details"', false)
-            ->assertSee('data-perks-view="summary"', false)
+            ->assertSee('data-perks-view="preview"', false)
+            ->assertSee('data-preview-field="use-credits"', false)
+            ->assertSee('QR code containing plan information only')
+            ->assertSee('Equipment and open play prices')
             ->assertSee(e($unsafeName), false)
             ->assertDontSee($unsafeName, false)
             ->assertSee('15% off')
@@ -280,20 +284,169 @@ class MembershipProfileTest extends TestCase
         $this->assertSame(1, substr_count($response->getContent(), 'data-card-plan-acquire'));
     }
 
-    public function test_buy_perks_final_summary_uses_the_membership_profile_name(): void
+    public function test_card_purchase_preview_uses_profile_name_and_shared_plan_labels(): void
     {
         $user = $this->makeUser();
         $profile = $this->createProfile($user);
         $profile->update(['contact_name' => 'Profile Buyer']);
-        $this->createPlan();
+        $plan = $this->createPlan();
 
-        $this->signIn($user)->get(route('user.membership'))
+        $response = $this->signIn($user)
+            ->getJson(route('user.membership.card-purchase-preview', ['membershipPlan' => $plan->id]));
+
+        $response->assertOk()
+            ->assertJsonPath('buyer_name', 'Profile Buyer')
+            ->assertJsonPath('card.discount_label', '15% off')
+            ->assertJsonPath('card.validity_label', '30 days from payment')
+            ->assertJsonPath('card.plan_price_label', '₱500.00')
+            ->assertJsonPath('credits.available_balance', 0)
+            ->assertJsonPath('credits.applied', 0)
+            ->assertJsonPath('amount_due', 500)
+            ->assertJsonPath('use_credits', true);
+
+        $qrSvg = base64_decode($response->json('card.qr_svg_base64'), true);
+        $this->assertIsString($qrSvg);
+        $this->assertStringContainsString('<svg', $qrSvg);
+    }
+
+    public function test_card_purchase_preview_quotes_given_and_reserved_credits_without_writing(): void
+    {
+        $user = $this->makeUser();
+        $this->createProfile($user);
+        $plan = $this->createPlan();
+        $wallet = CreditWallet::create([
+            'user_id' => $user->user_id,
+            'given_balance' => 100,
+            'reserved_balance' => 50,
+        ]);
+
+        $this->signIn($user)
+            ->getJson(route('user.membership.card-purchase-preview', [
+                'membershipPlan' => $plan->id,
+                'use_credits' => 1,
+            ]))
             ->assertOk()
-            ->assertSee('Final summary')
-            ->assertSee('Profile Buyer')
-            ->assertSee('Confirm and pay')
-            ->assertSee('data-card-plan-confirm', false)
-            ->assertSee('disabled', false);
+            ->assertJsonPath('credits.available_balance_label', '₱150.00')
+            ->assertJsonPath('credits.given_used', 100)
+            ->assertJsonPath('credits.reserved_used', 50)
+            ->assertJsonPath('credits.applied', 150)
+            ->assertJsonPath('amount_due', 350)
+            ->assertJsonPath('payment_available', true);
+
+        $this->getJson(route('user.membership.card-purchase-preview', [
+            'membershipPlan' => $plan->id,
+            'use_credits' => 0,
+        ]))
+            ->assertOk()
+            ->assertJsonPath('credits.available_balance', 150)
+            ->assertJsonPath('credits.applied', 0)
+            ->assertJsonPath('amount_due', 500)
+            ->assertJsonPath('use_credits', false);
+
+        $this->assertSame(100, (int) $wallet->fresh()->given_balance);
+        $this->assertSame(50, (int) $wallet->fresh()->reserved_balance);
+        $this->assertDatabaseCount('credit_transactions', 0);
+        $this->assertDatabaseCount('credit_payment_holds', 0);
+        $this->assertDatabaseCount('memberships', 0);
+    }
+
+    public function test_card_purchase_preview_supports_a_zero_total_without_creating_a_membership(): void
+    {
+        $user = $this->makeUser();
+        $this->createProfile($user);
+        $plan = $this->createPlan(['price' => 500]);
+        CreditWallet::create([
+            'user_id' => $user->user_id,
+            'given_balance' => 600,
+            'reserved_balance' => 0,
+        ]);
+
+        $this->signIn($user)
+            ->getJson(route('user.membership.card-purchase-preview', ['membershipPlan' => $plan->id]))
+            ->assertOk()
+            ->assertJsonPath('credits.applied', 500)
+            ->assertJsonPath('amount_due', 0)
+            ->assertJsonPath('payment_available', true);
+
+        $this->assertDatabaseCount('memberships', 0);
+        $this->assertDatabaseCount('credit_transactions', 0);
+    }
+
+    public function test_card_preview_preserves_centavo_price_and_warns_when_credit_remainder_is_below_qr_minimum(): void
+    {
+        $user = $this->makeUser();
+        $this->createProfile($user);
+        $plan = $this->createPlan(['price' => 500.50]);
+        CreditWallet::create([
+            'user_id' => $user->user_id,
+            'given_balance' => 500,
+            'reserved_balance' => 0,
+        ]);
+
+        $this->signIn($user)
+            ->getJson(route('user.membership.card-purchase-preview', ['membershipPlan' => $plan->id]))
+            ->assertOk()
+            ->assertJsonPath('card.plan_price_label', '₱500.50')
+            ->assertJsonPath('card.checkout_price_label', '₱500.50')
+            ->assertJsonPath('card.price_rounding_note', 'Credits are applied in whole-peso increments.')
+            ->assertJsonPath('credits.applied', 500)
+            ->assertJsonPath('amount_due', 0.5)
+            ->assertJsonPath('amount_due_label', '₱0.50')
+            ->assertJsonPath('payment_available', false);
+    }
+
+    public function test_card_purchase_preview_rejects_guests_nonmembers_and_admin_view_as(): void
+    {
+        $plan = $this->createPlan();
+        $previewUrl = route('user.membership.card-purchase-preview', ['membershipPlan' => $plan->id]);
+
+        $this->get($previewUrl)->assertRedirect(route('login'));
+
+        $user = $this->makeUser();
+        $this->signIn($user)->getJson($previewUrl)
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Join as a member before viewing card purchase details.');
+
+        $admin = $this->makeUser('admin');
+        $this->signIn($admin, ['view_as' => 'customer'])->getJson($previewUrl)
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Switch back to your own account to view card purchase details.');
+    }
+
+    public function test_admin_view_as_sees_card_details_without_an_acquire_action(): void
+    {
+        $admin = $this->makeUser('admin');
+        $this->createProfile($admin);
+        $this->createPlan(['name' => 'View-as card']);
+
+        $this->signIn($admin, ['view_as' => 'customer'])
+            ->get(route('user.membership'))
+            ->assertOk()
+            ->assertSee('View-as card')
+            ->assertSee('Purchases are unavailable in Switch access.')
+            ->assertDontSee('data-card-plan-acquire', false)
+            ->assertDontSee('data-card-plan-confirm', false);
+    }
+
+    public function test_card_purchase_preview_rejects_non_sellable_plans(): void
+    {
+        $user = $this->makeUser();
+        $this->createProfile($user);
+        $unavailablePlans = [
+            ['name' => 'Fixed discount card', 'discount_type' => 'fixed', 'discount_percent' => 0],
+            ['name' => 'Free card', 'price' => 0],
+            ['name' => 'Inactive card', 'status' => 'inactive'],
+            ['name' => 'Expired card', 'expiry_date' => now('Asia/Manila')->subDay()->toDateString()],
+            ['name' => 'Coupon plan', 'type' => 'coupon'],
+        ];
+
+        foreach ($unavailablePlans as $attributes) {
+            $plan = $this->createPlan($attributes);
+            $this->signIn($user)
+                ->getJson(route('user.membership.card-purchase-preview', ['membershipPlan' => $plan->id]))
+                ->assertUnprocessable()
+                ->assertJsonPath('message', 'This Card plan is not available for online purchase.');
+        }
     }
 
     public function test_member_perks_modal_shows_empty_state_when_no_card_plans_exist(): void

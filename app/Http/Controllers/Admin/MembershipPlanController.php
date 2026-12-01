@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreMembershipPlanRequest;
 use App\Models\MembershipPlan;
 use App\Support\MembershipPlanExpiry;
+use App\Support\MembershipPlanQrPayload;
 use App\Support\QrCodeGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -195,16 +196,7 @@ class MembershipPlanController extends Controller
 
     private function qrPayload(array $membership): string
     {
-        return json_encode([
-            'type' => $membership['type'] ?? null,
-            'title' => $membership['title'],
-            'description' => $membership['description'],
-            'price' => $membership['price'],
-            'discount_type' => $membership['discount_type'],
-            'discount_value' => $membership['discount_value'],
-            'players' => $membership['players'],
-            'expiry_date' => $membership['expiry_date'],
-        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        return MembershipPlanQrPayload::encode($membership);
     }
 
     private function store(StoreMembershipPlanRequest $request, string $indexRoute): RedirectResponse
