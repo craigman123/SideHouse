@@ -1275,6 +1275,7 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
 #courtBlockDetailsPanel .court-block-record-results-row { margin-bottom: var(--s3); }
 #courtBlockDetailsPanel .court-block-record-results-trigger {
     display: block;
+    margin: var(--s3) 0;
     width: 100%;
     min-height: 48px;
     box-sizing: border-box;
