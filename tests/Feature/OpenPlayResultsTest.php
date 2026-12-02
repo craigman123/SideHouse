@@ -356,6 +356,61 @@ class OpenPlayResultsTest extends TestCase
         $this->assertNotNull($preview->json('result.open_play_date'));
     }
 
+    public function test_finalized_leaderboard_orders_placements_and_lists_unplaced_players(): void
+    {
+        config(['open_play_ranks.minimum_tokens_for_placement' => 3]);
+        $staff = $this->actor();
+        $member = $this->actor('user');
+        $profile = $this->profile($member);
+        $result = $this->makeResult($staff);
+        $champion = $this->player($result, $member, 9, 4, profile: $profile);
+        $guestRunner = $this->player($result, null, 8, 2, 'Guest Runner');
+        $higherWinTie = $this->player($result, $this->actor('user'), 7, 0);
+        $lowerWinTie = $this->player($result, $this->actor('user'), 7, 1);
+        $unplaced = $this->player($result, null, 2, 0, 'No placement');
+        $service = app(OpenPlayResultService::class);
+        $service->adjustTokens($result, $higherWinTie, 1, 'Recorded bonus.', $staff);
+        $service->adjustTokens($result, $lowerWinTie, 1, 'Recorded bonus.', $staff);
+        $service->finalize($result, $staff);
+        $this->signInForRole($staff, 'staff');
+
+        $response = $this->getJson(role_route('admin.open-play-results.show-result', [
+            'openPlayResult' => $result->id,
+        ]))->assertOk();
+
+        $this->assertSame(
+            [$champion->id, $guestRunner->id, $higherWinTie->id, $lowerWinTie->id],
+            array_column($response->json('result.leaderboard.ranked'), 'id'),
+        );
+        $this->assertSame([9, 8, 8, 8], array_column($response->json('result.leaderboard.ranked'), 'effective_tokens'));
+        $this->assertSame([9, 8, 7, 7], array_column($response->json('result.leaderboard.ranked'), 'wins'));
+        $this->assertSame([4, 2, 0, 1], array_column($response->json('result.leaderboard.ranked'), 'losses'));
+        $this->assertSame([$unplaced->id], array_column($response->json('result.leaderboard.also_played'), 'id'));
+        $this->assertSame('guest', $response->json('result.leaderboard.ranked.1.player_type'));
+        $this->assertSame('intermediate', $response->json('result.leaderboard.ranked.0.level_after'));
+    }
+
+    public function test_customers_and_guests_cannot_read_finalized_leaderboards(): void
+    {
+        $staff = $this->actor();
+        $result = $this->makeResult($staff);
+        $this->player($result, null, 1, 0, 'Guest Player');
+        app(OpenPlayResultService::class)->finalize($result, $staff);
+        $this->signInForRole($staff, 'staff');
+        $url = role_route('admin.open-play-results.show-result', [
+            'openPlayResult' => $result->id,
+        ]);
+        $customer = $this->actor('user');
+        Auth::shouldUse('web');
+        $this->actingAs($customer, 'web');
+        $this->getJson($url)->assertUnauthorized();
+
+        Auth::logout();
+        $this->app['auth']->forgetGuards();
+        Auth::shouldUse('web');
+        $this->getJson($url)->assertUnauthorized();
+    }
+
     public function test_any_court_label_and_snapshot_survive_deleting_the_calendar_block(): void
     {
         $staff = $this->actor();

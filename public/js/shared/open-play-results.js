@@ -3,9 +3,11 @@
 
     const workspace = document.getElementById('bookingsWorkspace');
     const overlay = document.querySelector('[data-open-play-results-overlay]');
-    if (!overlay) return;
+    const standingsOverlay = document.querySelector('[data-open-play-standings-overlay]');
+    if (!overlay || !standingsOverlay) return;
 
     const dialog = overlay.querySelector('[role="dialog"]');
+    const standingsDialog = standingsOverlay.querySelector('[role="dialog"]');
     const playersHost = overlay.querySelector('[data-results-players]');
     const message = overlay.querySelector('[data-results-message]');
     const memberOptions = overlay.querySelector('[data-results-member-options]');
@@ -20,6 +22,7 @@
     );
     const storeUrl = workspace?.dataset.openPlayResultsStoreUrlTemplate;
     const showUrl = workspace?.dataset.openPlayResultsShowUrlTemplate;
+    const showResultUrl = workspace?.dataset.openPlayResultsShowResultUrlTemplate;
     const draftUrl = workspace?.dataset.openPlayResultsDraftUrlTemplate;
     const memberSearchUrl = workspace?.dataset.openPlayResultsMemberSearchUrl;
     const accountUrl = workspace?.dataset.openPlayResultsAccountUrlTemplate;
@@ -42,6 +45,8 @@
     let correctionMode = false;
     let selectedBlockId = null;
     let previousFocus = null;
+    let standingsOpener = null;
+    let checkingResults = false;
     let finalizeTimer = null;
 
     class RequestError extends Error {
@@ -84,6 +89,44 @@
         if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
         if (end <= start) end += 24 * 60 * 60 * 1000;
         return { start, end };
+    }
+
+    function formatManilaDate(date) {
+        const timestamp = parseManilaDateTime(date, '00:00');
+        if (!Number.isFinite(timestamp)) return String(date || '');
+        return new Intl.DateTimeFormat('en-US', {
+            weekday: 'short',
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+            timeZone: 'Asia/Manila',
+        }).format(timestamp);
+    }
+
+    function formatManilaTime(date, time) {
+        const timestamp = parseManilaDateTime(date, time);
+        if (!Number.isFinite(timestamp)) return String(time || '').slice(0, 5);
+        return new Intl.DateTimeFormat('en-US', {
+            hour: 'numeric',
+            minute: '2-digit',
+            timeZone: 'Asia/Manila',
+        }).format(timestamp);
+    }
+
+    function formatManilaTimestamp(value) {
+        const timestamp = Date.parse(value || '');
+        if (!Number.isFinite(timestamp)) return '';
+        return new Intl.DateTimeFormat('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+            timeZone: 'Asia/Manila',
+        }).format(timestamp);
+    }
+
+    function formatPlayMeta(play) {
+        const court = String(play.court_label || '').trim() || 'Any court';
+        return `${formatManilaDate(play.open_play_date)} · ${formatManilaTime(play.open_play_date, play.start_time)} - ${formatManilaTime(play.open_play_date, play.end_time)} · ${court}`;
     }
 
     function playTimeStatus(schedule, serverTime) {
@@ -741,11 +784,150 @@
         }
     }
 
+    function placementLabel(placement) {
+        const number = Number(placement);
+        const suffix = number % 100 >= 11 && number % 100 <= 13
+            ? 'th'
+            : number % 10 === 1 ? 'st' : number % 10 === 2 ? 'nd' : number % 10 === 3 ? 'rd' : 'th';
+        return `${number}${suffix}`;
+    }
+
+    function playerTypeLabel(player) {
+        if (player.is_member_at_entry) return 'Member';
+        return player.player_type === 'guest' ? 'Guest' : 'Non-member account';
+    }
+
+    function playerLevelNote(player, levelOrder) {
+        if (!player.is_member_at_entry || !player.level_before || !player.level_after
+            || player.level_before === player.level_after) return '';
+        const levelName = String(player.level_after)
+            .replace(/_/g, ' ')
+            .replace(/\b\w/g, (letter) => letter.toUpperCase());
+        const beforeIndex = levelOrder.indexOf(player.level_before);
+        const afterIndex = levelOrder.indexOf(player.level_after);
+        return afterIndex > beforeIndex ? `Promoted to ${levelName}` : `Level changed to ${levelName}`;
+    }
+
+    function renderStandingsRow(player, ranked, levelOrder) {
+        const row = document.createElement('tr');
+        const placement = Number(player.placement);
+        if (ranked && placement >= 1 && placement <= 3) {
+            row.classList.add(`open-play-standings-row--${['first', 'second', 'third'][placement - 1]}`);
+        }
+
+        const placeCell = document.createElement('td');
+        const placeLabel = document.createElement('span');
+        placeLabel.className = 'open-play-standings-place';
+        if (ranked && placement >= 1) {
+            if (placement <= 3) {
+                const medal = document.createElement('span');
+                medal.className = 'open-play-standings-medal';
+                medal.setAttribute('aria-hidden', 'true');
+                medal.textContent = ['🏆', '🥈', '🥉'][placement - 1];
+                placeLabel.append(medal);
+            }
+            placeLabel.append(document.createTextNode(placementLabel(placement)));
+        } else {
+            placeLabel.textContent = 'No placement';
+        }
+        placeCell.append(placeLabel);
+
+        const playerCell = document.createElement('td');
+        const name = document.createElement('span');
+        name.className = 'open-play-standings-player-name';
+        name.textContent = player.display_name || 'Player';
+        playerCell.append(name);
+        const levelNote = playerLevelNote(player, levelOrder);
+        if (levelNote) {
+            const promotion = document.createElement('span');
+            promotion.className = 'open-play-standings-promotion';
+            promotion.textContent = levelNote;
+            playerCell.append(promotion);
+        }
+
+        const typeCell = document.createElement('td');
+        typeCell.textContent = playerTypeLabel(player);
+        const winsCell = document.createElement('td');
+        winsCell.textContent = String(Number(player.wins) || 0);
+        const lossesCell = document.createElement('td');
+        lossesCell.textContent = String(Number(player.losses) || 0);
+        const tokensCell = document.createElement('td');
+        tokensCell.textContent = String(Number(player.effective_tokens) || 0);
+        row.append(placeCell, playerCell, typeCell, winsCell, lossesCell, tokensCell);
+        return row;
+    }
+
+    function renderStandings(payload, trigger) {
+        const standings = payload.result;
+        if (standings.status !== 'finalized') {
+            throw new RequestError('Finalized standings are not available for this open play.');
+        }
+
+        const leaderboard = standings.leaderboard || {};
+        const ranked = Array.isArray(leaderboard.ranked) ? leaderboard.ranked : [];
+        const alsoPlayed = Array.isArray(leaderboard.also_played) ? leaderboard.also_played : [];
+        const hasPlayers = ranked.length + alsoPlayed.length > 0;
+        const levelOrder = Array.isArray(standings.level_order) ? standings.level_order : [];
+        standingsOverlay.querySelector('[data-standings-title]').textContent =
+            standings.open_play_title || 'Open play leaderboard';
+        standingsOverlay.querySelector('[data-standings-meta]').textContent = formatPlayMeta(standings);
+        const finalizedDate = formatManilaTimestamp(standings.finalized_at);
+        standingsOverlay.querySelector('[data-standings-finalized]').textContent =
+            finalizedDate ? `Finalized · ${finalizedDate}` : 'Finalized';
+        standingsOverlay.querySelector('[data-standings-empty]').hidden = hasPlayers;
+        standingsOverlay.querySelector('[data-standings-ranked-section]').hidden = ranked.length === 0;
+        standingsOverlay.querySelector('[data-standings-also-section]').hidden = alsoPlayed.length === 0;
+        const rankedBody = standingsOverlay.querySelector('[data-standings-ranked]');
+        const alsoBody = standingsOverlay.querySelector('[data-standings-also]');
+        rankedBody.replaceChildren(...ranked.map((player) => renderStandingsRow(player, true, levelOrder)));
+        alsoBody.replaceChildren(...alsoPlayed.map((player) => renderStandingsRow(player, false, levelOrder)));
+        standingsOpener = trigger;
+        standingsOverlay.hidden = false;
+        standingsDialog.focus();
+    }
+
+    async function checkResults(blockId, trigger) {
+        if (checkingResults) return;
+        checkingResults = true;
+        trigger.disabled = true;
+        try {
+            const payload = await requestJson(url(showUrl, { BLOCK: blockId }));
+            const serverTime = Date.parse(payload.result?.server_now || '');
+            const schedule = playSchedule(payload.result);
+            if (!Number.isFinite(serverTime) || !schedule) {
+                throw new RequestError('Open play time could not be verified. Please try again.', {}, 502);
+            }
+            syncServerClock(payload.result.server_now);
+            const action = resultsActionFor(
+                playTimeStatus(schedule, serverTime),
+                payload.result.status,
+            );
+
+            if (action === 'future') {
+                showCountdownToast(schedule.start);
+                return;
+            }
+            const toast = resultsToastFor(action);
+            if (toast) {
+                showToast(toast, 'success');
+                return;
+            }
+            if (action !== 'standings') return;
+
+            const finalized = await requestJson(url(showResultUrl, { RESULT: payload.result.id }));
+            renderStandings(finalized, trigger);
+        } catch (error) {
+            showToast(error.message || 'Could not load open-play results.', 'error');
+        } finally {
+            trigger.disabled = false;
+            checkingResults = false;
+        }
+    }
+
     function render() {
         if (!result) return;
         overlay.querySelector('[data-results-title]').textContent = result.open_play_title || 'Open play results';
-        overlay.querySelector('[data-results-meta]').textContent =
-            `${result.open_play_date} · ${result.start_time}–${result.end_time} · ${result.court_label}`;
+        overlay.querySelector('[data-results-meta]').textContent = formatPlayMeta(result);
         const readOnlyBanner = overlay.querySelector('[data-results-read-only]');
         const serverMessage = overlay.dataset.readOnlyMessage || '';
         readOnlyBanner.hidden = !writeDisabled;
@@ -842,19 +1024,9 @@
                     throw new RequestError('Open play time could not be verified. Please try again.', {}, 502);
                 }
                 syncServerClock(payload.result.server_now);
-                return { payload, schedule, status: playTimeStatus(schedule, serverTime) };
+                return payload;
             },
-            ({ payload, schedule, status }) => {
-                const action = resultsActionFor(status, payload.result.status);
-                if (action === 'future') {
-                    selectedBlockId = null;
-                    previousFocus = null;
-                    showCountdownToast(schedule.start);
-                    return;
-                }
-
-                const toast = resultsToastFor(action);
-                if (toast) showToast(toast, 'success');
+            (payload) => {
                 overlay.hidden = false;
                 dialog.focus();
                 setResult(payload);
@@ -876,6 +1048,13 @@
             finalizeTimer = null;
         }
         if (previousFocus?.isConnected) previousFocus.focus();
+    }
+
+    function closeStandings() {
+        if (standingsOverlay.hidden) return;
+        standingsOverlay.hidden = true;
+        if (standingsOpener?.isConnected) standingsOpener.focus();
+        standingsOpener = null;
     }
 
     function refreshResult() {
@@ -938,11 +1117,17 @@
     }
 
     document.addEventListener('click', (event) => {
-        const trigger = event.target.closest('#courtBlockResultsOpen');
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target) return;
+        const trigger = target.closest('#courtBlockResultsOpen, #courtBlockRecordResultsOpen');
         if (!trigger || trigger.hidden || trigger.disabled) return;
         event.preventDefault();
         event.stopPropagation();
-        openOverlay(trigger.dataset.courtBlockId, trigger);
+        if (trigger.id === 'courtBlockRecordResultsOpen') {
+            openOverlay(trigger.dataset.courtBlockId, trigger);
+        } else {
+            checkResults(trigger.dataset.courtBlockId, trigger);
+        }
     });
 
     overlay.addEventListener('click', (event) => {
@@ -1203,6 +1388,36 @@
         if (focusable.length === 0) {
             event.preventDefault();
             dialog.focus();
+        } else if (event.shiftKey && document.activeElement === focusable[0]) {
+            event.preventDefault();
+            focusable[focusable.length - 1].focus();
+        } else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) {
+            event.preventDefault();
+            focusable[0].focus();
+        }
+    }, true);
+
+    standingsOverlay.addEventListener('click', (event) => {
+        if (event.target === standingsOverlay || event.target.closest('[data-standings-close]')) {
+            closeStandings();
+        }
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (standingsOverlay.hidden) return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            closeStandings();
+            return;
+        }
+        if (event.key !== 'Tab') return;
+        const focusable = Array.from(standingsDialog.querySelectorAll(
+            'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        )).filter((item) => !item.hidden && !item.closest('[hidden]'));
+        if (focusable.length === 0) {
+            event.preventDefault();
+            standingsDialog.focus();
         } else if (event.shiftKey && document.activeElement === focusable[0]) {
             event.preventDefault();
             focusable[focusable.length - 1].focus();

@@ -37,6 +37,7 @@
          data-block-delete-url-template="{{ role_route('admin.blocks.destroy', ['block' => '__ID__']) }}"
          data-open-play-results-store-url-template="{{ role_route('admin.open-play-results.store', ['courtBlock' => '__BLOCK__']) }}"
          data-open-play-results-show-url-template="{{ role_route('admin.open-play-results.show', ['courtBlock' => '__BLOCK__']) }}"
+         data-open-play-results-show-result-url-template="{{ role_route('admin.open-play-results.show-result', ['openPlayResult' => '__RESULT__']) }}"
          data-open-play-results-draft-url-template="{{ role_route('admin.open-play-results.draft.update', ['openPlayResult' => '__RESULT__']) }}"
          data-open-play-results-member-search-url="{{ role_route('admin.open-play-results.members.search') }}"
          data-open-play-results-account-url-template="{{ role_route('admin.open-play-results.players.account', ['openPlayResult' => '__RESULT__', 'player' => '__PLAYER__']) }}"
@@ -368,6 +369,12 @@
                     <p id="courtBlockPlayersEmpty" class="court-block-player-empty"></p>
                 </section>
                 <p class="court-past-edit-note" id="courtBlockPastNote" hidden>Past calendar events are read-only except for notes.</p>
+                <div class="court-block-record-results-row" hidden>
+                    <button type="button" class="court-block-record-results-trigger" id="courtBlockRecordResultsOpen"
+                            data-court-block-id="" aria-haspopup="dialog" aria-controls="openPlayResultsDialog" hidden>
+                        Record results
+                    </button>
+                </div>
                 <div class="court-block-modal-actions">
                     <button type="button" class="court-block-secondary btn-ghost-danger" id="courtBlockDetailsClose">Close</button>
                     <button type="button" class="court-block-primary" id="courtBlockResultsOpen" hidden>Results</button>
@@ -544,7 +551,7 @@
     </div>
 
     <div class="open-play-results-overlay" data-open-play-results-overlay hidden>
-        <section class="open-play-results-dialog" role="dialog" aria-modal="true" aria-labelledby="openPlayResultsTitle" tabindex="-1">
+        <section class="open-play-results-dialog" id="openPlayResultsDialog" role="dialog" aria-modal="true" aria-labelledby="openPlayResultsTitle" tabindex="-1">
             <header class="open-play-results-header">
                 <div>
                     <p class="court-board-eyebrow">Open play</p>
@@ -602,6 +609,63 @@
                 <button type="button" class="court-block-primary" data-results-submit-correction hidden>Submit correction</button>
                 <button type="button" class="court-block-primary" data-results-correct hidden>Correct</button>
             </footer>
+        </section>
+    </div>
+
+    <div class="open-play-standings-overlay" data-open-play-standings-overlay hidden>
+        <section class="open-play-standings-dialog" role="dialog" aria-modal="true"
+                 aria-labelledby="openPlayStandingsTitle" tabindex="-1">
+            <header class="open-play-standings-header">
+                <div>
+                    <p class="court-board-eyebrow">Open play leaderboard</p>
+                    <h2 id="openPlayStandingsTitle" data-standings-title></h2>
+                    <p class="open-play-results-meta" data-standings-meta></p>
+                </div>
+                <span class="open-play-standings-finalized" data-standings-finalized></span>
+                <button type="button" class="court-block-modal-close btn-ghost-danger"
+                        data-standings-close aria-label="Close leaderboard">&times;</button>
+            </header>
+            <p class="open-play-standings-empty" data-standings-empty role="status" hidden>
+                No players were recorded for this open play.
+            </p>
+            <section data-standings-ranked-section aria-labelledby="openPlayStandingsRankedTitle">
+                <h3 id="openPlayStandingsRankedTitle">Leaderboard</h3>
+                <div class="open-play-standings-table-wrap" role="region" tabindex="0"
+                     aria-label="Ranked leaderboard table">
+                    <table class="open-play-standings-table" aria-label="Finalized open-play leaderboard">
+                        <thead>
+                            <tr>
+                                <th scope="col">Place</th>
+                                <th scope="col">Player</th>
+                                <th scope="col">Type</th>
+                                <th scope="col">Wins</th>
+                                <th scope="col">Losses</th>
+                                <th scope="col">Tokens</th>
+                            </tr>
+                        </thead>
+                        <tbody data-standings-ranked></tbody>
+                    </table>
+                </div>
+            </section>
+            <section data-standings-also-section aria-labelledby="openPlayStandingsAlsoTitle" hidden>
+                <h3 id="openPlayStandingsAlsoTitle">Also played</h3>
+                <div class="open-play-standings-table-wrap" role="region" tabindex="0"
+                     aria-label="Also played table">
+                    <table class="open-play-standings-table" aria-label="Players without a placement">
+                        <thead>
+                            <tr>
+                                <th scope="col">Place</th>
+                                <th scope="col">Player</th>
+                                <th scope="col">Type</th>
+                                <th scope="col">Wins</th>
+                                <th scope="col">Losses</th>
+                                <th scope="col">Tokens</th>
+                            </tr>
+                        </thead>
+                        <tbody data-standings-also></tbody>
+                    </table>
+                </div>
+            </section>
         </section>
     </div>
 

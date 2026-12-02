@@ -1272,6 +1272,35 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
     color: var(--text-muted);
     cursor: wait;
 }
+#courtBlockDetailsPanel .court-block-record-results-row { margin-bottom: var(--s3); }
+#courtBlockDetailsPanel .court-block-record-results-trigger {
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    box-sizing: border-box;
+    padding: var(--s2) var(--s4);
+    border: 1px solid var(--brand);
+    border-radius: var(--r-lg);
+    background: var(--brand);
+    color: var(--text);
+    font: var(--font-weight-button) var(--font-size-button)/1.2 var(--font-family);
+    cursor: pointer;
+    transition: color 150ms ease, background 150ms ease, border-color 150ms ease;
+}
+#courtBlockDetailsPanel .court-block-record-results-trigger:hover:not(:disabled) {
+    border-color: var(--brand-hover);
+    background: var(--brand-hover);
+}
+#courtBlockDetailsPanel .court-block-record-results-trigger:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+}
+#courtBlockDetailsPanel .court-block-record-results-trigger:disabled {
+    border-color: var(--border);
+    background: var(--surface-2);
+    color: var(--text-muted);
+    cursor: wait;
+}
 #courtBlockDetailsNotes { white-space: pre-wrap; color: var(--text-muted); }
 .court-block-delete-confirm-overlay[hidden],
 .court-block-delete-confirm-overlay [hidden] { display: none !important; }
@@ -1807,6 +1836,117 @@ html[data-theme="light"] {
 .open-play-results-actions { flex-wrap: wrap; }
 .open-play-results-dialog[aria-busy="true"] { cursor: progress; }
 
+.open-play-standings-overlay[hidden],
+.open-play-standings-overlay [hidden] { display: none !important; }
+.open-play-standings-overlay {
+    position: fixed;
+    z-index: 1250;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    overflow-y: auto;
+    padding: var(--s4);
+    background: color-mix(in srgb, var(--bg) 76%, transparent);
+}
+.open-play-standings-dialog {
+    position: relative;
+    display: grid;
+    gap: var(--s4);
+    width: min(920px, 100%);
+    max-height: min(94vh, 960px);
+    overflow: auto;
+    box-sizing: border-box;
+    padding: var(--s6);
+    border: 1px solid transparent;
+    border-radius: var(--r-lg);
+    background-image: linear-gradient(var(--surface), var(--surface)), var(--brand-grad);
+    background-origin: border-box;
+    background-clip: padding-box, border-box;
+    color: var(--text);
+    box-shadow: 0 18px 60px color-mix(in srgb, var(--bg) 80%, transparent);
+}
+.open-play-standings-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--s4);
+    min-width: 0;
+    padding-right: var(--s7);
+}
+.open-play-standings-dialog > section { min-width: 0; max-width: 100%; }
+.open-play-standings-header h2,
+.open-play-standings-dialog h3 { margin: 0 0 var(--s2); }
+.open-play-standings-header .open-play-results-meta { margin: 0; }
+.open-play-standings-finalized {
+    flex: 0 0 auto;
+    padding: var(--s2) var(--s3);
+    border: 1px solid var(--brand);
+    border-radius: var(--r-pill);
+    background: color-mix(in srgb, var(--brand) 14%, var(--surface));
+    color: var(--text);
+    font-size: var(--font-size-small);
+    font-weight: 600;
+}
+.open-play-standings-table-wrap {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+}
+.open-play-standings-table {
+    width: 100%;
+    min-width: 680px;
+    border-collapse: collapse;
+    background: var(--surface);
+}
+.open-play-standings-table th,
+.open-play-standings-table td {
+    padding: var(--s3);
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+}
+.open-play-standings-table th {
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+    font-weight: 600;
+}
+.open-play-standings-table tbody tr:last-child td { border-bottom: 0; }
+.open-play-standings-table tbody tr:is(.open-play-standings-row--first, .open-play-standings-row--second, .open-play-standings-row--third) {
+    background: color-mix(in srgb, var(--brand) 9%, var(--surface));
+}
+.open-play-standings-place {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s2);
+    white-space: nowrap;
+    font-weight: 700;
+}
+.open-play-standings-medal { font-size: 1.1em; }
+.open-play-standings-player-name { display: block; font-weight: 600; }
+.open-play-standings-promotion {
+    display: block;
+    margin-top: var(--s1);
+    color: var(--brand);
+    font-size: var(--font-size-small);
+}
+.open-play-standings-empty {
+    margin: 0;
+    padding: var(--s5);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+    text-align: center;
+}
+.open-play-standings-dialog :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 3px;
+}
+
 .receipt-check-overlay[hidden],
 .receipt-check-overlay [hidden] { display: none !important; }
 .receipt-check-overlay {
@@ -2048,6 +2188,10 @@ html[data-theme="light"] {
     .open-play-results-overlay { padding: var(--s2); }
     .open-play-results-dialog { max-height: 96vh; padding: var(--s4); }
     .open-play-results-header { padding-right: var(--s6); }
+    .open-play-standings-overlay { padding: var(--s2); }
+    .open-play-standings-dialog { max-height: 96vh; padding: var(--s4); }
+    .open-play-standings-header { display: grid; padding-right: var(--s6); }
+    .open-play-standings-finalized { justify-self: start; }
     .open-play-results-player-fields,
     .open-play-results-inline-form { grid-template-columns: minmax(0, 1fr); }
     .open-play-results-adjustment-form { grid-template-columns: minmax(0, 1fr); }
@@ -2067,5 +2211,6 @@ html[data-theme="light"] {
 
 @media (prefers-reduced-motion: reduce) {
     .receipt-check-dialog button,
-    .receipt-check-trigger { transition: none; }
+    .receipt-check-trigger,
+    #courtBlockDetailsPanel .court-block-record-results-trigger { transition: none; }
 }

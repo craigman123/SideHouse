@@ -76,10 +76,12 @@ class AdminBookingsCalendarDataTest extends TestCase
         $bookingsWorkspace = $xpath->query('//*[@id="bookingsWorkspace"]')->item(0);
         $eventModal = $xpath->query('//*[@id="courtBlockModal"]')->item(0);
         $resultsButton = $xpath->query('//*[@id="courtBlockResultsOpen"]')->item(0);
+        $recordResultsButton = $xpath->query('//*[@id="courtBlockRecordResultsOpen"]')->item(0);
         $deleteConfirmation = $xpath->query('//*[@id="courtBlockDeleteConfirmOverlay"]')->item(0);
         $this->assertInstanceOf(\DOMElement::class, $bookingsWorkspace);
         $this->assertInstanceOf(\DOMElement::class, $eventModal);
         $this->assertInstanceOf(\DOMElement::class, $resultsButton);
+        $this->assertInstanceOf(\DOMElement::class, $recordResultsButton);
         $this->assertInstanceOf(\DOMElement::class, $deleteConfirmation);
 
         $isWithin = static function (\DOMNode $node, \DOMNode $ancestor): bool {
@@ -90,6 +92,7 @@ class AdminBookingsCalendarDataTest extends TestCase
             return false;
         };
         $this->assertTrue($isWithin($resultsButton, $eventModal));
+        $this->assertTrue($isWithin($recordResultsButton, $eventModal));
         $this->assertFalse($isWithin($resultsButton, $bookingsWorkspace));
         $this->assertFalse($isWithin($eventModal, $bookingsWorkspace));
         $this->assertGreaterThan(0, $xpath->query('//*[@id="courtMonthView"]')->length);
@@ -98,6 +101,8 @@ class AdminBookingsCalendarDataTest extends TestCase
         $this->assertGreaterThan(0, $xpath->query('//*[@id="courtBlockEditOpen"]')->length);
         $this->assertGreaterThan(0, $xpath->query('//*[@id="courtBlockDelete"]')->length);
         $this->assertGreaterThan(0, $xpath->query('//*[@id="courtBlockPlayersList"]')->length);
+        $this->assertGreaterThan(0, $xpath->query('//*[@id="courtBlockRecordResultsOpen"][@hidden]')->length);
+        $this->assertGreaterThan(0, $xpath->query('//*[@id="courtBlockDetailsPanel"]/*[contains(concat(" ", normalize-space(@class), " "), " court-block-record-results-row ")]/following-sibling::div[contains(concat(" ", normalize-space(@class), " "), " court-block-modal-actions ")]')->length);
         $this->assertGreaterThan(0, $xpath->query('//*[@id="courtBlockDeleteConfirmOverlay"]//*[@role="alertdialog"]')->length);
         $this->assertSame(
             ['Close', 'Results', 'Edit event', 'Delete event'],
@@ -119,5 +124,22 @@ class AdminBookingsCalendarDataTest extends TestCase
         $this->assertSame(today()->toDateString(), $data['blocks'][0]['block_date']);
         $this->assertSame('maintenance', $data['blocks'][0]['type']);
         $this->assertSame('09:00', $data['blocks'][0]['start_time']);
+    }
+
+    public function test_customers_cannot_render_admin_open_play_result_controls(): void
+    {
+        $customer = User::create([
+            'username' => 'calendar-customer',
+            'name' => 'Calendar Customer',
+            'email' => 'calendar-customer@example.test',
+            'password' => 'password',
+            'role' => 'user',
+        ]);
+
+        $response = $this->actingAs($customer, 'web')->get('/bookings');
+
+        $this->assertFalse($response->isSuccessful());
+        $response->assertDontSee('courtBlockRecordResultsOpen');
+        $response->assertDontSee('courtBlockResultsOpen');
     }
 }

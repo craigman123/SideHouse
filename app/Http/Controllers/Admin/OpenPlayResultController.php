@@ -67,12 +67,15 @@ class OpenPlayResultController extends Controller
         OpenPlayResultAuthorization $authorization,
     ): JsonResponse {
         $authorization->assertCanRead($request->user(), $request);
+        $result = $openPlayResult->load([
+            'players.tokenAdjustments',
+            'players.membershipProfile',
+        ]);
+        $payload = $this->resultPayload($result);
+        $payload['leaderboard'] = $this->leaderboardPayload($result, $payload['live_standings']);
 
         return response()->json([
-            'result' => $this->resultPayload($openPlayResult->load([
-                'players.tokenAdjustments',
-                'players.membershipProfile',
-            ])),
+            'result' => $payload,
         ]);
     }
 
@@ -338,6 +341,45 @@ class OpenPlayResultController extends Controller
                 'reason' => $adjustment->reason,
                 'created_by_user_id' => $adjustment->created_by_user_id,
             ])->all(),
+        ];
+    }
+
+    private function leaderboardPayload(OpenPlayResult $result, array $liveStandings): array
+    {
+        $standings = $liveStandings['players'] ?? [];
+        $players = $result->players->map(function (OpenPlayResultPlayer $player) use ($standings): array {
+            $standing = $standings[$player->id] ?? [];
+            $payload = $this->playerPayload($player);
+            $payload['effective_tokens'] = (int) ($standing['effective_tokens'] ?? $player->effective_tokens ?? 0);
+            $payload['placement'] = $standing['placement'] ?? null;
+
+            return $payload;
+        });
+
+        $ranked = $players
+            ->filter(fn (array $player) => $player['is_active'] && $player['placement'] !== null)
+            ->sort(function (array $left, array $right): int {
+                return ((int) $left['placement'] <=> (int) $right['placement'])
+                    ?: ((int) $right['effective_tokens'] <=> (int) $left['effective_tokens'])
+                    ?: ((int) $right['wins'] <=> (int) $left['wins'])
+                    ?: ((int) $left['losses'] <=> (int) $right['losses'])
+                    ?: ((int) $left['id'] <=> (int) $right['id']);
+            })
+            ->values()
+            ->all();
+
+        $alsoPlayed = $players
+            ->reject(fn (array $player) => $player['is_active'] && $player['placement'] !== null)
+            ->sort(function (array $left, array $right): int {
+                return strcmp(mb_strtolower($left['display_name']), mb_strtolower($right['display_name']))
+                    ?: ((int) $left['id'] <=> (int) $right['id']);
+            })
+            ->values()
+            ->all();
+
+        return [
+            'ranked' => $ranked,
+            'also_played' => $alsoPlayed,
         ];
     }
 

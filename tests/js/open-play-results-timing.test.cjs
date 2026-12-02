@@ -84,7 +84,6 @@ test('play status uses the server-time window for future, running, and ended eve
     assert.equal(context.timing.playTimeStatus(schedule, 1000), 'running');
     assert.equal(context.timing.playTimeStatus(schedule, 2000), 'ended');
 });
-
 test('finalized events always open standings without a timing toast', () => {
     for (const timeStatus of ['future', 'running', 'ended']) {
         const action = context.timing.resultsActionFor(timeStatus, 'finalized');
@@ -108,66 +107,28 @@ test('draft events show the running or ended toast and suppress future toasts', 
     assert.match(source, /observer\.disconnect\(\)/);
 });
 
-test('running and ended timing toasts are sent before results rendering can fail', async () => {
-    const scenarios = [
-        {
-            serverNow: '2026-12-02T15:00:00+08:00',
-            message: 'Open play is in progress. Results can be finalized after it ends.',
-        },
-        {
-            serverNow: '2026-12-02T18:00:00+08:00',
-            message: 'This open play has ended and is not finalized yet.',
-        },
-    ];
-
-    for (const scenario of scenarios) {
-        const { harness, calls } = openOverlayHarness(scenario.serverNow, 'draft', true);
-        harness.openOverlay(42, { dataset: {} });
-        await harness.request;
-        assert.ok(calls.some((call) => call.text === scenario.message && call.type === 'success'));
-        assert.ok(calls.some((call) => call.renderError === 'Results panel render failed.'));
-    }
-});
-
-test('the Results click flow covers future, running, ended, and finalized states', async () => {
+test('Record results opens the editor for future, running, ended, and finalized plays', async () => {
     const scenarios = [
         {
             serverNow: '2026-12-02T13:00:00+08:00',
             status: 'draft',
-            isOpen: false,
-            toast: null,
-            countdown: true,
         },
         {
             serverNow: '2026-12-02T15:00:00+08:00',
             status: 'draft',
-            isOpen: true,
-            toast: 'Open play is in progress. Results can be finalized after it ends.',
         },
         {
             serverNow: '2026-12-02T18:00:00+08:00',
             status: 'draft',
-            isOpen: true,
-            toast: 'This open play has ended and is not finalized yet.',
         },
-        {
-            serverNow: '2026-12-02T13:00:00+08:00',
-            status: 'finalized',
-            isOpen: true,
-            toast: null,
-        },
+        { serverNow: '2026-12-02T18:00:00+08:00', status: 'finalized' },
     ];
 
     for (const scenario of scenarios) {
         const { harness, calls } = openOverlayHarness(scenario.serverNow, scenario.status);
         harness.openOverlay(42, { dataset: {} });
         await harness.request;
-        assert.equal(harness.overlay.hidden, !scenario.isOpen);
-        assert.equal(calls.some((call) => call.countdownStart !== undefined), Boolean(scenario.countdown));
-        if (scenario.toast) {
-            assert.ok(calls.some((call) => call.text === scenario.toast && call.type === 'success'));
-        } else {
-            assert.equal(calls.some((call) => call.text), false);
-        }
+        assert.equal(harness.overlay.hidden, false);
+        assert.equal(calls.some((call) => call.text || call.countdownStart !== undefined), false);
     }
 });
