@@ -1836,8 +1836,8 @@ html[data-theme="light"] {
     height: 36px;
 }
 .receipt-check-instructions {
-    margin: 0;
-    color: var(--text-muted);
+    margin: 0 0 var(--s3) 0;
+    color: var(--danger);
 }
 .receipt-check-camera {
     overflow: hidden;
