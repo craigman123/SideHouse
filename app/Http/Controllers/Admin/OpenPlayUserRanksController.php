@@ -33,6 +33,8 @@ class OpenPlayUserRanksController extends Controller
             'layout' => $layout,
             'levels' => config('membership.skill_levels', []),
             'effectiveRole' => $role,
+            'writeDisabled' => app(\App\Services\OpenPlayResultAuthorization::class)
+                ->isAdminUsingSwitchAccess($request->user(), $request),
             'leaderboardUrl' => role_route('admin.user-ranks.data'),
             'openPlaysUrl' => role_route('admin.user-ranks.open-plays'),
             'standingsUrlTemplate' => role_route(

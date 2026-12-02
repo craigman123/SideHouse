@@ -92,6 +92,16 @@
         return 'ended';
     }
 
+    function resultsActionFor(timeStatus, resultStatus) {
+        return resultStatus === 'finalized' ? 'standings' : timeStatus;
+    }
+
+    function resultsToastFor(action) {
+        if (action === 'running') return 'Open play is in progress. Results can be finalized after it ends.';
+        if (action === 'ended') return 'This open play has ended and is not finalized yet.';
+        return null;
+    }
+
     function countdownText(startTime) {
         const remaining = Math.max(0, Math.ceil((startTime - currentServerTime()) / 1000));
         if (remaining === 0) return 'Open play starts now.';
@@ -827,7 +837,8 @@
                 return { payload, schedule, status: playTimeStatus(schedule, serverTime) };
             },
             ({ payload, schedule, status }) => {
-                if (status === 'future') {
+                const action = resultsActionFor(status, payload.result.status);
+                if (action === 'future') {
                     selectedBlockId = null;
                     previousFocus = null;
                     showCountdownToast(schedule.start);
@@ -837,11 +848,8 @@
                 overlay.hidden = false;
                 dialog.focus();
                 setResult(payload);
-                if (result.status !== 'finalized' && status === 'running') {
-                    showToast('Open play is in progress. Results can be finalized after it ends.', 'success');
-                } else if (result.status !== 'finalized' && status === 'ended') {
-                    showToast('This open play has ended and is not finalized yet.', 'success');
-                }
+                const toast = resultsToastFor(action);
+                if (toast) showToast(toast, 'success');
                 if (writeDisabled) showToast(overlay.dataset.readOnlyMessage, 'warning');
                 dialog.focus();
             },

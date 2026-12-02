@@ -114,7 +114,8 @@
         options.forEach((option, index) => {
             option.disabled = staff && index !== currentIndex + 1;
         });
-        levelChangeForm.hidden = staff && currentIndex >= options.length - 1;
+        levelChangeForm.hidden = root.dataset.writeDisabled === 'true'
+            || (staff && currentIndex >= options.length - 1);
         if (staff && currentIndex >= 0 && currentIndex < options.length - 1) {
             select.value = options[currentIndex + 1].value;
         } else {

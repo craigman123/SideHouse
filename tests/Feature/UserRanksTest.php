@@ -48,6 +48,19 @@ class UserRanksTest extends TestCase
         }
     }
 
+    public function test_admin_viewing_as_admin_sees_user_ranks_read_only(): void
+    {
+        $admin = $this->user('admin');
+        $this->signIn($admin, 'admin', [
+            GuardSessionState::key('view_as', 'admin') => 'admin',
+        ]);
+
+        $this->get(route('admin.user-ranks.index'))
+            ->assertOk()
+            ->assertSee('data-write-disabled="true"', false)
+            ->assertSee('Admin view-as is read-only.', false);
+    }
+
     public function test_customers_guests_and_admins_using_switch_access_cannot_open_user_ranks(): void
     {
         $customer = $this->user('user');
@@ -294,6 +307,17 @@ class UserRanksTest extends TestCase
         ]), [
             'skill_level' => 'advanced',
             'reason' => 'Attempted view-as write.',
+        ])->assertForbidden();
+
+        Auth::forgetGuards();
+        $this->signIn($admin, 'admin', [
+            GuardSessionState::key('view_as', 'admin') => 'admin',
+        ]);
+        $this->patchJson(route('admin.membership-profiles.skill-level.update', [
+            'membershipProfile' => $profile->id,
+        ]), [
+            'skill_level' => 'beginner',
+            'reason' => 'Attempted view-as admin write.',
         ])->assertForbidden();
         $this->assertSame('competitive', $profile->refresh()->skill_level);
     }

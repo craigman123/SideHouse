@@ -12,7 +12,6 @@ use App\Services\MembershipSkillLevelService;
 use App\Services\OpenPlayPlacementService;
 use App\Services\OpenPlayResultAuthorization;
 use App\Services\OpenPlayResultService;
-use App\Services\UserAccessService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -34,9 +33,8 @@ class OpenPlayResultController extends Controller
         OpenPlayResultAuthorization $authorization,
         OpenPlayResultService $results,
     ): JsonResponse {
-        $role = $authorization->assertCanRead($request->user(), $request);
-        $isAdminViewAs = app(UserAccessService::class)->realRole($request->user()) === 'admin'
-            && $role !== 'admin';
+        $authorization->assertCanRead($request->user(), $request);
+        $isAdminViewAs = $authorization->isAdminUsingSwitchAccess($request->user(), $request);
         $result = OpenPlayResult::query()
             ->where('court_block_id', $courtBlock->getKey())
             ->with(['players.tokenAdjustments', 'players.membershipProfile'])

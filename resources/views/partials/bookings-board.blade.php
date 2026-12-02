@@ -23,8 +23,8 @@
         $resultsAccess = app(\App\Services\UserAccessService::class);
         $resultsRole = auth()->user() ? $resultsAccess->effectiveRole(auth()->user(), request()) : '';
         $resultsAdminViewAs = auth()->user()
-            && $resultsAccess->realRole(auth()->user()) === 'admin'
-            && $resultsRole !== 'admin';
+            && app(\App\Services\OpenPlayResultAuthorization::class)
+                ->isAdminUsingSwitchAccess(auth()->user(), request());
     @endphp
 
     <div class="bookings-workspace" id="bookingsWorkspace"

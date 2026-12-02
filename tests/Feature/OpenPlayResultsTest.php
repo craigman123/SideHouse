@@ -619,7 +619,7 @@ class OpenPlayResultsTest extends TestCase
         $request = Request::create('/');
         $request->setUserResolver(fn () => $admin);
         $session = app('session')->driver();
-        $session->put(GuardSessionState::key('view_as'), 'staff');
+        $session->put(GuardSessionState::key('view_as'), 'admin');
         $request->setLaravelSession($session);
 
         try {
@@ -630,12 +630,17 @@ class OpenPlayResultsTest extends TestCase
         }
 
         $this->actingAs($admin)->withSession([
-            'view_as' => 'staff',
+            GuardSessionState::key('view_as') => 'admin',
             'mfa_passed_at' => now()->timestamp,
             'mfa_passed_user_id' => $admin->user_id,
             'access_version_user_id' => $admin->user_id,
             'access_version' => 1,
         ]);
+        $this->getJson(role_route('admin.open-play-results.show', [
+            'courtBlock' => $result->court_block_id,
+        ]))->assertOk()
+            ->assertJsonPath('write_disabled', true)
+            ->assertJsonPath('read_only_message', 'Admin view-as is read-only. Switch back to your admin view to record results.');
         $this->postJson(role_route('admin.open-play-results.finalize', [
             'openPlayResult' => $result->id,
         ]))->assertForbidden();

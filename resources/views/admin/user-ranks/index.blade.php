@@ -17,9 +17,13 @@
         data-player-url-template="{{ $playerUrlTemplate }}"
         data-change-level-url-template="{{ $changeLevelUrlTemplate }}"
         data-effective-role="{{ $effectiveRole }}"
+        data-write-disabled="{{ $writeDisabled ? 'true' : 'false' }}"
     >
         <div class="user-ranks-intro">
             <p>All-time tokens and results from finalized open plays.</p>
+            @if ($writeDisabled)
+                <p class="user-ranks-message" role="status">Admin view-as is read-only. Switch back to your admin view to change skill levels.</p>
+            @endif
         </div>
 
         <div class="user-ranks-tabs" role="tablist" aria-label="User rank views">

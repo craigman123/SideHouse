@@ -1528,7 +1528,7 @@ html[data-theme="light"] {
     position: relative;
     display: grid;
     gap: var(--s4);
-    width: min(100%, 960px);
+    width: 100%;
     max-height: min(94vh, 960px);
     overflow: auto;
     box-sizing: border-box;
@@ -1633,6 +1633,7 @@ html[data-theme="light"] {
 .open-play-results-field textarea {
     width: 100%;
     min-width: 0;
+    box-sizing: border-box;
     min-height: 48px;
     padding: var(--s2) var(--s3);
     border: 1px solid var(--border);

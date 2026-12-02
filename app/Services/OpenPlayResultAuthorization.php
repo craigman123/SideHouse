@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Support\GuardSessionState;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 
@@ -21,18 +22,33 @@ class OpenPlayResultAuthorization
         return $this->assertRole($actor, $ownerOrAdminOnly, true, $request);
     }
 
+    public function isAdminUsingSwitchAccess(User $actor, ?Request $request = null): bool
+    {
+        $request ??= request();
+
+        return app(UserAccessService::class)->realRole($actor) === 'admin'
+            && $request->hasSession()
+            && $request->session()->get(GuardSessionState::key('view_as')) !== null;
+    }
+
     private function assertRole(
         User $actor,
         bool $ownerOrAdminOnly,
         bool $write,
         ?Request $request,
     ): string {
+        $request ??= request();
         $access = app(UserAccessService::class);
         $realRole = $access->realRole($actor);
+        $isAdminViewAs = $this->isAdminUsingSwitchAccess($actor, $request);
         $effectiveRole = $access->effectiveRole($actor, $request);
 
-        if ($write && $realRole === 'admin' && $effectiveRole !== 'admin') {
-            throw new AuthorizationException('An admin using Switch access cannot change open-play results.');
+        if (
+            $write
+            && $realRole === 'admin'
+            && ($effectiveRole !== 'admin' || $isAdminViewAs)
+        ) {
+            throw new AuthorizationException('An admin using Switch access cannot make changes.');
         }
 
         if (! in_array($effectiveRole, ['staff', 'owner', 'admin'], true)) {
