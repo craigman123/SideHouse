@@ -2,37 +2,31 @@
 
 namespace App\Mail;
 
+use App\Models\Receipt;
 use App\Models\PaymentReference;
+use App\Support\QrCodeGenerator;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Collection;
+use Symfony\Component\Mime\Email;
+use Symfony\Component\Mime\Part\DataPart;
 
-/**
- * Sent once, right when a PaymentReference's confirmed_at first gets set
- * (see App\Observers\PaymentReferenceObserver). Carries every Booking
- * linked to that payment, not just one date, so a guest who booked
- * several dates in one checkout gets a single email covering all of them.
- *
- * Sends synchronously for now. Once a queue worker is actually running in
- * production, implement ShouldQueue here so a slow mail server can't hold
- * up the webhook request that triggers this.
- */
 class PaymentReceiptMail extends Mailable
 {
     use Queueable, SerializesModels;
 
+    public Receipt $receipt;
     public PaymentReference $paymentReference;
     public Collection $bookings;
+    private string $qrPng;
 
-    public function __construct(PaymentReference $paymentReference)
+    public function __construct(Receipt $receipt, Collection $bookings)
     {
-        $this->paymentReference = $paymentReference;
-        $this->bookings = $paymentReference->bookings()
-            ->with('court')
-            ->orderBy('date')
-            ->orderBy('start_time')
-            ->get();
+        $this->receipt = $receipt;
+        $this->paymentReference = $receipt->paymentReference;
+        $this->bookings = $bookings;
+        $this->qrPng = QrCodeGenerator::png($receipt->receipt_token);
     }
 
     public function build()
@@ -40,8 +34,16 @@ class PaymentReceiptMail extends Mailable
         return $this->subject('Your Payment Receipt')
             ->view('emails.mail-payment-reciept')
             ->with([
+                'receipt'          => $this->receipt,
                 'paymentReference' => $this->paymentReference,
                 'bookings'         => $this->bookings,
-            ]);
+            ])
+            ->withSymfonyMessage(function (Email $message): void {
+                $message->addPart(
+                    (new DataPart($this->qrPng, 'receipt-qr.png', 'image/png'))
+                        ->asInline()
+                        ->setContentId('receipt-qr@sidehouse')
+                );
+            });
     }
 }

@@ -2,9 +2,12 @@
 
 namespace App\Observers;
 
-use App\Mail\PaymentReceiptMail;
+use App\Jobs\SendPaymentReceiptEmail;
 use App\Models\PaymentReference;
-use Illuminate\Support\Facades\Mail;
+use App\Models\Receipt;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Fires the payment-receipt email the moment a PaymentReference becomes
@@ -23,6 +26,7 @@ class PaymentReferenceObserver
      */
 
     public bool $afterCommit = true;
+
     public function created(PaymentReference $paymentReference): void
     {
         if ($paymentReference->confirmed_at !== null) {
@@ -44,19 +48,56 @@ class PaymentReferenceObserver
 
     private function sendReceipt(PaymentReference $paymentReference): void
     {
-        // bookings.email is set by both the guest flow (from the Google-
-        // verified email) and the user flow ($user->email stored at booking
-        // time), so this lookup works for both. If it is somehow missing,
-        // log a warning and bail rather than crashing the observer.
-        $recipient = $paymentReference->bookings()->value('email');
+        $receipt = null;
+        $claimedForQueue = false;
 
-        if (! $recipient) {
-            \Log::warning('Receipt mail skipped: no booking email found', [
+        try {
+            if (! $paymentReference->bookings()->whereNotNull('email')->exists()) {
+                Log::warning('Receipt email skipped: no booking email found', [
+                    'payment_reference_id' => $paymentReference->id,
+                ]);
+                return;
+            }
+
+            $receipt = Receipt::query()->firstOrCreate(
+                ['payment_reference_id' => $paymentReference->id],
+                [
+                    'receipt_number' => 'SH-'.now('Asia/Manila')->format('Ymd').'-'.strtoupper(Str::random(8)),
+                    'receipt_token' => bin2hex(random_bytes(32)),
+                ],
+            );
+
+            if ($receipt->email_sent_at !== null || $receipt->email_queued_at !== null) {
+                return;
+            }
+
+            $claimedForQueue = Receipt::query()
+                ->whereKey($receipt->id)
+                ->whereNull('email_sent_at')
+                ->whereNull('email_queued_at')
+                ->update([
+                    'email_queued_at' => now(),
+                    'updated_at' => now(),
+                ]) === 1;
+
+            if ($claimedForQueue) {
+                SendPaymentReceiptEmail::dispatch($receipt->id);
+            }
+        } catch (Throwable $exception) {
+            if ($claimedForQueue && $receipt !== null) {
+                Receipt::query()
+                    ->whereKey($receipt->id)
+                    ->whereNull('email_sent_at')
+                    ->update([
+                        'email_queued_at' => null,
+                        'updated_at' => now(),
+                    ]);
+            }
+
+            Log::error('Receipt email could not be queued', [
                 'payment_reference_id' => $paymentReference->id,
+                'exception' => $exception::class,
             ]);
-            return;
         }
-
-        Mail::to($recipient)->send(new PaymentReceiptMail($paymentReference));
     }
 }

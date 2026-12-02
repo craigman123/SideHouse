@@ -4,87 +4,60 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Payment Receipt</title>
-    <!--[if mso]>
-    <noscript>
-        <xml>
-            <o:OfficeDocumentSettings>
-                <o:PixelsPerInch>96</o:PixelsPerInch>
-            </o:OfficeDocumentSettings>
-        </xml>
-    </noscript>
-    <![endif]-->
 </head>
-<body style="margin:0; padding:0; background-color:#0d1117; font-family:Helvetica, Arial, sans-serif;">
-
-    <!-- Outer wrapper -->
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#0d1117; padding:24px 0;">
+<body style="margin:0; padding:0; background-color:#0A0A0A; font-family:Arial, Helvetica, sans-serif;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#0A0A0A; padding:24px 12px;">
         <tr>
             <td align="center">
-
-                <!-- Card -->
-                <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px; width:100%; background-color:#161b22; border:1px solid #30363d; border-radius:16px; overflow:hidden;">
-
-                    <!-- Header -->
+                <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px; width:100%; background-color:#141414; border:1px solid #303030; border-radius:16px; overflow:hidden;">
                     <tr>
-                        <td style="background-color:#1c2128; border-bottom:1px solid #30363d; padding:24px 28px;">
+                        <td style="background-color:#101010; border-bottom:1px solid #303030; padding:24px 28px;">
                             <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
                                 <tr>
-                                    <td>
-                                        <span style="font-size:18px; font-weight:800; color:#f0f6fc;">SideHouse</span>
-                                    </td>
-                                    <td align="right">
-                                        <span style="font-size:12.5px; font-weight:700; color:#3fb950; text-transform:uppercase; letter-spacing:0.04em;">
-                                            &#10003; Payment Confirmed
-                                        </span>
+                                    <td style="font-size:18px; font-weight:800; color:#FFFFFF;">Side House Paddlers</td>
+                                    <td align="right" style="font-size:12px; font-weight:700; color:#009D57; text-transform:uppercase; letter-spacing:0.04em;">
+                                        &#10003; Payment confirmed
                                     </td>
                                 </tr>
                             </table>
                         </td>
                     </tr>
-
-                    <!-- Intro -->
                     <tr>
-                        <td style="padding:28px 28px 4px 28px;">
-                            <p style="margin:0 0 6px 0; font-size:20px; color:#f0f6fc; font-weight:800;">
+                        <td style="padding:28px 28px 8px;">
+                            <h1 style="margin:0 0 8px; font-size:22px; color:#FFFFFF;">
                                 Thanks, {{ $bookings->first()->customer_name }}!
-                            </p>
-                            <p style="margin:0; font-size:14px; color:#8b949e; line-height:1.6;">
-                                We've confirmed your payment. Here's your receipt for the record.
+                            </h1>
+                            <p style="margin:0; font-size:14px; color:#B3B3B3; line-height:1.6;">
+                                Your payment is confirmed. Keep this receipt for your records.
                             </p>
                         </td>
                     </tr>
-
-                    <!-- Payment details -->
                     <tr>
-                        <td style="padding:20px 28px 0 28px;">
-                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#1c2128; border:1px solid #30363d; border-radius:12px;">
+                        <td style="padding:20px 28px 0;">
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#101010; border:1px solid #303030; border-radius:12px;">
                                 <tr>
                                     <td style="padding:14px 18px;">
                                         <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
                                             <tr>
-                                                <td style="padding:5px 0; font-size:13px; color:#8b949e;">Reference #</td>
-                                                <td align="right" style="padding:5px 0; font-size:13px; color:#f0f6fc; font-weight:700;">
+                                                <td style="padding:5px 0; font-size:13px; color:#A0A0A0;">Receipt number</td>
+                                                <td align="right" style="padding:5px 0; font-size:13px; color:#FFFFFF; font-weight:700;">{{ $receipt->receipt_number }}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style="padding:5px 0; font-size:13px; color:#A0A0A0;">Payment method</td>
+                                                <td align="right" style="padding:5px 0; font-size:13px; color:#FFFFFF; font-weight:700;">
+                                                    {{ (float) $paymentReference->amount <= 0 ? 'CREDITS' : strtoupper($paymentReference->payment_method) }}
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td style="padding:5px 0; font-size:13px; color:#A0A0A0;">Payment reference</td>
+                                                <td align="right" style="padding:5px 0; font-size:13px; color:#FFFFFF; font-weight:700;">
                                                     {{ $paymentReference->payment_reference ?? $paymentReference->id }}
                                                 </td>
                                             </tr>
                                             <tr>
-                                                <td style="padding:5px 0; font-size:13px; color:#8b949e;">Payment method</td>
-                                                <td align="right" style="padding:5px 0; font-size:13px; color:#f0f6fc; font-weight:700;">
-                                                    {{ (float) $paymentReference->amount <= 0 ? 'CREDITS' : strtoupper($paymentReference->payment_method) }}
-                                                </td>
-                                            </tr>
-                                            @if ($paymentReference->gcash_reference_number)
-                                                <tr>
-                                                    <td style="padding:5px 0; font-size:13px; color:#8b949e;">GCash ref</td>
-                                                    <td align="right" style="padding:5px 0; font-size:13px; color:#f0f6fc; font-weight:700;">
-                                                        {{ $paymentReference->gcash_reference_number }}
-                                                    </td>
-                                                </tr>
-                                            @endif
-                                            <tr>
-                                                <td style="padding:5px 0; font-size:13px; color:#8b949e;">Confirmed on</td>
-                                                <td align="right" style="padding:5px 0; font-size:13px; color:#f0f6fc; font-weight:700;">
-                                                    {{ $paymentReference->confirmed_at->format('F j, Y g:i A') }}
+                                                <td style="padding:5px 0; font-size:13px; color:#A0A0A0;">Confirmed on</td>
+                                                <td align="right" style="padding:5px 0; font-size:13px; color:#FFFFFF; font-weight:700;">
+                                                    {{ optional($paymentReference->confirmed_at)->timezone('Asia/Manila')->format('F j, Y g:i A') ?? '—' }}
                                                 </td>
                                             </tr>
                                         </table>
@@ -93,78 +66,88 @@
                             </table>
                         </td>
                     </tr>
-
-                    <!-- Bookings -->
                     <tr>
-                        <td style="padding:24px 28px 0 28px;">
-                            <p style="margin:0 0 12px 0; font-size:12px; font-weight:700; color:#3fb950; text-transform:uppercase; letter-spacing:0.04em;">
-                                Bookings
+                        <td style="padding:24px 28px 0;">
+                            <p style="margin:0 0 12px; font-size:12px; font-weight:700; color:#009D57; text-transform:uppercase; letter-spacing:0.04em;">
+                                Booking details
                             </p>
-
                             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
                                 <tr>
-                                    <td style="padding:0 8px 8px 0; font-size:11.5px; color:#6e7681; text-transform:uppercase; letter-spacing:0.03em; border-bottom:1px solid #30363d;">Court</td>
-                                    <td style="padding:0 8px 8px 0; font-size:11.5px; color:#6e7681; text-transform:uppercase; letter-spacing:0.03em; border-bottom:1px solid #30363d;">Date &amp; Time</td>
-                                    <td align="right" style="padding:0 0 8px 0; font-size:11.5px; color:#6e7681; text-transform:uppercase; letter-spacing:0.03em; border-bottom:1px solid #30363d;">Amount</td>
+                                    <th align="left" style="padding:0 8px 8px 0; font-size:11px; color:#858585; text-transform:uppercase; border-bottom:1px solid #303030;">Court</th>
+                                    <th align="left" style="padding:0 8px 8px 0; font-size:11px; color:#858585; text-transform:uppercase; border-bottom:1px solid #303030;">Date &amp; time</th>
+                                    <th align="right" style="padding:0 0 8px; font-size:11px; color:#858585; text-transform:uppercase; border-bottom:1px solid #303030;">Amount</th>
                                 </tr>
                                 @foreach ($bookings as $booking)
                                     <tr>
-                                        <td style="padding:12px 8px 12px 0; font-size:14px; color:#f0f6fc; border-bottom:1px solid #30363d; vertical-align:top;">
-                                            {{ $booking->court->name }}
+                                        <td style="padding:12px 8px 12px 0; font-size:13px; color:#FFFFFF; border-bottom:1px solid #303030; vertical-align:top;">
+                                            {{ $booking->court?->name ?? 'Court' }}
                                         </td>
-                                        <td style="padding:12px 8px 12px 0; font-size:14px; color:#f0f6fc; border-bottom:1px solid #30363d; vertical-align:top;">
-                                            {{ $booking->date->format('M j, Y') }}<br>
-                                            <span style="color:#8b949e; font-size:12.5px;">
-                                                {{ \Carbon\Carbon::parse($booking->start_time)->format('g:i A') }}
-                                                &ndash;
-                                                {{ \Carbon\Carbon::parse($booking->end_time)->format('g:i A') }}
-                                            </span>
+                                        <td style="padding:12px 8px 12px 0; font-size:13px; color:#FFFFFF; border-bottom:1px solid #303030; vertical-align:top;">
+                                            @if ($booking->slots->isNotEmpty())
+                                                @foreach ($booking->slots as $slot)
+                                                    {{ $slot->date->format('M j, Y') }}<br>
+                                                    <span style="color:#A0A0A0; font-size:12px;">
+                                                        {{ \Carbon\Carbon::parse($slot->start_time)->format('g:i A') }}
+                                                        &ndash;
+                                                        {{ \Carbon\Carbon::parse($slot->end_time)->format('g:i A') }}
+                                                    </span>@if (!$loop->last)<br><br>@endif
+                                                @endforeach
+                                            @else
+                                                {{ $booking->date->format('M j, Y') }}<br>
+                                                <span style="color:#A0A0A0; font-size:12px;">
+                                                    {{ \Carbon\Carbon::parse($booking->start_time)->format('g:i A') }}
+                                                    &ndash;
+                                                    {{ \Carbon\Carbon::parse($booking->end_time)->format('g:i A') }}
+                                                </span>
+                                            @endif
                                         </td>
-                                        <td align="right" style="padding:12px 0 12px 0; font-size:14px; color:#f0f6fc; border-bottom:1px solid #30363d; vertical-align:top; white-space:nowrap;">
-                                            &#8369;{{ number_format($booking->amount, 2) }}
+                                        <td align="right" style="padding:12px 0; font-size:13px; color:#FFFFFF; border-bottom:1px solid #303030; vertical-align:top; white-space:nowrap;">
+                                            &#8369;{{ number_format((float) $booking->amount, 2) }}
                                         </td>
                                     </tr>
                                 @endforeach
                             </table>
                         </td>
                     </tr>
-
-                    <!-- Total -->
                     <tr>
                         <td style="padding:20px 28px;">
-                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:rgba(63,185,80,0.12); border:1px solid #238636; border-radius:12px;">
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#102219; border:1px solid #009D57; border-radius:12px;">
                                 <tr>
-                                    <td align="right" style="padding:16px 18px; font-size:22px; font-weight:800; color:#3fb950;">
-                                        @if ((float) $paymentReference->amount <= 0)
-                                            Credit covered
-                                        @else
-                                            &#8369;{{ number_format($paymentReference->amount, 2) }}
-                                        @endif
+                                    <td style="padding:14px 18px; font-size:13px; color:#D6D6D6; line-height:1.7;">
+                                        <strong style="color:#FFFFFF;">Booking total</strong>
+                                        <span style="float:right; color:#FFFFFF;">&#8369;{{ number_format((float) $bookings->sum('amount'), 2) }}</span><br>
+                                        <strong style="color:#FFFFFF;">Credits applied</strong>
+                                        <span style="float:right; color:#FFFFFF;">&#8369;{{ number_format((float) $paymentReference->given_used + (float) $paymentReference->reserved_used, 2) }}</span><br>
+                                        <span>Given credits: &#8369;{{ number_format((float) $paymentReference->given_used, 2) }}</span><br>
+                                        <span>Reserved credits: &#8369;{{ number_format((float) $paymentReference->reserved_used, 2) }}</span><br>
+                                        <strong style="color:#FFFFFF;">Cash paid</strong>
+                                        <span style="float:right; color:#009D57; font-weight:800;">
+                                            &#8369;{{ number_format((float) ($paymentReference->cash_paid ?: $paymentReference->amount), 2) }}
+                                        </span>
                                     </td>
                                 </tr>
                             </table>
                         </td>
                     </tr>
-
-                    <!-- Footer -->
                     <tr>
-                        <td style="padding:4px 28px 28px 28px; border-top:1px solid #30363d;">
-                            <p style="margin:18px 0 0 0; font-size:12.5px; color:#6e7681; line-height:1.6;">
-                                If anything above looks wrong, just reply to this email and we'll sort it out.
+                        <td align="center" style="padding:0 28px 24px;">
+                            <p style="margin:0 0 12px; font-size:13px; color:#D6D6D6;">Scan to verify this receipt</p>
+                            <img src="cid:receipt-qr@sidehouse" width="200" height="200" alt="Receipt verification QR code" style="display:block; width:200px; height:200px; border:8px solid #FFFFFF; border-radius:8px;">
+                            <p style="margin:12px 0 0; font-size:13px; color:#FFFFFF;">
+                                Receipt number: <strong>{{ $receipt->receipt_number }}</strong>
                             </p>
                         </td>
                     </tr>
-
+                    <tr>
+                        <td style="padding:18px 28px 28px; border-top:1px solid #303030;">
+                            <p style="margin:0; font-size:12px; color:#858585; line-height:1.6;">
+                                If anything above looks wrong, reply to this email and we'll help. This is an automated payment receipt.
+                            </p>
+                        </td>
+                    </tr>
                 </table>
-                <!-- /Card -->
-
-                <p style="max-width:560px; margin:16px 0 0 0; font-size:12px; color:#6e7681;">
-                    SideHouse &middot; This is an automated receipt, please keep it for your records.
-                </p>
-
             </td>
         </tr>
     </table>
-
 </body>
 </html>

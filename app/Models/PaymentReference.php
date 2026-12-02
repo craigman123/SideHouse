@@ -56,6 +56,11 @@ class PaymentReference extends Model
         return $this->hasMany(Booking::class, 'payment_reference_id');
     }
 
+    public function receipt()
+    {
+        return $this->hasOne(Receipt::class);
+    }
+
     public function isConfirmed(): bool
     {
         return $this->confirmed_at !== null;
