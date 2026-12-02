@@ -430,6 +430,14 @@
         writeDisabled = Boolean(payload.write_disabled);
         overlay.dataset.readOnlyMessage = payload.read_only_message || overlay.dataset.readOnlyMessage || '';
         syncServerClock(result?.server_now);
+        if (selectedBlockId !== null) {
+            workspace.dispatchEvent(new CustomEvent('open-play-result-status-updated', {
+                detail: {
+                    courtBlockId: selectedBlockId,
+                    status: isPreview ? null : result?.status || null,
+                },
+            }));
+        }
         correctionMode = false;
         finalizeConfirmation.hidden = true;
         render();
@@ -845,11 +853,11 @@
                     return;
                 }
 
+                const toast = resultsToastFor(action);
+                if (toast) showToast(toast, 'success');
                 overlay.hidden = false;
                 dialog.focus();
                 setResult(payload);
-                const toast = resultsToastFor(action);
-                if (toast) showToast(toast, 'success');
                 if (writeDisabled) showToast(overlay.dataset.readOnlyMessage, 'warning');
                 dialog.focus();
             },

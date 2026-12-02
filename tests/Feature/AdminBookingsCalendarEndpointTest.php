@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\BusinessSetting;
 use App\Models\Court;
 use App\Models\CourtBlock;
+use App\Models\OpenPlayResult;
 use App\Models\User;
 use App\Support\GuardSessionState;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -68,16 +69,28 @@ class AdminBookingsCalendarEndpointTest extends TestCase
             'court_id' => $court->id, 'date' => '2020-05-10', 'start_time' => '11:00',
             'end_time' => '12:00', 'price' => 125,
         ]);
+        OpenPlayResult::query()->create([
+            'court_block_id' => $block->id,
+            'open_play_title' => $block->title,
+            'open_play_date' => $block->block_date->toDateString(),
+            'start_time' => $block->start_time,
+            'end_time' => $block->end_time,
+            'court_label' => $court->name,
+            'tokens_per_win' => 1,
+            'podiums_per_level' => 1,
+            'status' => 'draft',
+        ]);
         $this->assertDatabaseHas('booking_slots', ['booking_id' => $participant->id, 'start_time' => '11:00']);
 
         $response = $this->getJson('/admin/bookings/calendar?from=2020-05-10&to=2020-05-10')->assertOk();
         $response->assertJsonStructure([
             'bookings' => [['id', 'updated_at', 'customer', 'contact_number', 'email', 'notes', 'court_id', 'court', 'date', 'start', 'end', 'status', 'source', 'amount', 'slots', 'equipment']],
-            'blocks' => [['id', 'updated_at', 'court_id', 'type', 'title', 'notes', 'block_date', 'start_time', 'end_time', 'max_players', 'price_per_player', 'participant_count']],
+            'blocks' => [['id', 'updated_at', 'court_id', 'type', 'title', 'notes', 'block_date', 'start_time', 'end_time', 'max_players', 'price_per_player', 'participant_count', 'result_status']],
             'closures', 'closingCutoffs', 'courts', 'businessSettings', 'server_time',
         ])->assertJsonPath('bookings.0.id', $booking->id)->assertJsonPath('blocks.0.id', $block->id)
             ->assertJsonPath('blocks.0.max_players', 8)->assertJsonPath('blocks.0.price_per_player', '125.00')
-            ->assertJsonPath('blocks.0.participant_count', 1);
+            ->assertJsonPath('blocks.0.participant_count', 1)
+            ->assertJsonPath('blocks.0.result_status', 'draft');
         $this->assertStringContainsString('+08:00', $response->json('server_time'));
         $this->assertSame(now('Asia/Manila')->toDateString(), $response->json('businessSettings.today'));
 

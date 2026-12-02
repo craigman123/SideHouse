@@ -66,6 +66,9 @@ class AdminBookingsCalendarDataTest extends TestCase
             'access_version_user_id' => $admin->user_id,
             'access_version' => 1,
         ])->get('/bookings')->assertOk();
+        $response->assertSee('role="alertdialog"', false)
+            ->assertSee('id="courtBlockDeleteConfirmOverlay"', false)
+            ->assertSee('Delete event?', false);
 
         preg_match('/<script id="courtBoardData" type="application\/json">(.*?)<\/script>/s', $response->getContent(), $matches);
         $this->assertNotEmpty($matches[1] ?? null, 'The embedded calendar data script was not rendered.');

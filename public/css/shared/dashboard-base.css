@@ -380,7 +380,7 @@ html.admin-layout-shell :is(.field-error, .error-text, .equip-field-error, .equi
 
 html.admin-layout-shell .toast-container {
     position: fixed;
-    z-index: 1200;
+    z-index: 2200;
     top: var(--s4);
     right: var(--s4);
     display: flex;

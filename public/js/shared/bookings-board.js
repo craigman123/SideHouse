@@ -77,6 +77,15 @@
     let closingCutoffs = data.closingCutoffs || [];
     const courts    = data.courts    || [];
     const bizSettings = data.businessSettings || {};
+    workspace.addEventListener('open-play-result-status-updated', (event) => {
+        const { courtBlockId, status } = event.detail || {};
+        const block = blocks.find((item) => String(item.id) === String(courtBlockId));
+        if (!block) return;
+        block.result_status = status;
+        if (selectedBlock && String(selectedBlock.id) === String(courtBlockId)) {
+            selectedBlock.result_status = status;
+        }
+    });
     // Open/close hours from BusinessSetting — fallback to sane defaults
     // so the grid is usable even on a fresh install with no row yet.
     const BIZ_OPEN_HOUR  = typeof bizSettings.open_hour  === 'number' ? bizSettings.open_hour  : 6;
@@ -251,10 +260,18 @@
     const bookingEditPanel = document.getElementById('courtBookingEditPanel');
     const blockCourtSelect = document.getElementById('courtBlockCourt');
     const blockFormMessage = document.getElementById('courtBlockFormMessage');
-    const blockDeleteMessage = document.getElementById('courtBlockDeleteMessage');
+    const deleteConfirmOverlay = document.getElementById('courtBlockDeleteConfirmOverlay');
+    const deleteConfirmDialog = deleteConfirmOverlay.querySelector('[role="alertdialog"]');
+    const deleteConfirmDetails = document.getElementById('courtBlockDeleteConfirmDetails');
+    const deleteConfirmWarning = document.getElementById('courtBlockDeleteConfirmWarning');
+    const deleteConfirmMessage = document.getElementById('courtBlockDeleteConfirmMessage');
+    const deleteConfirmCancel = document.getElementById('courtBlockDeleteConfirmCancel');
+    const deleteConfirmSubmit = document.getElementById('courtBlockDeleteConfirmSubmit');
     let selectedBlock = null;
     let selectedBooking = null;
     let savingBlock = false;
+    let deleteConfirmOpener = null;
+    let deleteConfirmDisabledControls = [];
     const walkInFields = [...blockForm.querySelectorAll('.walk-in-field')];
     const openPlayFields = [...blockForm.querySelectorAll('.open-play-field')];
     const blockTitleLabel = document.getElementById('courtBlockTitle').closest('label');
@@ -1110,6 +1127,7 @@
     const closeBlockModal = (force = false) => {
         if (savingBlock && !force) return;
         blockModal.hidden = true;
+        blockModal.removeAttribute('inert');
         if (selectedBlock) protectedItems.delete(`block:${selectedBlock.id}`);
         if (selectedBooking) protectedItems.delete(`booking:${selectedBooking.id}`);
         selectedBlock = null;
@@ -1192,8 +1210,6 @@
         selectedBlock = block;
         selectedBooking = null;
         showModalPanel(blockDetailsPanel, 'courtBlockDetailsTitle');
-        blockDeleteMessage.textContent = '';
-        blockDeleteMessage.classList.remove('is-error');
         document.getElementById('courtBlockDetailsTitle').textContent = block.title || 'Calendar event';
         const blockPast = itemIsPast('block', block);
         document.getElementById('courtBlockPastNote').hidden = !blockPast;
@@ -1262,6 +1278,67 @@
         notes.hidden = !block.notes;
         blockModal.hidden = false;
         document.getElementById('courtBlockDetailsClose').focus();
+    };
+
+    const openBlockDeleteConfirmation = () => {
+        if (!selectedBlock || !canManageBlock(selectedBlock) || savingBlock) return;
+        const court = courts.find((item) => Number(item.id) === Number(selectedBlock.court_id));
+        const courtLabel = selectedBlock.court_id === null ? 'All courts' : (court?.name || 'Court');
+        const title = selectedBlock.title || 'Calendar event';
+        deleteConfirmOpener = document.getElementById('courtBlockDelete');
+        deleteConfirmDetails.textContent =
+            `${title} · ${formatDate(selectedBlock.block_date)} · ${selectedBlock.start_time}–${selectedBlock.end_time} · ${courtLabel}`;
+
+        const warnings = ["This action can't be undone."];
+        if (selectedBlock.type === 'open_play') {
+            const joined = Math.max(0, Number(selectedBlock.participant_count ?? 0));
+            if (joined > 0) {
+                warnings.push(`${joined} ${joined === 1 ? 'player has' : 'players have'} joined this open play. Their booking records will remain unchanged.`);
+            }
+            if (selectedBlock.result_status) {
+                const status = selectedBlock.result_status;
+                const resultLabel = status === 'finalized' ? 'finalized results' : status === 'draft' ? 'a draft results record' : 'a results record';
+                warnings.push(`This open play has ${resultLabel}. The saved results record will remain but be detached from this calendar event.`);
+            }
+        }
+        deleteConfirmWarning.textContent = warnings.join(' ');
+        deleteConfirmMessage.textContent = '';
+        deleteConfirmMessage.classList.remove('is-error');
+        deleteConfirmOverlay.hidden = false;
+        blockModal.setAttribute('inert', '');
+        deleteConfirmDialog.setAttribute('aria-busy', 'false');
+        deleteConfirmCancel.focus();
+    };
+
+    const closeBlockDeleteConfirmation = (restoreFocus = true) => {
+        if (savingBlock) return;
+        deleteConfirmOverlay.hidden = true;
+        blockModal.removeAttribute('inert');
+        deleteConfirmDialog.setAttribute('aria-busy', 'false');
+        deleteConfirmMessage.textContent = '';
+        deleteConfirmMessage.classList.remove('is-error');
+        if (restoreFocus && deleteConfirmOpener?.isConnected) deleteConfirmOpener.focus();
+        deleteConfirmOpener = null;
+    };
+
+    const setBlockDeleteBusy = (busy) => {
+        if (busy) {
+            deleteConfirmDisabledControls = [
+                ...blockModal.querySelectorAll('button, input, select, textarea'),
+                ...deleteConfirmDialog.querySelectorAll('button, input, select, textarea'),
+            ].map((control) => [control, control.disabled]);
+            deleteConfirmDisabledControls.forEach(([control]) => { control.disabled = true; });
+            deleteConfirmDialog.setAttribute('aria-busy', 'true');
+            deleteConfirmSubmit.textContent = 'Deleting…';
+            return;
+        }
+
+        deleteConfirmDisabledControls.forEach(([control, wasDisabled]) => {
+            if (control.isConnected) control.disabled = wasDisabled;
+        });
+        deleteConfirmDisabledControls = [];
+        deleteConfirmDialog.setAttribute('aria-busy', 'false');
+        deleteConfirmSubmit.textContent = 'Delete event';
     };
 
     const openBlockEdit = () => {
@@ -1959,23 +2036,53 @@
         }
     });
 
-    document.getElementById('courtBlockDelete').addEventListener('click', async () => {
-        if (!selectedBlock || !canManageBlock(selectedBlock)) return;
-        if (!selectedBlock || savingBlock) return;
-        if (!window.confirm(`Delete “${selectedBlock.title || 'this event'}”?`)) return;
+    document.getElementById('courtBlockDelete').addEventListener('click', openBlockDeleteConfirmation);
+    deleteConfirmCancel.addEventListener('click', () => closeBlockDeleteConfirmation());
+    deleteConfirmOverlay.addEventListener('click', (event) => {
+        if (event.target === deleteConfirmOverlay) closeBlockDeleteConfirmation();
+    });
+    document.addEventListener('keydown', (event) => {
+        if (deleteConfirmOverlay.hidden) return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            closeBlockDeleteConfirmation();
+            return;
+        }
+        if (event.key !== 'Tab') return;
+
+        const focusable = Array.from(deleteConfirmDialog.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'))
+            .filter((control) => !control.hidden);
+        if (focusable.length === 0) {
+            event.preventDefault();
+            deleteConfirmDialog.focus();
+        } else if (event.shiftKey && document.activeElement === focusable[0]) {
+            event.preventDefault();
+            focusable[focusable.length - 1].focus();
+        } else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) {
+            event.preventDefault();
+            focusable[0].focus();
+        }
+    }, true);
+
+    deleteConfirmSubmit.addEventListener('click', async () => {
+        if (!selectedBlock || !canManageBlock(selectedBlock) || savingBlock || deleteConfirmOverlay.hidden) return;
 
         const token = csrfToken();
         if (!token) {
-            blockDeleteMessage.textContent = 'Your security token is missing. Reload the page and try again.';
-            blockDeleteMessage.classList.add('is-error');
+            const errorText = 'Your security token is missing. Reload the page and try again.';
+            deleteConfirmMessage.textContent = errorText;
+            deleteConfirmMessage.classList.add('is-error');
+            notify(errorText, 'error');
             return;
         }
 
         savingBlock = true;
-        const deleteButton = document.getElementById('courtBlockDelete');
-        deleteButton.disabled = true;
+        setBlockDeleteBusy(true);
+        let deleted = false;
         try {
-            const response = await fetch(routeWithId(blockDeleteUrlTemplate, selectedBlock.id), {
+            const blockToDelete = selectedBlock;
+            const response = await fetch(routeWithId(blockDeleteUrlTemplate, blockToDelete.id), {
                 method: 'DELETE',
                 credentials: 'same-origin',
                 headers: {
@@ -1986,29 +2093,36 @@
             });
             const result = await response.json().catch(() => ({}));
             if (!response.ok) {
-                if (response.status === 419) {
-                    blockDeleteMessage.textContent = 'Your session or security token expired. Refresh the page and try again.';
-                    blockDeleteMessage.classList.add('is-error');
-                    return;
-                }
-                blockDeleteMessage.textContent = responseFailureMessage(result, 'Could not delete this event.', response);
-                blockDeleteMessage.classList.add('is-error');
-                if (response.status === 429) notify(blockDeleteMessage.textContent, 'error');
+                const errorText = response.status === 419
+                    ? 'Your session or security token expired. Refresh the page and try again.'
+                    : responseFailureMessage(result, 'Could not delete this event.', response);
+                deleteConfirmMessage.textContent = errorText;
+                deleteConfirmMessage.classList.add('is-error');
+                notify(errorText, 'error');
                 return;
             }
 
-            const deletedDate = selectedBlock.block_date;
-            blocks = blocks.filter((block) => String(block.id) !== String(selectedBlock.id));
-            affectedCalendarDates = [deletedDate];
+            blocks = blocks.filter((block) => String(block.id) !== String(blockToDelete.id));
+            affectedCalendarDates = [blockToDelete.block_date];
+            deleted = true;
+            deleteConfirmOverlay.hidden = true;
+            deleteConfirmOpener = null;
             closeBlockModal(true);
             notify(result.message || 'Calendar event deleted.', 'success');
             renderCalendar();
         } catch (error) {
-            blockDeleteMessage.textContent = 'Something went wrong. Please try again.';
-            blockDeleteMessage.classList.add('is-error');
+            if (deleted) {
+                notify('The event was deleted, but the calendar could not refresh. Reload the page to update it.', 'error');
+                return;
+            }
+            const errorText = 'Something went wrong while deleting this event. Please try again.';
+            deleteConfirmMessage.textContent = errorText;
+            deleteConfirmMessage.classList.add('is-error');
+            notify(errorText, 'error');
         } finally {
             savingBlock = false;
-            deleteButton.disabled = false;
+            setBlockDeleteBusy(false);
+            if (!deleted && !deleteConfirmOverlay.hidden) deleteConfirmSubmit.focus();
         }
     });
 

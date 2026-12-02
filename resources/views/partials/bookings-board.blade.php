@@ -367,7 +367,6 @@
                     <ol id="courtBlockPlayersList" class="court-block-player-list"></ol>
                     <p id="courtBlockPlayersEmpty" class="court-block-player-empty"></p>
                 </section>
-                <p class="court-block-modal-message" id="courtBlockDeleteMessage" role="status" aria-live="polite"></p>
                 <p class="court-past-edit-note" id="courtBlockPastNote" hidden>Past calendar events are read-only except for notes.</p>
                 <div class="court-block-modal-actions">
                     <button type="button" class="court-block-secondary btn-ghost-danger" id="courtBlockDetailsClose">Close</button>
@@ -439,6 +438,24 @@
             </div>
         </section>
     </div>
+    </div>
+
+    <div class="court-block-delete-confirm-overlay" id="courtBlockDeleteConfirmOverlay" hidden>
+        <section class="court-block-delete-confirm-dialog" role="alertdialog" aria-modal="true"
+                 aria-labelledby="courtBlockDeleteConfirmTitle"
+                 aria-describedby="courtBlockDeleteConfirmDetails courtBlockDeleteConfirmWarning"
+                 aria-busy="false" tabindex="-1">
+            <h2 id="courtBlockDeleteConfirmTitle">Delete event?</h2>
+            <p id="courtBlockDeleteConfirmDetails"></p>
+            <p id="courtBlockDeleteConfirmWarning" class="court-block-delete-confirm-warning">
+                This action can't be undone.
+            </p>
+            <p class="court-block-modal-message" id="courtBlockDeleteConfirmMessage" role="status" aria-live="polite"></p>
+            <div class="court-block-modal-actions court-block-delete-confirm-actions">
+                <button type="button" class="court-block-secondary" id="courtBlockDeleteConfirmCancel">Cancel</button>
+                <button type="button" class="court-block-danger court-block-delete-confirm-danger" id="courtBlockDeleteConfirmSubmit">Delete event</button>
+            </div>
+        </section>
     </div>
 
     <div class="receipt-check-overlay" data-receipt-check-overlay hidden>

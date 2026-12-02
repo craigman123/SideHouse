@@ -1273,6 +1273,83 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
     cursor: wait;
 }
 #courtBlockDetailsNotes { white-space: pre-wrap; color: var(--text-muted); }
+.court-block-delete-confirm-overlay[hidden],
+.court-block-delete-confirm-overlay [hidden] { display: none !important; }
+.court-block-delete-confirm-overlay {
+    position: fixed;
+    z-index: 1300;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    overflow-y: auto;
+    padding: var(--s4);
+    background: color-mix(in srgb, var(--bg) 76%, transparent);
+}
+.court-block-delete-confirm-dialog {
+    width: min(100%, 440px);
+    max-height: min(90vh, 640px);
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: var(--s6);
+    border: 1px solid transparent;
+    border-radius: var(--r-lg);
+    background-image: linear-gradient(var(--surface), var(--surface)), var(--brand-grad);
+    background-origin: border-box;
+    background-clip: padding-box, border-box;
+    color: var(--text);
+    box-shadow: 0 18px 60px color-mix(in srgb, var(--bg) 80%, transparent);
+}
+.court-block-delete-confirm-dialog h2 {
+    margin: 0 0 var(--s3);
+    color: var(--text);
+    font-size: var(--font-size-h2);
+}
+.court-block-delete-confirm-dialog p {
+    margin: 0 0 var(--s3);
+    color: var(--text-muted);
+}
+.court-block-delete-confirm-dialog .court-block-delete-confirm-warning {
+    color: var(--danger);
+}
+.court-block-delete-confirm-dialog .court-block-modal-message {
+    min-height: 1.4em;
+    margin: var(--s3) 0;
+}
+.court-block-delete-confirm-actions {
+    justify-content: flex-end;
+    gap: var(--s2);
+}
+.court-block-delete-confirm-actions button {
+    min-height: 44px;
+    padding: var(--s2) var(--s4);
+    border: 1px solid transparent;
+    border-radius: var(--r-lg);
+    background: none;
+    color: var(--text-muted);
+    font: var(--font-weight-button) var(--font-size-button)/1.2 var(--font-family);
+    cursor: pointer;
+    transition: color 150ms ease, background 150ms ease, border-color 150ms ease;
+}
+.court-block-delete-confirm-actions button:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+}
+.court-block-delete-confirm-actions .court-block-delete-confirm-danger {
+    border-color: var(--danger);
+    color: var(--danger);
+}
+.court-block-delete-confirm-actions .court-block-delete-confirm-danger:hover:not(:disabled),
+.court-block-delete-confirm-actions .court-block-delete-confirm-danger:focus-visible:not(:disabled) {
+    border-color: var(--danger);
+    background: var(--danger);
+    color: var(--text);
+}
+.court-block-delete-confirm-actions button:disabled {
+    border-color: transparent;
+    background: none;
+    color: var(--text-muted);
+    cursor: wait;
+}
 .court-block-players {
     margin-top: var(--s4);
     min-width: 0;
@@ -1353,6 +1430,7 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
 
 @media (max-width: 600px) {
     .court-block-modal { padding: var(--s5) var(--s4); }
+    .court-block-delete-confirm-dialog { padding: var(--s5) var(--s4); }
     .court-block-modal-overlay:has(#courtBlockDetailsPanel:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
     .court-block-form-grid { grid-template-columns: minmax(0, 1fr); }
     .court-block-notes-field { grid-column: auto; }

@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\Court;
 use App\Models\CourtBlock;
 use App\Models\CourtClosure;
+use App\Models\OpenPlayResult;
 use App\Models\SpecificDateTimeClosure;
 use App\Models\WeeklyCourtClosure;
 use App\Models\BusinessSetting;
@@ -64,8 +65,12 @@ class AdminBookingsCalendarData
         ])->values();
 
         $availability = app(OpenPlayAvailability::class);
-        $blocks = CourtBlock::with('court')->whereDate('block_date', '>=', $queryFrom)->whereDate('block_date', '<=', $to)
-            ->orderBy('block_date')->orderBy('start_time')->get()->map(function (CourtBlock $block) use ($availability, $bookingRows) {
+        $courtBlocks = CourtBlock::with('court')->whereDate('block_date', '>=', $queryFrom)->whereDate('block_date', '<=', $to)
+            ->orderBy('block_date')->orderBy('start_time')->get();
+        $resultStatuses = OpenPlayResult::query()
+            ->whereIn('court_block_id', $courtBlocks->where('type', 'open_play')->modelKeys())
+            ->pluck('status', 'court_block_id');
+        $blocks = $courtBlocks->map(function (CourtBlock $block) use ($availability, $bookingRows, $resultStatuses) {
                 $participants = $block->type === 'open_play'
                     ? $availability->participants($block, $bookingRows)
                     : [];
@@ -83,6 +88,7 @@ class AdminBookingsCalendarData
                 'price_per_player' => $block->price_per_player,
                     'participant_count' => $block->type === 'open_play' ? count($participants) : null,
                     'participants' => $participants,
+                    'result_status' => $block->type === 'open_play' ? $resultStatuses->get($block->getKey()) : null,
                     ];
             })->values();
 
