@@ -374,7 +374,7 @@
                     <button type="button" class="court-block-record-results-trigger" id="courtBlockRecordResultsOpen"
                             data-court-block-id="" aria-haspopup="dialog" aria-controls="openPlayResultsDialog"
                             aria-label="Add Player" hidden>
-                        Add Player
+                        Record Results
                     </button>
                 </div>
                 <div class="court-block-modal-actions">
