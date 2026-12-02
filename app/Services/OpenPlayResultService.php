@@ -12,6 +12,7 @@ use App\Models\OpenPlayResultTokenAdjustment;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\QueryException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -229,7 +230,7 @@ class OpenPlayResultService
     {
         $effectiveRole = $this->authorization->assertCanWrite($actor);
 
-        return DB::transaction(function () use ($result, $players, $effectiveRole) {
+        return $this->translateGuestEmailUniqueViolation(fn () => DB::transaction(function () use ($result, $players, $effectiveRole) {
             $locked = $this->lockDraft($result);
             $existingIds = $locked->players()->lockForUpdate()->pluck('id')->map(fn ($id) => (int) $id)->all();
             $containsNewPlayer = collect($players)->contains(fn ($entry) => is_array($entry)
@@ -246,7 +247,7 @@ class OpenPlayResultService
             }
 
             return $locked->refresh()->load(['players.tokenAdjustments']);
-        });
+        }));
     }
 
     public function adjustTokens(
@@ -356,7 +357,7 @@ class OpenPlayResultService
         $this->authorization->assertCanWrite($actor, true);
         $reason = $this->skillLevelService->validateReason($reason);
 
-        return DB::transaction(function () use ($result, $players, $reason, $actor, $adjustments) {
+        return $this->translateGuestEmailUniqueViolation(fn () => DB::transaction(function () use ($result, $players, $reason, $actor, $adjustments) {
             $locked = OpenPlayResult::query()->lockForUpdate()->findOrFail($result->getKey());
             if ($locked->status !== 'finalized') {
                 throw ValidationException::withMessages(['result' => 'Only finalized results can be corrected.']);
@@ -418,7 +419,7 @@ class OpenPlayResultService
                 'needs_manual_review' => $hasManualReview,
                 'revised_by_user_id' => $actor->user_id,
             ]);
-        });
+        }));
     }
 
     private function settingsSnapshot(): array
@@ -489,7 +490,8 @@ class OpenPlayResultService
         }
 
         $entriesById = [];
-        foreach ($entries as $entry) {
+        $entryIndexesById = [];
+        foreach ($entries as $entryIndex => $entry) {
             if (! is_array($entry) || ! isset($entry['id']) || ! is_numeric($entry['id'])) {
                 throw ValidationException::withMessages(['players' => 'Each player entry must include a valid id.']);
             }
@@ -504,12 +506,84 @@ class OpenPlayResultService
                     ]);
                 }
             }
+            if (array_key_exists('display_name', $entry)) {
+                $name = trim((string) $entry['display_name']);
+                if ($name === '' || mb_strlen($name) > 100) {
+                    throw ValidationException::withMessages([
+                        "players.{$entryIndex}.display_name" => 'Name is required and must be 100 characters or fewer.',
+                    ]);
+                }
+                $entry['display_name'] = $name;
+            }
+            foreach (['guest_email', 'guest_phone'] as $contactField) {
+                if (array_key_exists($contactField, $entry)) {
+                    $value = $entry[$contactField] === null ? null : trim((string) $entry[$contactField]);
+                    $entry[$contactField] = $value === '' ? null : $value;
+                }
+            }
             $entriesById[$id] = $entry;
+            $entryIndexesById[$id] = $entryIndex;
         }
 
         $existing = $result->players()->lockForUpdate()->get()->keyBy('id');
         if (count(array_diff(array_keys($entriesById), $existing->keys()->map(fn ($id) => (int) $id)->all())) > 0) {
             throw ValidationException::withMessages(['players' => 'A player does not belong to this result.']);
+        }
+
+        $contactErrors = [];
+        $contactLockClosed = $this->guestContactWindowClosed($result);
+        foreach ($entriesById as $playerId => $entry) {
+            $entryIndex = $entryIndexesById[$playerId];
+            $player = $existing->get((int) $playerId);
+            foreach (['guest_email', 'guest_phone'] as $contactField) {
+                if (! array_key_exists($contactField, $entry)) {
+                    continue;
+                }
+                if ($player->player_type !== 'guest') {
+                    $contactErrors["players.{$entryIndex}.{$contactField}"] =
+                        'Contact details are only available for guest entries.';
+                    continue;
+                }
+                if ($contactLockClosed
+                    && $entry[$contactField] !== $player->{$contactField}) {
+                    $label = $contactField === 'guest_email' ? 'email' : 'phone';
+                    $contactErrors["players.{$entryIndex}.{$contactField}"] =
+                        'Guest '.$label.' is locked '.$this->guestContactCutoffLabel()
+                        .' before the start ('.$this->guestContactStartTime($result).').';
+                }
+            }
+        }
+        if ($contactErrors !== []) {
+            throw ValidationException::withMessages($contactErrors);
+        }
+
+        $seenGuestEmails = [];
+        foreach ($existing as $id => $player) {
+            if ($player->player_type !== 'guest') {
+                continue;
+            }
+            $entry = $entriesById[(int) $id] ?? [];
+            $email = array_key_exists('guest_email', $entry)
+                ? $entry['guest_email']
+                : $player->guest_email;
+            if ($email === null) {
+                continue;
+            }
+
+            $normalizedEmail = mb_strtolower($email);
+            if (isset($seenGuestEmails[$normalizedEmail])) {
+                $firstId = $seenGuestEmails[$normalizedEmail];
+                $errorId = isset($entryIndexesById[$id])
+                    ? (int) $id
+                    : (isset($entryIndexesById[$firstId]) ? $firstId : null);
+                $errorKey = $errorId === null
+                    ? 'players.guest_email'
+                    : 'players.'.$entryIndexesById[$errorId].'.guest_email';
+                throw ValidationException::withMessages([
+                    $errorKey => 'This email is already used by another guest in this open play.',
+                ]);
+            }
+            $seenGuestEmails[$normalizedEmail] = (int) $id;
         }
 
         $changed = false;
@@ -520,15 +594,30 @@ class OpenPlayResultService
                 : (bool) ($entry['active'] ?? $player->is_active);
             $wins = $entry === null ? (int) $player->wins : (int) $entry['wins'];
             $losses = $entry === null ? (int) $player->losses : (int) $entry['losses'];
+            $displayName = $entry !== null && array_key_exists('display_name', $entry)
+                ? $entry['display_name']
+                : $player->display_name;
+            $guestEmail = $entry !== null && array_key_exists('guest_email', $entry)
+                ? $entry['guest_email']
+                : $player->guest_email;
+            $guestPhone = $entry !== null && array_key_exists('guest_phone', $entry)
+                ? $entry['guest_phone']
+                : $player->guest_phone;
             $changed = $changed
                 || (bool) $player->is_active !== $active
                 || (int) $player->wins !== $wins
-                || (int) $player->losses !== $losses;
+                || (int) $player->losses !== $losses
+                || $player->display_name !== $displayName
+                || $player->guest_email !== $guestEmail
+                || $player->guest_phone !== $guestPhone;
 
             $player->update([
                 'is_active' => $active,
                 'wins' => $wins,
                 'losses' => $losses,
+                'display_name' => $displayName,
+                'guest_email' => $guestEmail,
+                'guest_phone' => $guestPhone,
             ]);
 
             if ($allowTieOrders && $entry !== null && array_key_exists('tie_order', $entry)) {
@@ -546,6 +635,55 @@ class OpenPlayResultService
         }
 
         return $changed;
+    }
+
+    private function guestContactWindowClosed(OpenPlayResult $result): bool
+    {
+        $cutoffMinutes = config('open_play_ranks.guest_contact_cutoff_minutes');
+        if (! is_int($cutoffMinutes) || $cutoffMinutes < 0 || $cutoffMinutes > 1440) {
+            throw new \LogicException('open_play_ranks.guest_contact_cutoff_minutes must be an integer from 0 to 1440.');
+        }
+
+        $start = CarbonImmutable::parse(
+            $result->open_play_date->toDateString().' '.substr((string) $result->start_time, 0, 8),
+            self::TIMEZONE,
+        );
+
+        return CarbonImmutable::now(self::TIMEZONE)->greaterThanOrEqualTo($start->subMinutes($cutoffMinutes));
+    }
+
+    private function translateGuestEmailUniqueViolation(callable $operation): mixed
+    {
+        try {
+            return $operation();
+        } catch (QueryException $exception) {
+            if (! str_contains(
+                $exception->getMessage(),
+                'open_play_result_players_result_guest_email_unique',
+            )) {
+                throw $exception;
+            }
+
+            throw ValidationException::withMessages([
+                'players.guest_email' => 'This email is already used by another guest in this open play.',
+            ]);
+        }
+    }
+
+    private function guestContactCutoffLabel(): string
+    {
+        $minutes = (int) config('open_play_ranks.guest_contact_cutoff_minutes');
+        return $minutes % 60 === 0
+            ? ($minutes / 60).' hour'.($minutes === 60 ? '' : 's')
+            : $minutes.' minutes';
+    }
+
+    private function guestContactStartTime(OpenPlayResult $result): string
+    {
+        return CarbonImmutable::parse(
+            $result->open_play_date->toDateString().' '.substr((string) $result->start_time, 0, 8),
+            self::TIMEZONE,
+        )->format('g:i A');
     }
 
     private function clearTieDecisions(OpenPlayResult $result): void

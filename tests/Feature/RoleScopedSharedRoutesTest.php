@@ -42,6 +42,7 @@ class RoleScopedSharedRoutesTest extends TestCase
         'admin.open-play-results.draft.update' => ['admin', 'owner', 'staff'],
         'admin.open-play-results.players.account' => ['admin', 'owner', 'staff'],
         'admin.open-play-results.players.guest' => ['admin', 'owner', 'staff'],
+        'admin.open-play-results.players.guest-contact.show' => ['admin', 'owner', 'staff'],
         'admin.open-play-results.players.adjustments' => ['admin', 'owner', 'staff'],
         'admin.open-play-results.ties' => ['admin', 'owner', 'staff'],
         'admin.open-play-results.finalize' => ['admin', 'owner', 'staff'],

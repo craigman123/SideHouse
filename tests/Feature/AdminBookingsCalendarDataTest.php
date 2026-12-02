@@ -83,8 +83,13 @@ class AdminBookingsCalendarDataTest extends TestCase
         $this->assertInstanceOf(\DOMElement::class, $resultsButton);
         $this->assertInstanceOf(\DOMElement::class, $addPlayerButton);
         $this->assertInstanceOf(\DOMElement::class, $deleteConfirmation);
-        $this->assertSame('Add Player', trim($addPlayerButton->textContent));
-        $this->assertSame('Add Player', $addPlayerButton->getAttribute('aria-label'));
+        $this->assertSame('Record Results', trim($addPlayerButton->textContent));
+        $this->assertSame('Record Results', $addPlayerButton->getAttribute('aria-label'));
+        $addPlayerAction = $xpath->query('//*[@data-results-open-add-player]')->item(0);
+        $this->assertInstanceOf(\DOMElement::class, $addPlayerAction);
+        $this->assertSame('Add Player', trim($addPlayerAction->textContent));
+        $this->assertSame('dialog', $addPlayerAction->getAttribute('aria-haspopup'));
+        $this->assertSame('openPlayAddPlayerDialog', $addPlayerAction->getAttribute('aria-controls'));
         $this->assertSame(
             '60',
             $bookingsWorkspace->getAttribute('data-open-play-results-staff-add-cutoff-minutes'),

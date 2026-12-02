@@ -46,8 +46,10 @@
          data-open-play-results-ties-url-template="{{ role_route('admin.open-play-results.ties', ['openPlayResult' => '__RESULT__']) }}"
          data-open-play-results-finalize-url-template="{{ role_route('admin.open-play-results.finalize', ['openPlayResult' => '__RESULT__']) }}"
          data-open-play-results-correct-url-template="{{ role_route('admin.open-play-results.correct', ['openPlayResult' => '__RESULT__']) }}"
+         data-open-play-results-guest-contact-url-template="{{ role_route('admin.open-play-results.players.guest-contact.show', ['openPlayResult' => '__RESULT__', 'player' => '__PLAYER__']) }}"
          data-results-role="{{ $resultsRole }}"
          data-open-play-results-staff-add-cutoff-minutes="{{ config('open_play_ranks.staff_add_cutoff_minutes') }}"
+         data-open-play-results-guest-contact-cutoff-minutes="{{ config('open_play_ranks.guest_contact_cutoff_minutes') }}"
          data-open-play-results-write-disabled="{{ $resultsAdminViewAs ? 'true' : 'false' }}"
          data-open-play-results-read-only-message="{{ $resultsAdminViewAs ? 'Admin view-as is read-only. Switch back to your admin view to record results.' : '' }}">
         <div class="bookings-view-tabs" role="tablist" aria-label="Bookings views">
@@ -373,7 +375,7 @@
                 <div class="court-block-record-results-row" hidden>
                     <button type="button" class="court-block-record-results-trigger" id="courtBlockRecordResultsOpen"
                             data-court-block-id="" aria-haspopup="dialog" aria-controls="openPlayResultsDialog"
-                            aria-label="Add Player" hidden>
+                            aria-label="Record Results" hidden>
                         Record Results
                     </button>
                 </div>
@@ -560,33 +562,57 @@
                     <h2 id="openPlayResultsTitle" data-results-title>Results</h2>
                     <p class="open-play-results-meta" data-results-meta></p>
                 </div>
-                <button type="button" class="court-block-modal-close btn-ghost-danger" data-results-close aria-label="Close results">&times;</button>
+                <div class="open-play-results-header-actions">
+                    <button type="button" class="court-block-secondary" data-results-open-add-player
+                            aria-haspopup="dialog" aria-controls="openPlayAddPlayerDialog" hidden>Add Player</button>
+                    <button type="button" class="court-block-modal-close btn-ghost-danger" data-results-close aria-label="Close results">&times;</button>
+                </div>
             </header>
+            <p class="open-play-results-notice" data-results-add-cutoff-note role="status" hidden></p>
             <p class="open-play-results-notice" data-results-read-only hidden role="status"></p>
             <p class="open-play-results-notice open-play-results-notice--review" data-results-review hidden role="alert"></p>
             <p class="court-block-modal-message" data-results-message role="status" aria-live="polite"></p>
             <div class="open-play-results-roster" data-results-players></div>
-            <section class="open-play-results-tools" aria-labelledby="openPlayRosterToolsTitle">
-                <h3 id="openPlayRosterToolsTitle">Add a player</h3>
-                <p class="open-play-results-notice" data-results-add-cutoff-note role="status" hidden></p>
-                <form class="open-play-results-inline-form" data-results-member-search>
-                    <label class="open-play-results-field">Search registered members
-                        <input type="search" name="q" minlength="2" maxlength="80" autocomplete="off" placeholder="Name or email">
-                    </label>
-                    <button type="submit" class="court-block-secondary">Search</button>
-                </form>
-                <div class="open-play-results-search-results" data-results-member-options></div>
-                <form class="open-play-results-inline-form" data-results-guest-form>
-                    <label class="open-play-results-field">Guest name
-                        <input type="text" name="name" maxlength="100" required>
-                    </label>
-                    <button type="submit" class="court-block-secondary">Add guest</button>
-                </form>
-            </section>
-            <section class="open-play-results-ties" data-results-ties hidden aria-labelledby="openPlayTiesTitle">
-                <h3 id="openPlayTiesTitle">Unresolved podium ties</h3>
-                <div data-results-tie-groups></div>
-            </section>
+            <div class="open-play-add-player-overlay" data-add-player-overlay hidden>
+                <section class="open-play-add-player-dialog" id="openPlayAddPlayerDialog" role="dialog" aria-modal="true"
+                         aria-labelledby="openPlayAddPlayerTitle" tabindex="-1">
+                    <header class="open-play-add-player-header">
+                        <h3 id="openPlayAddPlayerTitle">Add Player</h3>
+                        <button type="button" class="court-block-modal-close btn-ghost-danger"
+                                data-add-player-close aria-label="Close Add Player">&times;</button>
+                    </header>
+                    <p class="open-play-results-notice" data-results-add-cutoff-note role="status" hidden></p>
+                    <div class="open-play-add-player-tabs" role="tablist" aria-label="Player type">
+                        <button type="button" role="tab" id="openPlayAddMemberTab" aria-selected="true"
+                                aria-controls="openPlayAddMemberPanel" data-add-player-tab="member">Member</button>
+                        <button type="button" role="tab" id="openPlayAddGuestTab" aria-selected="false"
+                                aria-controls="openPlayAddGuestPanel" data-add-player-tab="guest" tabindex="-1">Guest</button>
+                    </div>
+                    <section id="openPlayAddMemberPanel" role="tabpanel" aria-labelledby="openPlayAddMemberTab"
+                             data-add-player-panel="member">
+                        <form class="open-play-results-inline-form" data-results-member-search>
+                            <label class="open-play-results-field">Search registered members
+                                <input type="search" name="q" minlength="2" maxlength="80" autocomplete="off" placeholder="Name or email">
+                            </label>
+                            <button type="submit" class="court-block-secondary">Search</button>
+                        </form>
+                        <div class="open-play-results-search-results" data-results-member-options></div>
+                    </section>
+                    <section id="openPlayAddGuestPanel" role="tabpanel" aria-labelledby="openPlayAddGuestTab"
+                             data-add-player-panel="guest" hidden>
+                        <form class="open-play-results-inline-form" data-results-guest-form>
+                            <label class="open-play-results-field">Guest name
+                                <input type="text" name="name" maxlength="100" required>
+                            </label>
+                            <button type="submit" class="court-block-secondary">Add guest</button>
+                        </form>
+                    </section>
+                    <p class="open-play-results-help">Added players are walk-ins and do not create a booking or payment.</p>
+                    <div class="court-block-modal-actions">
+                        <button type="button" class="court-block-secondary" data-add-player-close>Close</button>
+                    </div>
+                </section>
+            </div>
             <section class="open-play-results-correction" data-results-correction hidden aria-labelledby="openPlayCorrectionTitle">
                 <h3 id="openPlayCorrectionTitle">Correction reason</h3>
                 <label class="open-play-results-field">Required reason

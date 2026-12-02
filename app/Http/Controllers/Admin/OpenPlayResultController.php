@@ -79,6 +79,27 @@ class OpenPlayResultController extends Controller
         ]);
     }
 
+    public function showGuestContact(
+        OpenPlayResult $openPlayResult,
+        OpenPlayResultPlayer $player,
+        Request $request,
+        OpenPlayResultAuthorization $authorization,
+    ): JsonResponse {
+        $authorization->assertCanRead($request->user(), $request);
+        abort_unless(
+            (int) $player->open_play_result_id === (int) $openPlayResult->getKey()
+                && $player->player_type === 'guest',
+            404,
+        );
+
+        return response()->json([
+            'contact' => [
+                'email' => $player->guest_email,
+                'phone' => $player->guest_phone,
+            ],
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
     public function searchMembers(
         Request $request,
         OpenPlayResultAuthorization $authorization,
@@ -125,6 +146,9 @@ class OpenPlayResultController extends Controller
             'players.*.id' => ['required', 'integer'],
             'players.*.wins' => ['required', 'integer', 'min:0', 'max:999'],
             'players.*.losses' => ['required', 'integer', 'min:0', 'max:999'],
+            'players.*.display_name' => ['sometimes', 'required', 'string', 'max:100'],
+            'players.*.guest_email' => ['sometimes', 'nullable', 'string', 'email', 'max:255'],
+            'players.*.guest_phone' => ['sometimes', 'nullable', 'string', 'max:20', 'regex:/^\+?[0-9\s().-]{7,20}$/'],
             'players.*.active' => ['sometimes', 'boolean'],
         ]);
 
@@ -228,6 +252,9 @@ class OpenPlayResultController extends Controller
             'players.*.id' => ['required', 'integer'],
             'players.*.wins' => ['required', 'integer', 'min:0', 'max:999'],
             'players.*.losses' => ['required', 'integer', 'min:0', 'max:999'],
+            'players.*.display_name' => ['sometimes', 'required', 'string', 'max:100'],
+            'players.*.guest_email' => ['sometimes', 'nullable', 'string', 'email', 'max:255'],
+            'players.*.guest_phone' => ['sometimes', 'nullable', 'string', 'max:20', 'regex:/^\+?[0-9\s().-]{7,20}$/'],
             'players.*.active' => ['sometimes', 'boolean'],
             'players.*.tie_order' => ['sometimes', 'integer', 'min:1', 'max:200'],
             'adjustments' => ['sometimes', 'array', 'max:200'],

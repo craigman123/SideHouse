@@ -31,6 +31,9 @@ function openOverlayHarness(serverNow, status = 'draft', renderFails = false) {
         result: null,
         correctionMode: false,
         finalizeConfirmation: { hidden: false },
+        expandedPlayerIds: new Set(),
+        pendingTieOrders: new Map(),
+        pendingTieReasons: new Map(),
         overlay: {
             hidden: true,
             dataset: {},
@@ -109,7 +112,7 @@ test('draft events show the running or ended toast and suppress future toasts', 
     assert.match(source, /observer\.disconnect\(\)/);
 });
 
-test('Add Player opens the editor for future, running, ended, and finalized plays', async () => {
+test('Record Results opens the editor for future, running, ended, and finalized plays', async () => {
     const scenarios = [
         {
             serverNow: '2026-12-02T13:00:00+08:00',

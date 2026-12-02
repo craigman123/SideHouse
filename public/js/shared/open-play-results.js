@@ -7,16 +7,18 @@
     if (!overlay || !standingsOverlay) return;
 
     const dialog = overlay.querySelector('[role="dialog"]');
+    const addPlayerOverlay = overlay.querySelector('[data-add-player-overlay]');
+    const addPlayerDialog = addPlayerOverlay.querySelector('[role="dialog"]');
     const standingsDialog = standingsOverlay.querySelector('[role="dialog"]');
     const playersHost = overlay.querySelector('[data-results-players]');
     const message = overlay.querySelector('[data-results-message]');
     const memberOptions = overlay.querySelector('[data-results-member-options]');
-    const tieHost = overlay.querySelector('[data-results-tie-groups]');
     const correctionPanel = overlay.querySelector('[data-results-correction]');
     const finalizeConfirmation = overlay.querySelector('[data-results-finalize-confirm]');
     const finalizeSummary = overlay.querySelector('[data-results-finalize-summary]');
-    const addCutoffNote = overlay.querySelector('[data-results-add-cutoff-note]');
+    const addCutoffNotes = overlay.querySelectorAll('[data-results-add-cutoff-note]');
     const addCutoffMinutes = Number(workspace?.dataset.openPlayResultsStaffAddCutoffMinutes);
+    const guestContactCutoffMinutes = Number(workspace?.dataset.openPlayResultsGuestContactCutoffMinutes);
     const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
     const url = (template, values = {}) => Object.entries(values).reduce(
         (value, [key, replacement]) => value.replace(`__${key}__`, encodeURIComponent(String(replacement))),
@@ -29,6 +31,7 @@
     const memberSearchUrl = workspace?.dataset.openPlayResultsMemberSearchUrl;
     const accountUrl = workspace?.dataset.openPlayResultsAccountUrlTemplate;
     const guestUrl = workspace?.dataset.openPlayResultsGuestUrlTemplate;
+    const guestContactUrl = workspace?.dataset.openPlayResultsGuestContactUrlTemplate;
     const adjustmentUrl = workspace?.dataset.openPlayResultsAdjustmentUrlTemplate;
     const tiesUrl = workspace?.dataset.openPlayResultsTiesUrlTemplate;
     const finalizeUrl = workspace?.dataset.openPlayResultsFinalizeUrlTemplate;
@@ -47,10 +50,16 @@
     let correctionMode = false;
     let selectedBlockId = null;
     let previousFocus = null;
+    let addPlayerOpener = null;
+    let addPlayerTab = 'member';
+    let expandedPlayerIds = new Set();
+    const pendingTieOrders = new Map();
+    const pendingTieReasons = new Map();
     let standingsOpener = null;
     let checkingResults = false;
     let finalizeTimer = null;
     let addPlayerCutoffTimer = null;
+    let guestContactLockTimer = null;
 
     class RequestError extends Error {
         constructor(messageText, errors = {}, status = 0) {
@@ -229,7 +238,10 @@
             if (control.isConnected) control.disabled = wasDisabled;
         });
         previousDisabled = [];
-        if (result) updateAddPlayerControls();
+        if (result) {
+            updateAddPlayerControls();
+            updateGuestContactControls();
+        }
     }
 
     function staffAddWindowClosed() {
@@ -257,9 +269,16 @@
 
     function updateAddPlayerControls() {
         const cutoffClosed = staffAddWindowClosed();
-        const disabled = busy || writeDisabled || cutoffClosed;
+        const canAdd = Boolean(result)
+            && !isPreview
+            && result.status === 'draft'
+            && !writeDisabled;
+        const disabled = busy || writeDisabled || cutoffClosed || !canAdd;
+        const openButton = overlay.querySelector('[data-results-open-add-player]');
         const searchForm = overlay.querySelector('[data-results-member-search]');
         const guestForm = overlay.querySelector('[data-results-guest-form]');
+        openButton.hidden = !canAdd;
+        openButton.disabled = disabled;
         searchForm?.querySelectorAll('input, button').forEach((control) => {
             control.disabled = disabled;
         });
@@ -270,16 +289,57 @@
             control.disabled = disabled;
         });
 
-        addCutoffNote.hidden = !cutoffClosed;
-        if (!cutoffClosed) {
-            addCutoffNote.textContent = '';
-            return;
-        }
+        const showCutoffNote = cutoffClosed && workspace?.dataset.resultsRole === 'staff';
         const schedule = playSchedule();
         const validCutoff = Number.isInteger(addCutoffMinutes) && addCutoffMinutes >= 0;
-        addCutoffNote.textContent = schedule && validCutoff
+        const noteText = schedule && validCutoff
             ? `Adding players closed ${cutoffDurationLabel()} before the start (${formatManilaClock(schedule.start - addCutoffMinutes * 60 * 1000)}).`
             : 'Adding players are closed because the cutoff could not be verified.';
+        addCutoffNotes.forEach((note) => {
+            const insideAddPlayerModal = Boolean(note.closest('[data-add-player-overlay]'));
+            const activeNote = showCutoffNote
+                && insideAddPlayerModal === !addPlayerOverlay.hidden;
+            note.hidden = !activeNote;
+            note.textContent = activeNote ? noteText : '';
+        });
+    }
+
+    function guestContactWindowClosed() {
+        const schedule = playSchedule();
+        const serverTime = currentServerTime();
+        if (
+            !Number.isInteger(guestContactCutoffMinutes)
+            || guestContactCutoffMinutes < 0
+            || !schedule
+            || !Number.isFinite(serverTime)
+        ) {
+            return true;
+        }
+        return serverTime >= schedule.start - guestContactCutoffMinutes * 60 * 1000;
+    }
+
+    function guestContactCutoffLabel() {
+        if (guestContactCutoffMinutes % 60 === 0) {
+            const hours = guestContactCutoffMinutes / 60;
+            return `${hours} hour${hours === 1 ? '' : 's'}`;
+        }
+        return `${guestContactCutoffMinutes} minute${guestContactCutoffMinutes === 1 ? '' : 's'}`;
+    }
+
+    function updateGuestContactControls() {
+        const locked = guestContactWindowClosed();
+        overlay.querySelectorAll('[data-guest-contact-field]').forEach((field) => {
+            const player = result?.players.find((item) => String(item.id) === field.dataset.playerId);
+            const loaded = Boolean(player?.guest_contact_loaded);
+            field.disabled = busy || writeDisabled || result?.status === 'finalized' && !correctionMode
+                || locked || !loaded;
+        });
+        overlay.querySelectorAll('[data-guest-contact-lock-note]').forEach((note) => {
+            note.hidden = !locked;
+            note.textContent = locked
+                ? `Contact details are locked ${guestContactCutoffLabel()} before the start (${formatManilaClock(playSchedule()?.start - guestContactCutoffMinutes * 60 * 1000)}).`
+                : '';
+        });
     }
 
     function syncAddPlayerCutoffTimer() {
@@ -292,6 +352,16 @@
         } else if (!shouldTrack && addPlayerCutoffTimer !== null) {
             window.clearInterval(addPlayerCutoffTimer);
             addPlayerCutoffTimer = null;
+        }
+    }
+
+    function syncGuestContactLockTimer() {
+        const shouldTrack = !overlay.hidden && result !== null;
+        if (shouldTrack && guestContactLockTimer === null) {
+            guestContactLockTimer = window.setInterval(updateGuestContactControls, 1000);
+        } else if (!shouldTrack && guestContactLockTimer !== null) {
+            window.clearInterval(guestContactLockTimer);
+            guestContactLockTimer = null;
         }
     }
 
@@ -349,7 +419,7 @@
     function renderServerErrors(errors) {
         Object.entries(errors || {}).forEach(([key, messages]) => {
             const first = Array.isArray(messages) ? messages[0] : String(messages);
-            const playerMatch = key.match(/^players\.(\d+)\.(wins|losses)$/);
+            const playerMatch = key.match(/^players\.(\d+)\.(wins|losses|display_name|guest_email|guest_phone)$/);
             const adjustmentMatch = key.match(/^adjustments\.(\d+)\.(delta|reason)$/);
             let field = null;
             if (playerMatch) {
@@ -411,9 +481,15 @@
         const wins = card.querySelector('[data-player-field="wins"]');
         const losses = card.querySelector('[data-player-field="losses"]');
         const active = card.querySelector('[data-player-field="active"]');
+        const displayName = card.querySelector('[data-player-field="display_name"]');
+        const guestEmail = card.querySelector('[data-player-field="guest_email"]');
+        const guestPhone = card.querySelector('[data-player-field="guest_phone"]');
         if (wins) player.wins = wins.value;
         if (losses) player.losses = losses.value;
         if (active) player.is_active = active.checked;
+        if (displayName) player.display_name = displayName.value;
+        if (guestEmail) player.guest_email = guestEmail.value.trim() || null;
+        if (guestPhone) player.guest_phone = guestPhone.value.trim() || null;
         return player;
     }
 
@@ -492,10 +568,27 @@
             const wins = card.querySelector('[data-player-field="wins"]');
             const losses = card.querySelector('[data-player-field="losses"]');
             const active = card.querySelector('[data-player-field="active"]');
+            const displayName = card.querySelector('[data-player-field="display_name"]');
+            const guestEmail = card.querySelector('[data-player-field="guest_email"]');
+            const guestPhone = card.querySelector('[data-player-field="guest_phone"]');
             for (const field of [wins, losses]) {
                 if (!field || field.value.trim() === '' || !field.validity.valid || !Number.isInteger(Number(field.value))) {
                     setFieldError(field, 'Enter a whole number from 0 to 999.');
                     field?.focus();
+                    return null;
+                }
+            }
+            if (displayName && (!displayName.value.trim() || displayName.value.trim().length > 100)) {
+                setFieldError(displayName, 'Name is required and must be 100 characters or fewer.');
+                displayName.focus();
+                return null;
+            }
+            for (const contact of [guestEmail, guestPhone].filter(Boolean)) {
+                if (!contact.validity.valid) {
+                    setFieldError(contact, contact.dataset.playerField === 'guest_email'
+                        ? 'Enter a valid email address.'
+                        : 'Enter a valid phone number.');
+                    contact.focus();
                     return null;
                 }
             }
@@ -504,7 +597,12 @@
                 wins: Number(wins.value),
                 losses: Number(losses.value),
                 active: active ? active.checked : Boolean(player.is_active),
+                display_name: displayName ? displayName.value.trim() : player.display_name,
             };
+            if (player.player_type === 'guest' && guestEmail && guestPhone && player.guest_contact_loaded) {
+                entry.guest_email = guestEmail.value.trim() || null;
+                entry.guest_phone = guestPhone.value.trim() || null;
+            }
             if (correction) entries.push(entry);
             else if (!isPreview) entries.push(entry);
             else entries.push({ ...entry, client_key: identity(player) });
@@ -535,10 +633,16 @@
                         wins: entered?.wins ?? Number(player.wins || 0),
                         losses: entered?.losses ?? Number(player.losses || 0),
                         active: entered?.active ?? true,
+                        display_name: entered?.display_name ?? player.display_name,
                     };
+                    if (entered && Object.prototype.hasOwnProperty.call(entered, 'guest_email')) {
+                        mapped.guest_email = entered.guest_email;
+                        mapped.guest_phone = entered.guest_phone;
+                    }
                     player.wins = mapped.wins;
                     player.losses = mapped.losses;
                     player.is_active = mapped.active;
+                    player.display_name = mapped.display_name;
                     return mapped;
                 });
                 return requestJson(url(draftUrl, { RESULT: result.id }), {
@@ -557,6 +661,8 @@
         result = payload.result;
         isPreview = Boolean(payload.is_preview);
         writeDisabled = Boolean(payload.write_disabled);
+        pendingTieOrders.clear();
+        pendingTieReasons.clear();
         overlay.dataset.readOnlyMessage = payload.read_only_message || overlay.dataset.readOnlyMessage || '';
         syncServerClock(result?.server_now);
         if (workspace && selectedBlockId !== null) {
@@ -588,14 +694,20 @@
             const id = String(player.id ?? player.preview_key);
             const token = card.querySelector('[data-live-tokens]');
             const placement = card.querySelector('[data-live-placement]');
+            const wins = card.querySelector('[data-live-wins]');
+            const losses = card.querySelector('[data-live-losses]');
+            const scoreWins = card.querySelector('[data-player-field="wins"]');
+            const scoreLosses = card.querySelector('[data-player-field="losses"]');
             const active = card.querySelector('[data-player-field="active"]');
             const isActive = active ? active.checked : Boolean(player.is_active);
             if (token) token.textContent = isActive ? String(live.tokens[id] ?? 0) : '—';
             if (placement) placement.textContent = isActive && live.placements[id]
-                ? `#${live.placements[id]}`
-                : isActive ? 'No placement' : 'Removed (no-show)';
+                ? String(live.placements[id])
+                : '-';
+            if (wins) wins.textContent = scoreWins?.value || '0';
+            if (losses) losses.textContent = scoreLosses?.value || '0';
         });
-        renderTieGroups(live.unresolvedTies);
+        renderTieGroupsInRows(live.unresolvedTies);
         updateActions(live);
     }
 
@@ -615,32 +727,42 @@
         input.value = value === null || value === undefined ? '' : String(value);
         if (options.min !== undefined) input.min = String(options.min);
         if (options.max !== undefined) input.max = String(options.max);
+        if (options.maxLength !== undefined) input.maxLength = options.maxLength;
         if (options.step !== undefined) input.step = String(options.step);
         if (options.required) input.required = true;
         if (options.field) input.dataset[options.field] = options.fieldValue || '';
+        if (options.disabled) input.disabled = true;
         label.append(input);
         parent.append(label);
         return input;
     }
 
-    function renderPlayer(player, index, live) {
+    function renderPlayerGroup(player, index, live) {
         const key = String(player.id ?? player.preview_key);
-        const card = document.createElement('article');
-        card.className = 'open-play-results-player-card';
-        card.dataset.resultPlayer = '';
-        card.dataset.playerKey = key;
-        card.dataset.playerIndex = String(index);
+        const detailId = `open-play-player-details-${key.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+        const group = document.createElement('tbody');
+        group.dataset.resultPlayer = '';
+        group.dataset.playerKey = key;
+        group.dataset.playerIndex = String(index);
 
-        const heading = document.createElement('div');
-        heading.className = 'open-play-results-player-heading';
-        heading.append(escapeSafeText('h3', '', player.display_name || 'Player'));
-        const values = document.createElement('div');
-        values.className = 'open-play-results-player-values';
-        const tokenValue = escapeSafeText('strong', '', String(live.tokens[key] ?? 0));
-        tokenValue.dataset.liveTokens = '';
-        const placementValue = escapeSafeText('strong', '', live.placements[key] ? `#${live.placements[key]}` : 'No placement');
-        placementValue.dataset.livePlacement = '';
-        card.append(heading);
+        const row = document.createElement('tr');
+        row.className = 'open-play-results-player-row';
+        const placementCell = document.createElement('td');
+        const placement = escapeSafeText('span', 'open-play-results-placement',
+            player.is_active && live.placements[key] ? String(live.placements[key]) : '-');
+        placement.dataset.livePlacement = '';
+        placementCell.append(placement);
+
+        const nameCell = document.createElement('td');
+        nameCell.className = 'open-play-results-name-cell';
+        const nameButton = document.createElement('button');
+        nameButton.type = 'button';
+        nameButton.className = 'open-play-results-player-name-toggle';
+        nameButton.dataset.expandPlayer = '';
+        nameButton.textContent = player.display_name || 'Player';
+        nameButton.setAttribute('aria-controls', detailId);
+        nameButton.setAttribute('aria-expanded', expandedPlayerIds.has(key) ? 'true' : 'false');
+        nameCell.append(nameButton);
 
         const badges = document.createElement('div');
         badges.className = 'open-play-results-badges';
@@ -653,44 +775,130 @@
                 paid ? 'PAID' : `UNPAID · ${player.payment_status || 'not paid'}`,
             ));
         }
-        if (player.needs_manual_review) {
-            badges.append(escapeSafeText('span', 'open-play-results-badge open-play-results-badge--review', 'Needs manual review'));
-        }
-        card.append(badges);
+        nameCell.append(badges);
 
-        const isEditable = !writeDisabled && (result.status === 'draft' || correctionMode);
-        if (isEditable) {
-            const fields = document.createElement('div');
-            fields.className = 'open-play-results-player-fields';
-            const presentLabel = document.createElement('label');
-            presentLabel.className = 'open-play-results-field open-play-results-presence';
-            presentLabel.textContent = 'Present / included';
-            const active = document.createElement('input');
-            active.type = 'checkbox';
-            active.checked = Boolean(player.is_active);
-            active.dataset.playerField = 'active';
-            presentLabel.append(active);
-            card.append(presentLabel);
-            appendField(fields, 'Wins', `players[${index}][wins]`, player.wins, {
-                type: 'number', min: 0, max: 999, step: 1, required: true,
-                field: 'playerField', fieldValue: 'wins',
-            });
-            appendField(fields, 'Losses', `players[${index}][losses]`, player.losses, {
-                type: 'number', min: 0, max: 999, step: 1, required: true,
-                field: 'playerField', fieldValue: 'losses',
-            });
-            const tokenField = document.createElement('div');
-            tokenField.className = 'open-play-results-field open-play-results-token-field';
-            tokenField.append(escapeSafeText('span', '', 'Tokens'), tokenValue);
-            fields.append(tokenField);
-            card.append(fields);
-            values.append(placementValue);
-        } else {
-            values.append(escapeSafeText('span', '', `Tokens: ${live.tokens[key] ?? 0}`), placementValue);
-            card.append(escapeSafeText('p', 'open-play-results-player-meta', `Wins: ${player.wins} · Losses: ${player.losses}${player.is_active ? '' : ' · Removed (no-show)'}`));
+        const winsCell = document.createElement('td');
+        winsCell.dataset.liveWins = '';
+        winsCell.textContent = String(player.wins ?? 0);
+        const lossesCell = document.createElement('td');
+        lossesCell.dataset.liveLosses = '';
+        lossesCell.textContent = String(player.losses ?? 0);
+        row.append(placementCell, nameCell, winsCell, lossesCell);
+        group.append(row);
+
+        const detailRow = document.createElement('tr');
+        detailRow.id = detailId;
+        detailRow.className = 'open-play-results-expanded-row';
+        detailRow.hidden = !expandedPlayerIds.has(key);
+        const detailCell = document.createElement('td');
+        detailCell.colSpan = 4;
+        const details = document.createElement('div');
+        details.className = 'open-play-results-expanded-content';
+        details.dataset.expandedContent = '';
+        const editable = !writeDisabled && (result.status === 'draft' || correctionMode);
+        const fields = document.createElement('div');
+        fields.className = 'open-play-results-player-fields';
+        appendField(fields, 'Name', `players[${index}][display_name]`, player.display_name, {
+            maxLength: 100,
+            required: true,
+            field: 'playerField',
+            fieldValue: 'display_name',
+            disabled: !editable || busy,
+        });
+        if (player.player_type !== 'guest') {
+            fields.append(escapeSafeText(
+                'p',
+                'open-play-results-help open-play-results-account-name-help',
+                'This changes only the display name snapshot for this result entry, not the user or profile.',
+            ));
         }
 
-        card.append(values);
+        const scoreControl = (fieldName, labelText, value) => {
+            const label = document.createElement('label');
+            label.className = 'open-play-results-field open-play-score-field';
+            label.append(document.createTextNode(labelText));
+            const stepper = document.createElement('span');
+            stepper.className = 'open-play-score-stepper';
+            const minus = document.createElement('button');
+            minus.type = 'button';
+            minus.textContent = '-';
+            minus.dataset.scoreAdjust = fieldName;
+            minus.dataset.scoreDelta = '-1';
+            minus.dataset.playerKey = key;
+            minus.setAttribute('aria-label', `Decrease ${labelText.toLowerCase()} for ${player.display_name || 'player'}`);
+            minus.disabled = !editable || busy;
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.name = `players[${index}][${fieldName}]`;
+            input.min = '0';
+            input.max = '999';
+            input.step = '1';
+            input.required = true;
+            input.value = String(value ?? 0);
+            input.dataset.playerField = fieldName;
+            input.disabled = !editable || busy;
+            const plus = document.createElement('button');
+            plus.type = 'button';
+            plus.textContent = '+';
+            plus.dataset.scoreAdjust = fieldName;
+            plus.dataset.scoreDelta = '1';
+            plus.dataset.playerKey = key;
+            plus.setAttribute('aria-label', `Increase ${labelText.toLowerCase()} for ${player.display_name || 'player'}`);
+            plus.disabled = !editable || busy;
+            stepper.append(minus, input, plus);
+            label.append(stepper);
+            return label;
+        };
+        fields.append(scoreControl('wins', 'Wins', player.wins), scoreControl('losses', 'Losses', player.losses));
+        details.append(fields);
+
+        if (player.player_type === 'guest') {
+            const contacts = document.createElement('div');
+            contacts.className = 'open-play-results-player-fields open-play-results-contact-fields';
+            const email = appendField(contacts, 'Guest email', `players[${index}][guest_email]`, player.guest_email, {
+                type: 'email',
+                maxLength: 255,
+                field: 'playerField',
+                fieldValue: 'guest_email',
+            });
+            email.dataset.guestContactField = '';
+            email.dataset.playerId = String(player.id);
+            const phone = appendField(contacts, 'Guest phone', `players[${index}][guest_phone]`, player.guest_phone, {
+                type: 'tel',
+                maxLength: 20,
+                field: 'playerField',
+                fieldValue: 'guest_phone',
+            });
+            phone.pattern = '^\\+?[0-9\\s().-]{7,20}$';
+            phone.dataset.guestContactField = '';
+            phone.dataset.playerId = String(player.id);
+            if (!player.guest_contact_loaded) {
+                contacts.append(escapeSafeText('p', 'open-play-results-help', 'Contact details load when this row is expanded.'));
+            }
+            details.append(contacts);
+            const lockNote = escapeSafeText('p', 'open-play-results-help', '');
+            lockNote.dataset.guestContactLockNote = '';
+            details.append(lockNote);
+        }
+
+        const presentLabel = document.createElement('label');
+        presentLabel.className = 'open-play-results-field open-play-results-presence';
+        presentLabel.append(document.createTextNode('Present / included'));
+        const active = document.createElement('input');
+        active.type = 'checkbox';
+        active.checked = Boolean(player.is_active);
+        active.dataset.playerField = 'active';
+        active.disabled = !editable || busy;
+        presentLabel.append(active);
+        details.append(presentLabel);
+
+        const tokenField = document.createElement('div');
+        tokenField.className = 'open-play-results-field open-play-results-token-field';
+        const tokenValue = escapeSafeText('strong', '', String(live.tokens[key] ?? 0));
+        tokenValue.dataset.liveTokens = '';
+        tokenField.append(escapeSafeText('span', '', 'Tokens'), tokenValue);
+        details.append(tokenField);
+
         if (Array.isArray(player.adjustments) && player.adjustments.length > 0) {
             const list = document.createElement('ul');
             list.className = 'open-play-results-adjustments';
@@ -698,14 +906,15 @@
                 const sign = Number(adjustment.delta) > 0 ? '+' : '';
                 list.append(escapeSafeText('li', '', `${sign}${adjustment.delta}: ${adjustment.reason}`));
             });
-            card.append(list);
+            details.append(list);
         }
 
-        if (isEditable && !isPreview) {
+        if (editable && !isPreview) {
             const form = document.createElement('form');
             form.className = 'open-play-results-adjustment-form';
             form.dataset.adjustmentForm = '';
             form.dataset.playerId = String(player.id);
+            form.dataset.playerKey = key;
             appendField(form, 'Token adjustment', `adjustments[${index}][delta]`, '', {
                 type: 'number', min: -999, max: 999, step: 1,
                 field: 'adjustmentField', fieldValue: 'delta',
@@ -723,32 +932,77 @@
                 submit.textContent = 'Add adjustment';
                 form.append(submit);
             }
-            card.append(form);
+            details.append(form);
         }
 
-        return card;
+        if (editable) {
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'court-block-secondary open-play-results-remove-player';
+            remove.dataset.removePlayer = '';
+            remove.dataset.playerKey = key;
+            remove.textContent = player.is_active ? 'Remove player' : 'Include player';
+            remove.disabled = busy;
+            details.append(remove);
+        }
+
+        detailCell.append(details);
+        detailRow.append(detailCell);
+        group.append(detailRow);
+        return group;
     }
 
-    function renderTieGroups(groups) {
-        const currentValues = new Map();
-        const currentReasons = new Map();
-        tieHost.querySelectorAll('[data-tie-order]').forEach((select) => {
-            currentValues.set(select.dataset.playerId, select.value);
+    function renderRoster() {
+        playersHost.replaceChildren();
+        const tableWrap = document.createElement('div');
+        tableWrap.className = 'open-play-results-roster-table-wrap';
+        tableWrap.setAttribute('role', 'region');
+        tableWrap.setAttribute('tabindex', '0');
+        tableWrap.setAttribute('aria-label', 'Open-play roster table');
+        const table = document.createElement('table');
+        table.className = 'open-play-results-roster-table';
+        table.setAttribute('aria-label', 'Open-play roster');
+        const head = document.createElement('thead');
+        const headingRow = document.createElement('tr');
+        ['Placement', 'Name', 'Wins', 'Losses'].forEach((label) => {
+            headingRow.append(escapeSafeText('th', '', label));
         });
-        tieHost.querySelectorAll('[data-tie-form]').forEach((form) => {
+        head.append(headingRow);
+        table.append(head);
+        const live = calculateLive();
+        result.players.forEach((player, index) => table.append(renderPlayerGroup(player, index, live)));
+        tableWrap.append(table);
+        playersHost.append(tableWrap);
+        renderTieGroupsInRows(live.unresolvedTies);
+        updateGuestContactControls();
+    }
+
+    function renderTieGroupsInRows(groups) {
+        playersHost.querySelectorAll('[data-tie-order]').forEach((select) => {
+            pendingTieOrders.set(select.dataset.playerId, select.value);
+        });
+        playersHost.querySelectorAll('[data-tie-form]').forEach((form) => {
             const key = Array.from(form.querySelectorAll('[data-tie-order]'))
                 .map((select) => select.dataset.playerId)
                 .sort()
                 .join(':');
             const reason = form.querySelector('[name="reason"]')?.value || '';
-            if (reason) currentReasons.set(key, reason);
+            if (reason) pendingTieReasons.set(key, reason);
         });
-        tieHost.replaceChildren();
-        const section = overlay.querySelector('[data-results-ties]');
-        section.hidden = groups.length === 0;
+        playersHost.querySelectorAll('[data-tie-panel]').forEach((panel) => panel.remove());
+
         groups.forEach((group, groupIndex) => {
+            const choices = group.entries.map((entry) => entry.player);
+            const tieKey = choices.map((player) => String(player.id)).sort().join(':');
+            const firstPlayerKey = String(choices[0]?.id ?? '');
+            const firstPlayer = Array.from(playersHost.querySelectorAll('[data-result-player]'))
+                .find((entry) => entry.dataset.playerKey === firstPlayerKey);
+            const details = firstPlayer?.querySelector('[data-expanded-content]');
+            if (!details) return;
+
             const panel = document.createElement('section');
             panel.className = 'open-play-results-tie-group';
+            panel.dataset.tiePanel = '';
             const firstPlace = group.places[0];
             const lastPlace = group.places[group.places.length - 1];
             panel.append(escapeSafeText('p', '', `Tie affects places ${firstPlace}–${lastPlace}. Order every tied player and give a reason.`));
@@ -756,7 +1010,6 @@
             form.className = 'open-play-results-tie-form';
             form.dataset.tieForm = '';
             form.dataset.groupIndex = String(groupIndex);
-            const choices = group.entries.map((entry) => entry.player);
             choices.forEach((player) => {
                 const row = document.createElement('label');
                 row.className = 'open-play-results-tie-player';
@@ -769,11 +1022,10 @@
                 select.required = true;
                 select.add(new Option('Choose place', ''));
                 for (let order = 1; order <= choices.length; order += 1) {
-                    const option = new Option(`Place ${order} within tie`, String(order));
-                    select.add(option);
+                    select.add(new Option(`Place ${order} within tie`, String(order)));
                 }
                 const current = Number(player.manual_tie_order);
-                const preservedOrder = currentValues.get(String(player.id));
+                const preservedOrder = pendingTieOrders.get(String(player.id));
                 select.value = preservedOrder !== undefined
                     ? preservedOrder
                     : current >= 1 && current <= choices.length ? String(current) : '';
@@ -789,8 +1041,7 @@
                 textarea.rows = 2;
                 textarea.maxLength = 500;
                 textarea.required = true;
-                const tieKey = choices.map((player) => String(player.id)).sort().join(':');
-                textarea.value = currentReasons.get(tieKey) || '';
+                textarea.value = pendingTieReasons.get(tieKey) || '';
                 reason.append(textarea);
                 form.append(reason);
                 const submit = document.createElement('button');
@@ -806,7 +1057,7 @@
                 ));
             }
             panel.append(form);
-            tieHost.append(panel);
+            details.append(panel);
         });
     }
 
@@ -1034,11 +1285,12 @@
                 : `Finalized${result.finalized_at ? ` · ${new Date(result.finalized_at).toLocaleString()}` : ''}${correctionMode ? ' · correction mode' : ' · read-only'}`;
         message.textContent = statusText;
         message.classList.remove('is-error');
-        playersHost.replaceChildren();
-        const live = calculateLive();
-        result.players.forEach((player, index) => playersHost.append(renderPlayer(player, index, live)));
-        const tools = overlay.querySelector('.open-play-results-tools');
-        tools.hidden = isPreview || !isDraft || writeDisabled;
+        renderRoster();
+        addPlayerOverlay.hidden = true;
+        const expandedGuest = result.players.find((player) => player.player_type === 'guest'
+            && expandedPlayerIds.has(String(player.id ?? player.preview_key))
+            && !player.guest_contact_loaded);
+        if (expandedGuest && result.id) loadGuestContact(expandedGuest);
         const correctionReason = correctionPanel.querySelector('[name="correction_reason"]');
         correctionPanel.hidden = !correctionMode;
         if (!correctionMode) correctionReason.value = '';
@@ -1050,10 +1302,24 @@
         if (isFinalized && !correctionMode && workspace?.dataset.resultsRole === 'staff') {
             message.textContent = 'Finalized · read-only for staff.';
         }
-        updateActions(live);
+        updateActions();
         updateFinalizeTimer();
         updateAddPlayerControls();
         syncAddPlayerCutoffTimer();
+        syncGuestContactLockTimer();
+    }
+
+    function loadGuestContact(player) {
+        if (busy || !result?.id || !player?.id || player.guest_contact_loaded) return;
+        runRequest(
+            () => requestJson(url(guestContactUrl, { RESULT: result.id, PLAYER: player.id })),
+            (payload) => {
+                player.guest_email = payload.contact?.email ?? null;
+                player.guest_phone = payload.contact?.phone ?? null;
+                player.guest_contact_loaded = true;
+                renderRoster();
+            },
+        );
     }
 
     function updateFinalizeTimer() {
@@ -1096,10 +1362,46 @@
         return valid ? adjustments : null;
     }
 
+    function selectAddPlayerTab(tab, focusTab = false) {
+        addPlayerTab = tab === 'guest' ? 'guest' : 'member';
+        overlay.querySelectorAll('[data-add-player-tab]').forEach((button) => {
+            const selected = button.dataset.addPlayerTab === addPlayerTab;
+            button.setAttribute('aria-selected', selected ? 'true' : 'false');
+            button.tabIndex = selected ? 0 : -1;
+        });
+        overlay.querySelectorAll('[data-add-player-panel]').forEach((panel) => {
+            panel.hidden = panel.dataset.addPlayerPanel !== addPlayerTab;
+        });
+        if (focusTab) {
+            overlay.querySelector(`[data-add-player-tab="${addPlayerTab}"]`)?.focus();
+        }
+    }
+
+    function openAddPlayerModal(trigger) {
+        if (busy || trigger.disabled || trigger.hidden || !result || result.status !== 'draft' || writeDisabled) return;
+        addPlayerOpener = trigger;
+        selectAddPlayerTab('member');
+        addPlayerOverlay.hidden = false;
+        updateAddPlayerControls();
+        addPlayerDialog.focus();
+        syncAddPlayerCutoffTimer();
+    }
+
+    function closeAddPlayerModal() {
+        if (busy || addPlayerOverlay.hidden) return;
+        addPlayerOverlay.hidden = true;
+        updateAddPlayerControls();
+        if (addPlayerOpener?.isConnected) addPlayerOpener.focus();
+        addPlayerOpener = null;
+    }
+
     function openOverlay(blockId, trigger) {
         if (busy) return;
         selectedBlockId = String(blockId);
         previousFocus = trigger;
+        expandedPlayerIds = new Set();
+        pendingTieOrders.clear();
+        pendingTieReasons.clear();
         result = null;
         correctionMode = false;
         finalizeConfirmation.hidden = true;
@@ -1131,6 +1433,10 @@
 
     function closeOverlay() {
         if (busy) return;
+        if (!addPlayerOverlay.hidden) {
+            addPlayerOverlay.hidden = true;
+            addPlayerOpener = null;
+        }
         overlay.hidden = true;
         finalizeConfirmation.hidden = true;
         correctionMode = false;
@@ -1143,6 +1449,10 @@
         if (addPlayerCutoffTimer !== null) {
             window.clearInterval(addPlayerCutoffTimer);
             addPlayerCutoffTimer = null;
+        }
+        if (guestContactLockTimer !== null) {
+            window.clearInterval(guestContactLockTimer);
+            guestContactLockTimer = null;
         }
         if (previousFocus?.isConnected) previousFocus.focus();
     }
@@ -1167,7 +1477,7 @@
 
     function collectTieEntries() {
         const entries = [];
-        for (const form of tieHost.querySelectorAll('[data-tie-form]')) {
+        for (const form of playersHost.querySelectorAll('[data-tie-form]')) {
             if (!validTieOrders(form)) {
                 const first = form.querySelector('[data-tie-order]');
                 setFieldError(first, 'Choose a unique order for each tied player.');
@@ -1232,6 +1542,54 @@
         const close = event.target.closest('[data-results-close]');
         if (close && !busy) closeOverlay();
 
+        const openAddPlayer = event.target.closest('[data-results-open-add-player]');
+        if (openAddPlayer && !openAddPlayer.disabled) openAddPlayerModal(openAddPlayer);
+        if (!busy && (event.target === addPlayerOverlay || event.target.closest('[data-add-player-close]'))) {
+            closeAddPlayerModal();
+        }
+
+        const tab = event.target.closest('[data-add-player-tab]');
+        if (tab && !busy) selectAddPlayerTab(tab.dataset.addPlayerTab);
+
+        const expandButton = event.target.closest('[data-expand-player]');
+        if (expandButton && !busy) {
+            result.players = result.players.map((player) => playerValues({ ...player }));
+            const group = expandButton.closest('[data-result-player]');
+            const key = group?.dataset.playerKey;
+            if (!key) return;
+            if (expandedPlayerIds.has(key)) {
+                expandedPlayerIds.delete(key);
+            } else {
+                expandedPlayerIds.add(key);
+            }
+            renderRoster();
+            const player = result.players.find((item) => String(item.id ?? item.preview_key) === key);
+            if (expandedPlayerIds.has(key) && player?.player_type === 'guest') loadGuestContact(player);
+        }
+
+        const scoreButton = event.target.closest('[data-score-adjust]');
+        if (scoreButton && !scoreButton.disabled && !busy) {
+            const group = scoreButton.closest('[data-result-player]');
+            const field = group?.querySelector(`[data-player-field="${scoreButton.dataset.scoreAdjust}"]`);
+            if (field) {
+                const current = Number(field.value) || 0;
+                const delta = Number(scoreButton.dataset.scoreDelta);
+                field.value = String(Math.max(0, Math.min(999, current + delta)));
+                field.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        }
+
+        const removeButton = event.target.closest('[data-remove-player]');
+        if (removeButton && !removeButton.disabled && !busy) {
+            const group = removeButton.closest('[data-result-player]');
+            const active = group?.querySelector('[data-player-field="active"]');
+            if (active) {
+                active.checked = !active.checked;
+                active.dispatchEvent(new Event('input', { bubbles: true }));
+                removeButton.textContent = active.checked ? 'Remove player' : 'Include player';
+            }
+        }
+
         const memberButton = event.target.closest('[data-add-member]');
         if (memberButton && !busy && result?.id && !staffAddWindowClosed()) {
             runRequest(async () => {
@@ -1241,7 +1599,10 @@
                     PLAYER: memberButton.dataset.addMember,
                 }), { method: 'POST', body: {} });
                 return refreshResult();
-            }, setResult, 'Member added to the roster.');
+            }, (payload) => {
+                closeAddPlayerModal();
+                setResult(payload);
+            }, 'Member added to the roster.');
         }
 
         const saveButton = event.target.closest('[data-results-save]');
@@ -1322,8 +1683,11 @@
     });
 
     overlay.addEventListener('input', (event) => {
-        if (event.target.matches('[data-player-field="wins"], [data-player-field="losses"], [data-player-field="active"]')) {
-            const card = event.target.closest('[data-result-player]');
+        if (event.target.matches('[data-player-field="wins"], [data-player-field="losses"], [data-player-field="active"], [data-player-field="display_name"]')) {
+            const group = event.target.closest('[data-result-player]');
+            const nameButton = group?.querySelector('[data-expand-player]');
+            const nameField = group?.querySelector('[data-player-field="display_name"]');
+            if (nameButton && nameField) nameButton.textContent = nameField.value || 'Player';
             updateLive();
         }
     });
@@ -1379,9 +1743,12 @@
                     method: 'POST',
                     body: { name },
                 });
-                guestForm.reset();
                 return refreshResult();
-            }, setResult, 'Guest added to the roster.');
+            }, (payload) => {
+                guestForm.reset();
+                closeAddPlayerModal();
+                setResult(payload);
+            }, 'Guest added to the roster.');
             return;
         }
 
@@ -1471,6 +1838,37 @@
 
     document.addEventListener('keydown', (event) => {
         if (overlay.hidden) return;
+        if (!addPlayerOverlay.hidden) {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                if (!busy) closeAddPlayerModal();
+                return;
+            }
+            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                const activeTab = event.target.closest?.('[data-add-player-tab]');
+                if (activeTab) {
+                    event.preventDefault();
+                    selectAddPlayerTab(activeTab.dataset.addPlayerTab === 'member' ? 'guest' : 'member', true);
+                }
+                return;
+            }
+            if (event.key !== 'Tab') return;
+            const addFocusable = Array.from(addPlayerDialog.querySelectorAll(
+                'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            )).filter((item) => !item.hidden && !item.closest('[hidden]'));
+            if (addFocusable.length === 0) {
+                event.preventDefault();
+                addPlayerDialog.focus();
+            } else if (event.shiftKey && document.activeElement === addFocusable[0]) {
+                event.preventDefault();
+                addFocusable[addFocusable.length - 1].focus();
+            } else if (!event.shiftKey && document.activeElement === addFocusable[addFocusable.length - 1]) {
+                event.preventDefault();
+                addFocusable[0].focus();
+            }
+            return;
+        }
         if (event.key === 'Escape') {
             event.preventDefault();
             event.stopPropagation();

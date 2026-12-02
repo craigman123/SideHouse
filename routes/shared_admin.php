@@ -243,6 +243,19 @@ return [
         'roles' => ['admin', 'owner', 'staff'],
     ],
     [
+        'name' => 'admin.open-play-results.players.guest-contact.show',
+        'method' => 'GET',
+        'legacy_uri' => 'open-play-results/{openPlayResult}/players/{player}/guest-contact',
+        'action' => [OpenPlayResultController::class, 'showGuestContact'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:calendar_events.open_play',
+            'throttle:30,1',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
         'name' => 'admin.open-play-results.players.adjustments',
         'method' => 'POST',
         'legacy_uri' => 'open-play-results/{openPlayResult}/players/{player}/adjustments',

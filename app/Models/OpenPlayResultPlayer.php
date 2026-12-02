@@ -15,6 +15,8 @@ class OpenPlayResultPlayer extends Model
         'membership_profile_id',
         'player_type',
         'display_name',
+        'guest_email',
+        'guest_phone',
         'payment_status',
         'is_active',
         'is_member_at_entry',

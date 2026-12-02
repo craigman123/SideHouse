@@ -694,6 +694,264 @@ class OpenPlayResultsTest extends TestCase
         $this->assertFalse($noShow->refresh()->is_active);
     }
 
+    public function test_guest_contact_edits_are_role_scoped_private_and_hidden_from_result_payloads(): void
+    {
+        foreach (['staff', 'owner', 'admin'] as $role) {
+            $actor = $this->actor($role);
+            $result = $this->makeResult($actor, [
+                'block_date' => '2030-01-05',
+                'start_time' => '14:00:00',
+                'end_time' => '15:00:00',
+            ]);
+            $guest = $this->player($result, null, 0, 0, 'Guest contact');
+            $this->travelTo(Carbon::parse('2030-01-05 12:59:00', 'Asia/Manila'));
+            $this->signInForRole($actor, $role);
+
+            try {
+                $response = $this->patchJson(role_route('admin.open-play-results.draft.update', [
+                    'openPlayResult' => $result->id,
+                ]), [
+                    'players' => [[
+                        'id' => $guest->id,
+                        'display_name' => 'Guest with contact',
+                        'wins' => 1,
+                        'losses' => 0,
+                        'guest_email' => "private-{$role}@example.test",
+                        'guest_phone' => '+639171234567',
+                    ]],
+                ])->assertOk();
+
+                $this->assertStringNotContainsString("private-{$role}@example.test", $response->getContent());
+                $this->assertStringNotContainsString('+639171234567', $response->getContent());
+                $this->assertSame("private-{$role}@example.test", $guest->refresh()->guest_email);
+                $this->assertSame('+639171234567', $guest->guest_phone);
+
+                $showResponse = $this->getJson(role_route('admin.open-play-results.show', [
+                    'courtBlock' => $result->court_block_id,
+                ]))->assertOk();
+                $this->assertStringNotContainsString("private-{$role}@example.test", $showResponse->getContent());
+                $this->assertStringNotContainsString('+639171234567', $showResponse->getContent());
+
+                $leaderboardResponse = $this->getJson(role_route('admin.open-play-results.show-result', [
+                    'openPlayResult' => $result->id,
+                ]))->assertOk();
+                $this->assertStringNotContainsString("private-{$role}@example.test", $leaderboardResponse->getContent());
+                $this->assertStringNotContainsString('+639171234567', $leaderboardResponse->getContent());
+
+                $contactResponse = $this->getJson(role_route('admin.open-play-results.players.guest-contact.show', [
+                    'openPlayResult' => $result->id,
+                    'player' => $guest->id,
+                ]));
+                $contactResponse->assertOk()
+                    ->assertJsonPath('contact.email', "private-{$role}@example.test")
+                    ->assertJsonPath('contact.phone', '+639171234567');
+                $this->assertStringContainsString('private', $contactResponse->headers->get('Cache-Control'));
+                $this->assertStringContainsString('no-store', $contactResponse->headers->get('Cache-Control'));
+            } finally {
+                $this->travelBack();
+            }
+        }
+    }
+
+    public function test_guest_contact_lock_rejects_mixed_changes_at_and_after_cutoff_for_every_role(): void
+    {
+        foreach (['staff', 'owner', 'admin'] as $role) {
+            $actor = $this->actor($role);
+            $result = $this->makeResult($actor, [
+                'block_date' => '2030-01-06',
+                'start_time' => '14:00:00',
+                'end_time' => '15:00:00',
+            ]);
+            $guest = $this->player($result, null, 0, 0, 'Original guest');
+            $guest->update([
+                'guest_email' => "before-{$role}@example.test",
+                'guest_phone' => '09171234567',
+            ]);
+
+            try {
+                $this->travelTo(Carbon::parse('2030-01-06 12:59:00', 'Asia/Manila'));
+                $this->signInForRole($actor, $role);
+                $this->patchJson(role_route('admin.open-play-results.draft.update', [
+                    'openPlayResult' => $result->id,
+                ]), [
+                    'players' => [[
+                        'id' => $guest->id,
+                        'display_name' => 'Updated before lock',
+                        'wins' => 1,
+                        'losses' => 2,
+                        'guest_email' => "allowed-{$role}@example.test",
+                        'guest_phone' => '+639171234567',
+                    ]],
+                ])->assertOk();
+
+                $expectedDisplayName = 'Updated before lock';
+                $expectedWins = 1;
+                foreach ([60, 59, -1] as $minutesBeforeStart) {
+                    $this->travelTo(Carbon::parse('2030-01-06 14:00:00', 'Asia/Manila')
+                        ->subMinutes($minutesBeforeStart));
+                    $this->signInForRole($actor, $role);
+                    $lockedResponse = $this->patchJson(role_route('admin.open-play-results.draft.update', [
+                        'openPlayResult' => $result->id,
+                    ]), [
+                        'players' => [[
+                            'id' => $guest->id,
+                            'display_name' => "Must not save {$minutesBeforeStart}",
+                            'wins' => 3,
+                            'losses' => 4,
+                            'guest_email' => "locked-{$role}-{$minutesBeforeStart}@example.test",
+                            'guest_phone' => '+639189876543',
+                        ]],
+                    ])->assertUnprocessable()
+                        ->assertJsonValidationErrors([
+                            'players.0.guest_email',
+                            'players.0.guest_phone',
+                        ]);
+                    $errors = $lockedResponse->json('errors');
+                    $this->assertStringContainsString('email is locked', $errors['players.0.guest_email'][0]);
+                    $this->assertStringContainsString('phone is locked', $errors['players.0.guest_phone'][0]);
+                    $this->assertSame($expectedDisplayName, $guest->refresh()->display_name);
+                    $this->assertSame($expectedWins, $guest->wins);
+                    $this->assertSame("allowed-{$role}@example.test", $guest->guest_email);
+                    $this->assertSame('+639171234567', $guest->guest_phone);
+
+                    $this->patchJson(role_route('admin.open-play-results.draft.update', [
+                        'openPlayResult' => $result->id,
+                    ]), [
+                        'players' => [[
+                            'id' => $guest->id,
+                            'display_name' => "Allowed score update {$minutesBeforeStart}",
+                            'wins' => 5,
+                            'losses' => 6,
+                        ]],
+                    ])->assertOk();
+                    $expectedDisplayName = "Allowed score update {$minutesBeforeStart}";
+                    $expectedWins = 5;
+                    $this->assertSame($expectedDisplayName, $guest->refresh()->display_name);
+                    $this->assertSame(5, $guest->wins);
+                    $this->assertSame(6, $guest->losses);
+                }
+            } finally {
+                $this->travelBack();
+            }
+        }
+    }
+
+    public function test_member_name_edit_changes_only_the_result_snapshot(): void
+    {
+        $staff = $this->actor();
+        $member = $this->actor('user');
+        $profile = $this->profile($member);
+        $result = $this->makeResult($staff);
+        $entry = $this->player($result, $member, 0, 0, profile: $profile);
+
+        $this->signInForRole($staff, 'staff');
+        $this->patchJson(role_route('admin.open-play-results.draft.update', [
+            'openPlayResult' => $result->id,
+        ]), [
+            'players' => [[
+                'id' => $entry->id,
+                'display_name' => 'Result-only display name',
+                'wins' => 2,
+                'losses' => 1,
+            ]],
+        ])->assertOk()
+            ->assertJsonPath('result.players.0.display_name', 'Result-only display name');
+
+        $this->assertSame('Result-only display name', $entry->refresh()->display_name);
+        $this->assertSame($member->name, $member->refresh()->name);
+        $this->assertSame($member->name, $profile->refresh()->contact_name);
+    }
+
+    public function test_invalid_guest_contacts_and_finalized_draft_edits_are_rejected(): void
+    {
+        $staff = $this->actor();
+        $result = $this->makeResult($staff, [
+            'block_date' => '2030-01-08',
+            'start_time' => '14:00:00',
+            'end_time' => '15:00:00',
+        ]);
+        $guest = $this->player($result, null, 0, 0, 'Validation guest');
+        $this->travelTo(Carbon::parse('2030-01-08 12:00:00', 'Asia/Manila'));
+        $this->signInForRole($staff, 'staff');
+
+        try {
+            $draftUrl = role_route('admin.open-play-results.draft.update', [
+                'openPlayResult' => $result->id,
+            ]);
+            $this->patchJson($draftUrl, [
+                'players' => [[
+                    'id' => $guest->id,
+                    'wins' => 0,
+                    'losses' => 0,
+                    'guest_email' => 'not-an-email',
+                    'guest_phone' => 'abc',
+                ]],
+            ])->assertUnprocessable()
+                ->assertJsonValidationErrors(['players.0.guest_email', 'players.0.guest_phone']);
+
+            $result->update(['status' => 'finalized']);
+            $this->patchJson($draftUrl, [
+                'players' => [[
+                    'id' => $guest->id,
+                    'display_name' => 'Cannot edit finalized',
+                    'wins' => 1,
+                    'losses' => 0,
+                ]],
+            ])->assertUnprocessable()
+                ->assertJsonValidationErrors(['result']);
+        } finally {
+            $this->travelBack();
+        }
+    }
+
+    public function test_guest_contact_unique_index_and_guest_only_constraint_are_enforced(): void
+    {
+        $staff = $this->actor();
+        $member = $this->actor('user');
+        $result = $this->makeResult($staff, [
+            'block_date' => '2030-01-07',
+            'start_time' => '14:00:00',
+            'end_time' => '15:00:00',
+        ]);
+        $firstGuest = $this->player($result, null, 0, 0, 'First guest');
+        $secondGuest = $this->player($result, null, 0, 0, 'Second guest');
+        $account = $this->player($result, $member, 0, 0);
+        $firstGuest->update(['guest_email' => 'Duplicate@example.test']);
+
+        $this->travelTo(Carbon::parse('2030-01-07 12:00:00', 'Asia/Manila'));
+        $this->signInForRole($staff, 'staff');
+        try {
+            $this->patchJson(role_route('admin.open-play-results.draft.update', [
+                'openPlayResult' => $result->id,
+            ]), [
+                'players' => [
+                    ['id' => $firstGuest->id, 'wins' => 0, 'losses' => 0, 'guest_email' => 'Duplicate@example.test'],
+                    ['id' => $secondGuest->id, 'wins' => 0, 'losses' => 0, 'guest_email' => 'duplicate@example.test'],
+                ],
+            ])->assertUnprocessable()
+                ->assertJsonValidationErrors(['players.1.guest_email']);
+        } finally {
+            $this->travelBack();
+        }
+
+        try {
+            $secondGuest->update(['guest_email' => 'duplicate@example.test']);
+            $this->fail('The case-insensitive unique index should reject duplicate guest emails.');
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString(
+                'open_play_result_players_result_guest_email_unique',
+                $exception->getMessage(),
+            );
+        }
+
+        try {
+            $account->update(['guest_phone' => '09171234567']);
+            $this->fail('The guest-only check should reject contact details on accounts.');
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString('guest contact fields are invalid', $exception->getMessage());
+        }
+    }
+
     public function test_staff_can_score_remove_resolve_ties_and_finalize_after_add_cutoff(): void
     {
         $staff = $this->actor();
@@ -851,6 +1109,7 @@ class OpenPlayResultsTest extends TestCase
     {
         $admin = $this->actor('admin');
         $result = $this->makeResult($admin);
+        $guest = $this->player($result, null, 0, 0, 'View-as guest');
         $member = $this->actor('user');
         $this->profile($member);
         Auth::shouldUse(config('auth.multi_guard') ? 'admin' : 'web');
@@ -892,6 +1151,16 @@ class OpenPlayResultsTest extends TestCase
         $this->patchJson(role_route('admin.open-play-results.draft.update', [
             'openPlayResult' => $result->id,
         ]), ['players' => []])->assertForbidden();
+        $this->patchJson(role_route('admin.open-play-results.draft.update', [
+            'openPlayResult' => $result->id,
+        ]), [
+            'players' => [[
+                'id' => $guest->id,
+                'wins' => 0,
+                'losses' => 0,
+                'guest_email' => 'view-as@example.test',
+            ]],
+        ])->assertForbidden();
     }
 
     public function test_guest_and_customer_roles_cannot_write_open_play_results(): void
@@ -928,6 +1197,18 @@ class OpenPlayResultsTest extends TestCase
         $this->assertContains($accountResponse->status(), [401, 403]);
         $guestResponse = $this->postJson($guestUrl, ['name' => 'Customer guest']);
         $this->assertContains($guestResponse->status(), [401, 403]);
+        $guest = $this->player($result, null, 0, 0, 'Customer edit target');
+        $contactResponse = $this->patchJson(role_route('admin.open-play-results.draft.update', [
+            'openPlayResult' => $result->id,
+        ]), [
+            'players' => [[
+                'id' => $guest->id,
+                'wins' => 0,
+                'losses' => 0,
+                'guest_phone' => '09171234567',
+            ]],
+        ]);
+        $this->assertContains($contactResponse->status(), [401, 403]);
     }
 
     private function booking(
