@@ -1606,7 +1606,7 @@ html[data-theme="light"] {
     position: relative;
     display: grid;
     gap: var(--s4);
-    width: 100%;
+    width: min(500px, 100%);
     max-height: min(94vh, 960px);
     overflow: auto;
     box-sizing: border-box;
