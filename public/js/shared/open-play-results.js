@@ -1015,7 +1015,7 @@
         table.setAttribute('aria-label', 'Open-play roster');
         const head = document.createElement('thead');
         const headingRow = document.createElement('tr');
-        ['Placement', 'Name', 'Wins', 'Losses', 'Attendance'].forEach((label) => {
+        ['Rank', 'Name', 'Wins', 'Losses', 'Attendance'].forEach((label) => {
             headingRow.append(escapeSafeText('th', '', label));
         });
         head.append(headingRow);

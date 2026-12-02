@@ -1710,7 +1710,7 @@ html[data-theme="light"] {
 .open-play-results-roster-table th:first-child,
 .open-play-results-roster-table td:first-child { width: 14%; }
 .open-play-results-roster-table th:nth-child(2),
-.open-play-results-roster-table td:nth-child(2) { width: 36%; }
+.open-play-results-roster-table td:nth-child(2) { width: 36%; text-align: center; }
 .open-play-results-roster-table th:nth-child(3),
 .open-play-results-roster-table td:nth-child(3) { width: 11%; text-align: center; }
 .open-play-results-roster-table th:nth-child(4),
