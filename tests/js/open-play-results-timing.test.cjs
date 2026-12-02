@@ -109,7 +109,7 @@ test('draft events show the running or ended toast and suppress future toasts', 
     assert.match(source, /observer\.disconnect\(\)/);
 });
 
-test('Record results opens the editor for future, running, ended, and finalized plays', async () => {
+test('Add Player opens the editor for future, running, ended, and finalized plays', async () => {
     const scenarios = [
         {
             serverNow: '2026-12-02T13:00:00+08:00',

@@ -356,6 +356,138 @@ class OpenPlayResultsTest extends TestCase
         $this->assertNotNull($preview->json('result.open_play_date'));
     }
 
+    public function test_empty_new_draft_accepts_member_and_guest_adds_after_empty_saves(): void
+    {
+        $staff = $this->actor();
+        $member = $this->actor('user');
+        $this->profile($member);
+        $block = $this->block($staff, null, [
+            'block_date' => '2030-01-01',
+            'start_time' => '19:00:00',
+            'end_time' => '23:00:00',
+        ]);
+        $this->travelTo(Carbon::parse('2030-01-01 10:00:00', 'Asia/Manila'));
+        $this->signInForRole($staff, 'staff');
+
+        try {
+            $created = $this->postJson(role_route('admin.open-play-results.store', [
+                'courtBlock' => $block->id,
+            ]))->assertCreated();
+            $resultId = $created->json('result.id');
+            $draftUrl = role_route('admin.open-play-results.draft.update', [
+                'openPlayResult' => $resultId,
+            ]);
+
+            $this->patchJson($draftUrl, ['players' => []])
+                ->assertOk()
+                ->assertJsonCount(0, 'result.players');
+            $this->patchJson($draftUrl, [])->assertOk();
+
+            $this->postJson(role_route('admin.open-play-results.players.account', [
+                'openPlayResult' => $resultId,
+                'player' => $member->user_id,
+            ]))->assertCreated()
+                ->assertJsonPath('player.display_name', $member->name);
+
+            $this->postJson(role_route('admin.open-play-results.players.guest', [
+                'openPlayResult' => $resultId,
+            ]), ['name' => 'guest@example.test'])->assertCreated()
+                ->assertJsonPath('player.display_name', 'guest@example.test');
+
+            $this->postJson(role_route('admin.open-play-results.players.guest', [
+                'openPlayResult' => $resultId,
+            ]), ['name' => 'Second guest'])->assertCreated()
+                ->assertJsonPath('player.display_name', 'Second guest');
+
+            $this->assertDatabaseCount('open_play_result_players', 3);
+        } finally {
+            $this->travelBack();
+        }
+    }
+
+    public function test_staff_adds_before_cutoff_and_is_rejected_at_60_and_59_minutes(): void
+    {
+        $staff = $this->actor();
+        $member = $this->actor('user');
+        $this->profile($member);
+        $cutoffMinutes = config('open_play_ranks.staff_add_cutoff_minutes');
+        $this->assertSame(60, $cutoffMinutes);
+
+        foreach ([61 => true, 60 => false, 59 => false] as $minutesBeforeCutoff => $allowed) {
+            $start = Carbon::parse('2030-01-02 14:00:00', 'Asia/Manila');
+            $this->travelTo($start->copy()->subMinutes($minutesBeforeCutoff));
+            $this->signInForRole($staff, 'staff');
+            try {
+                $result = $this->makeResult($staff, [
+                    'block_date' => '2030-01-02',
+                    'start_time' => '14:00:00',
+                    'end_time' => '15:00:00',
+                ]);
+                $draftUrl = role_route('admin.open-play-results.draft.update', [
+                    'openPlayResult' => $result->id,
+                ]);
+                $this->patchJson($draftUrl, ['players' => []])->assertOk();
+                $memberResponse = $this->postJson(role_route('admin.open-play-results.players.account', [
+                    'openPlayResult' => $result->id,
+                    'player' => $member->user_id,
+                ]));
+                $guestResponse = $this->postJson(role_route('admin.open-play-results.players.guest', [
+                    'openPlayResult' => $result->id,
+                ]), ['name' => 'Boundary guest']);
+
+                if ($allowed) {
+                    $memberResponse->assertCreated();
+                    $guestResponse->assertCreated();
+                } else {
+                    $memberResponse->assertForbidden()
+                        ->assertJsonPath('message', 'Adding players is closed to staff starting 60 minutes before the open play start (2:00 PM).');
+                    $guestResponse->assertForbidden()
+                        ->assertJsonPath('message', 'Adding players is closed to staff starting 60 minutes before the open play start (2:00 PM).');
+                    $this->patchJson($draftUrl, [
+                        'players' => [['id' => 999999, 'wins' => 0, 'losses' => 0]],
+                    ])->assertForbidden();
+                }
+            } finally {
+                $this->travelBack();
+            }
+        }
+    }
+
+    public function test_owner_and_admin_can_add_members_and_guests_inside_the_window_and_after_start(): void
+    {
+        foreach (['owner', 'admin'] as $role) {
+            foreach ([
+                'inside' => '2030-01-03 13:30:00',
+                'after start' => '2030-01-03 14:01:00',
+            ] as $scenario => $now) {
+                $actor = $this->actor($role);
+                $member = $this->actor('user');
+                $this->profile($member);
+                $result = $this->makeResult($actor, [
+                    'block_date' => '2030-01-03',
+                    'start_time' => '14:00:00',
+                    'end_time' => '15:00:00',
+                ]);
+                $this->travelTo(Carbon::parse($now, 'Asia/Manila'));
+                $this->signInForRole($actor, $role);
+
+                try {
+                    $this->postJson(role_route('admin.open-play-results.players.account', [
+                        'openPlayResult' => $result->id,
+                        'player' => $member->user_id,
+                    ]))->assertCreated();
+
+                    $this->postJson(role_route('admin.open-play-results.players.guest', [
+                        'openPlayResult' => $result->id,
+                    ]), ['name' => 'No reason guest@example.test'])->assertCreated()
+                        ->assertJsonPath('player.display_name', 'No reason guest@example.test');
+                } finally {
+                    $this->travelBack();
+                }
+            }
+        }
+    }
+
     public function test_finalized_leaderboard_orders_placements_and_lists_unplaced_players(): void
     {
         config(['open_play_ranks.minimum_tokens_for_placement' => 3]);
@@ -562,6 +694,55 @@ class OpenPlayResultsTest extends TestCase
         $this->assertFalse($noShow->refresh()->is_active);
     }
 
+    public function test_staff_can_score_remove_resolve_ties_and_finalize_after_add_cutoff(): void
+    {
+        $staff = $this->actor();
+        $result = $this->makeResult($staff, [
+            'block_date' => '2030-01-04',
+            'start_time' => '14:00:00',
+            'end_time' => '15:00:00',
+        ]);
+        $first = $this->player($result, null, 0, 0, 'First');
+        $second = $this->player($result, null, 0, 0, 'Second');
+        $noShow = $this->player($result, null, 0, 0, 'No show');
+        $this->travelTo(Carbon::parse('2030-01-04 13:30:00', 'Asia/Manila'));
+        $this->signInForRole($staff, 'staff');
+
+        try {
+            $this->patchJson(role_route('admin.open-play-results.draft.update', [
+                'openPlayResult' => $result->id,
+            ]), [
+                'players' => [
+                    ['id' => $first->id, 'wins' => 2, 'losses' => 0],
+                    ['id' => $second->id, 'wins' => 2, 'losses' => 0],
+                    ['id' => $noShow->id, 'wins' => 0, 'losses' => 0, 'active' => false],
+                ],
+            ])->assertOk();
+
+            $this->postJson(role_route('admin.open-play-results.players.adjustments', [
+                'openPlayResult' => $result->id,
+                'player' => $noShow->id,
+            ]), ['delta' => 1, 'reason' => 'Staff adjustment'])->assertCreated();
+
+            $this->postJson(role_route('admin.open-play-results.ties', [
+                'openPlayResult' => $result->id,
+            ]), [
+                'player_ids' => [$first->id, $second->id],
+                'reason' => 'Staff tie decision',
+            ])->assertOk();
+
+            $this->travelTo(Carbon::parse('2030-01-04 15:01:00', 'Asia/Manila'));
+            $this->postJson(role_route('admin.open-play-results.finalize', [
+                'openPlayResult' => $result->id,
+            ]))->assertOk()
+                ->assertJsonPath('result.status', 'finalized');
+
+            $this->assertFalse($noShow->refresh()->is_active);
+        } finally {
+            $this->travelBack();
+        }
+    }
+
     public function test_unresolved_podium_tie_blocks_finalize_until_a_reasoned_manual_order_is_saved(): void
     {
         $staff = $this->actor();
@@ -670,6 +851,8 @@ class OpenPlayResultsTest extends TestCase
     {
         $admin = $this->actor('admin');
         $result = $this->makeResult($admin);
+        $member = $this->actor('user');
+        $this->profile($member);
         Auth::shouldUse(config('auth.multi_guard') ? 'admin' : 'web');
         $request = Request::create('/');
         $request->setUserResolver(fn () => $admin);
@@ -699,11 +882,37 @@ class OpenPlayResultsTest extends TestCase
         $this->postJson(role_route('admin.open-play-results.finalize', [
             'openPlayResult' => $result->id,
         ]))->assertForbidden();
+        $this->postJson(role_route('admin.open-play-results.players.account', [
+            'openPlayResult' => $result->id,
+            'player' => $member->user_id,
+        ]))->assertForbidden();
+        $this->postJson(role_route('admin.open-play-results.players.guest', [
+            'openPlayResult' => $result->id,
+        ]), ['name' => 'View-as guest'])->assertForbidden();
+        $this->patchJson(role_route('admin.open-play-results.draft.update', [
+            'openPlayResult' => $result->id,
+        ]), ['players' => []])->assertForbidden();
     }
 
     public function test_guest_and_customer_roles_cannot_write_open_play_results(): void
     {
         $authorization = app(OpenPlayResultAuthorization::class);
+        $owner = $this->actor('owner');
+        $result = $this->makeResult($owner);
+        $member = $this->actor('user');
+        $this->profile($member);
+        Auth::shouldUse(config('auth.multi_guard') ? 'staff' : 'web');
+        $accountUrl = role_route('admin.open-play-results.players.account', [
+            'openPlayResult' => $result->id,
+            'player' => $member->user_id,
+        ]);
+        $guestUrl = role_route('admin.open-play-results.players.guest', [
+            'openPlayResult' => $result->id,
+        ]);
+
+        $this->postJson($accountUrl)->assertUnauthorized();
+        $this->postJson($guestUrl, ['name' => 'Unauthenticated guest'])->assertUnauthorized();
+
         foreach (['user', 'guest'] as $role) {
             $actor = $this->actor($role);
             try {
@@ -713,6 +922,12 @@ class OpenPlayResultsTest extends TestCase
                 $this->assertTrue(true);
             }
         }
+
+        $this->signInForRole($member, 'customer');
+        $accountResponse = $this->postJson($accountUrl);
+        $this->assertContains($accountResponse->status(), [401, 403]);
+        $guestResponse = $this->postJson($guestUrl, ['name' => 'Customer guest']);
+        $this->assertContains($guestResponse->status(), [401, 403]);
     }
 
     private function booking(

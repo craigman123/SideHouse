@@ -11,6 +11,7 @@ use App\Models\OpenPlayResultRevision;
 use App\Models\OpenPlayResultTokenAdjustment;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -167,13 +168,14 @@ class OpenPlayResultService
         User $player,
         User $actor,
     ): OpenPlayResultPlayer {
-        $this->authorization->assertCanWrite($actor);
+        $effectiveRole = $this->authorization->assertCanWrite($actor);
         if ($player->role !== 'user') {
             throw ValidationException::withMessages(['player' => 'Only registered members can be added from search.']);
         }
 
-        return DB::transaction(function () use ($result, $player) {
+        return DB::transaction(function () use ($result, $player, $effectiveRole) {
             $locked = $this->lockDraft($result);
+            $this->assertStaffCanAddPlayer($locked, $effectiveRole);
             $this->clearTieDecisions($locked);
             $profileId = $player->membershipProfile()->value('id');
             if ($profileId === null) {
@@ -204,14 +206,15 @@ class OpenPlayResultService
 
     public function addGuest(OpenPlayResult $result, string $name, User $actor): OpenPlayResultPlayer
     {
-        $this->authorization->assertCanWrite($actor);
+        $effectiveRole = $this->authorization->assertCanWrite($actor);
         $name = trim($name);
         if ($name === '' || mb_strlen($name) > 100) {
             throw ValidationException::withMessages(['name' => 'A guest name of 1 to 100 characters is required.']);
         }
 
-        return DB::transaction(function () use ($result, $name) {
+        return DB::transaction(function () use ($result, $name, $effectiveRole) {
             $locked = $this->lockDraft($result);
+            $this->assertStaffCanAddPlayer($locked, $effectiveRole);
             $this->clearTieDecisions($locked);
 
             return $locked->players()->create([
@@ -224,10 +227,18 @@ class OpenPlayResultService
 
     public function saveDraft(OpenPlayResult $result, array $players, User $actor): OpenPlayResult
     {
-        $this->authorization->assertCanWrite($actor);
+        $effectiveRole = $this->authorization->assertCanWrite($actor);
 
-        return DB::transaction(function () use ($result, $players) {
+        return DB::transaction(function () use ($result, $players, $effectiveRole) {
             $locked = $this->lockDraft($result);
+            $existingIds = $locked->players()->lockForUpdate()->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $containsNewPlayer = collect($players)->contains(fn ($entry) => is_array($entry)
+                && isset($entry['id'])
+                && is_numeric($entry['id'])
+                && ! in_array((int) $entry['id'], $existingIds, true));
+            if ($containsNewPlayer) {
+                $this->assertStaffCanAddPlayer($locked, $effectiveRole);
+            }
             $changed = $this->applyPlayerEntries($locked, $players, false, null, null);
 
             if ($changed) {
@@ -441,6 +452,29 @@ class OpenPlayResultService
         }
 
         return $locked;
+    }
+
+    private function assertStaffCanAddPlayer(OpenPlayResult $result, string $effectiveRole): void
+    {
+        if ($effectiveRole !== 'staff') {
+            return;
+        }
+
+        $cutoffMinutes = config('open_play_ranks.staff_add_cutoff_minutes');
+        if (! is_int($cutoffMinutes) || $cutoffMinutes < 0 || $cutoffMinutes > 1440) {
+            throw new \LogicException('open_play_ranks.staff_add_cutoff_minutes must be an integer from 0 to 1440.');
+        }
+
+        $start = CarbonImmutable::parse(
+            $result->open_play_date->toDateString().' '.substr((string) $result->start_time, 0, 8),
+            self::TIMEZONE,
+        );
+        if (CarbonImmutable::now(self::TIMEZONE)->greaterThanOrEqualTo($start->subMinutes($cutoffMinutes))) {
+            throw new AuthorizationException(
+                'Adding players is closed to staff starting '.$cutoffMinutes
+                .' minutes before the open play start ('.$start->format('g:i A').').',
+            );
+        }
     }
 
     private function applyPlayerEntries(

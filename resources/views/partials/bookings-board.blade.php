@@ -47,6 +47,7 @@
          data-open-play-results-finalize-url-template="{{ role_route('admin.open-play-results.finalize', ['openPlayResult' => '__RESULT__']) }}"
          data-open-play-results-correct-url-template="{{ role_route('admin.open-play-results.correct', ['openPlayResult' => '__RESULT__']) }}"
          data-results-role="{{ $resultsRole }}"
+         data-open-play-results-staff-add-cutoff-minutes="{{ config('open_play_ranks.staff_add_cutoff_minutes') }}"
          data-open-play-results-write-disabled="{{ $resultsAdminViewAs ? 'true' : 'false' }}"
          data-open-play-results-read-only-message="{{ $resultsAdminViewAs ? 'Admin view-as is read-only. Switch back to your admin view to record results.' : '' }}">
         <div class="bookings-view-tabs" role="tablist" aria-label="Bookings views">
@@ -371,8 +372,9 @@
                 <p class="court-past-edit-note" id="courtBlockPastNote" hidden>Past calendar events are read-only except for notes.</p>
                 <div class="court-block-record-results-row" hidden>
                     <button type="button" class="court-block-record-results-trigger" id="courtBlockRecordResultsOpen"
-                            data-court-block-id="" aria-haspopup="dialog" aria-controls="openPlayResultsDialog" hidden>
-                        Record results
+                            data-court-block-id="" aria-haspopup="dialog" aria-controls="openPlayResultsDialog"
+                            aria-label="Add Player" hidden>
+                        Add Player
                     </button>
                 </div>
                 <div class="court-block-modal-actions">
@@ -566,6 +568,7 @@
             <div class="open-play-results-roster" data-results-players></div>
             <section class="open-play-results-tools" aria-labelledby="openPlayRosterToolsTitle">
                 <h3 id="openPlayRosterToolsTitle">Add a player</h3>
+                <p class="open-play-results-notice" data-results-add-cutoff-note role="status" hidden></p>
                 <form class="open-play-results-inline-form" data-results-member-search>
                     <label class="open-play-results-field">Search registered members
                         <input type="search" name="q" minlength="2" maxlength="80" autocomplete="off" placeholder="Name or email">

@@ -121,7 +121,7 @@ class OpenPlayResultController extends Controller
         OpenPlayResultService $results,
     ): JsonResponse {
         $validated = $request->validate([
-            'players' => ['required', 'array', 'max:200'],
+            'players' => ['sometimes', 'array', 'max:200'],
             'players.*.id' => ['required', 'integer'],
             'players.*.wins' => ['required', 'integer', 'min:0', 'max:999'],
             'players.*.losses' => ['required', 'integer', 'min:0', 'max:999'],
@@ -130,7 +130,7 @@ class OpenPlayResultController extends Controller
 
         $result = $results->saveDraft(
             $openPlayResult,
-            $this->normalizePlayerEntries($validated['players']),
+            $this->normalizePlayerEntries($validated['players'] ?? []),
             $request->user(),
         );
 

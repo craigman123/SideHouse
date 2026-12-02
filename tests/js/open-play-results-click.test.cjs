@@ -11,6 +11,7 @@ function createPage({
     includeWorkspace = true,
     leaderboardOverride,
     writeDisabled = false,
+    role = 'staff',
 }) {
     const showUrl = '/open-play-results/__BLOCK__';
     const workspaceMarkup = includeWorkspace
@@ -26,7 +27,8 @@ function createPage({
                 data-open-play-results-ties-url-template="/open-play-results/__RESULT__/ties"
                 data-open-play-results-finalize-url-template="/open-play-results/__RESULT__/finalize"
                 data-open-play-results-correct-url-template="/open-play-results/__RESULT__/correct"
-                data-results-role="staff"
+                data-results-role="${role}"
+                data-open-play-results-staff-add-cutoff-minutes="60"
                 data-open-play-results-write-disabled="${writeDisabled}"
                 data-open-play-results-read-only-message="">
                 <div class="bookings-view-panel" id="courtMonthView"></div>
@@ -45,7 +47,7 @@ function createPage({
                                 <div id="courtBlockDetailsPanel">
                                     <div class="court-block-record-results-row">
                                         <button type="button" id="courtBlockRecordResultsOpen"
-                                            data-court-block-id="11">Record results</button>
+                                            data-court-block-id="11" aria-label="Add Player">Add Player</button>
                                     </div>
                                     <div class="court-block-modal-actions">
                                         <button type="button" class="court-block-secondary" id="courtBlockDetailsClose">Close</button>
@@ -70,7 +72,20 @@ function createPage({
                                 <p data-results-review hidden></p>
                                 <p data-results-message></p>
                                 <div data-results-players></div>
-                                <section class="open-play-results-tools"></section>
+                                <section class="open-play-results-tools">
+                                    <p class="open-play-results-notice" data-results-add-cutoff-note role="status" hidden></p>
+                                    <form data-results-member-search>
+                                        <input type="search" name="q">
+                                        <button type="submit">Search</button>
+                                    </form>
+                                    <div data-results-member-options>
+                                        <button type="button" data-add-member="44" aria-label="Add player Test Member">Add player</button>
+                                    </div>
+                                    <form data-results-guest-form>
+                                        <input type="text" name="name">
+                                        <button type="submit">Add guest</button>
+                                    </form>
+                                </section>
                                 <section data-results-ties hidden><div data-results-tie-groups></div></section>
                                 <section data-results-correction hidden>
                                     <textarea name="correction_reason"></textarea>
@@ -131,6 +146,15 @@ function createPage({
     window.addEventListener('error', (event) => errors.push(event.error || event.message));
     window.fetch = async (url) => {
         fetchCalls.push(url);
+        if (url.startsWith('/open-play-results/members?')) {
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({
+                    members: [{ user_id: 44, name: 'Craig Frenan S.', skill_level: 'beginner' }],
+                }),
+            };
+        }
         const result = {
             id: 21,
             court_block_id: 11,
@@ -225,7 +249,7 @@ function createPage({
         fetchCalls,
         toastCalls,
         resultsButton: window.document.getElementById('courtBlockResultsOpen'),
-        recordResultsButton: window.document.getElementById('courtBlockRecordResultsOpen'),
+        addPlayerButton: window.document.getElementById('courtBlockRecordResultsOpen'),
         resultsOverlay: window.document.querySelector('[data-open-play-results-overlay]'),
         standingsOverlay: window.document.querySelector('[data-open-play-standings-overlay]'),
         workspace: window.document.getElementById('bookingsWorkspace'),
@@ -342,7 +366,7 @@ test('real Results click gates the editor and opens standings only for finalized
     }
 });
 
-test('Record results opens the editor for running, ended, and finalized plays', async (t) => {
+test('Add Player opens the editor for running, ended, and finalized plays', async (t) => {
     const scenarios = [
         { name: 'running', serverNow: '2026-12-02T15:00:00+08:00', status: 'draft' },
         { name: 'ended', serverNow: '2026-12-02T18:00:00+08:00', status: 'draft' },
@@ -352,7 +376,9 @@ test('Record results opens the editor for running, ended, and finalized plays', 
         await t.test(scenario.name, async () => {
             const page = createPage(scenario);
             try {
-                await clickButton(page, page.recordResultsButton);
+                await clickButton(page, page.addPlayerButton);
+                assert.equal(page.addPlayerButton.textContent.trim(), 'Add Player');
+                assert.equal(page.addPlayerButton.getAttribute('aria-label'), 'Add Player');
                 assert.equal(page.resultsOverlay.hidden, false);
                 assert.equal(page.standingsOverlay.hidden, true);
                 assert.equal(
@@ -369,15 +395,117 @@ test('Record results opens the editor for running, ended, and finalized plays', 
     }
 });
 
-test('a hidden Record results button is ignored', async () => {
+test('staff add controls close at 61, 60, and 59 minutes before start using server time', async (t) => {
+    const scenarios = [
+        { name: '61 minutes', serverNow: '2026-12-02T12:59:00+08:00', closed: false },
+        { name: '60 minutes', serverNow: '2026-12-02T13:00:00+08:00', closed: true },
+        { name: '59 minutes', serverNow: '2026-12-02T13:01:00+08:00', closed: true },
+    ];
+    for (const scenario of scenarios) {
+        await t.test(scenario.name, async () => {
+            const page = createPage({ ...scenario, status: 'draft' });
+            try {
+                await clickButton(page, page.addPlayerButton);
+                const searchForm = page.resultsOverlay.querySelector('[data-results-member-search]');
+                const guestForm = page.resultsOverlay.querySelector('[data-results-guest-form]');
+                const controls = [
+                    searchForm.querySelector('input'),
+                    searchForm.querySelector('button'),
+                    page.resultsOverlay.querySelector('[data-add-member]'),
+                    guestForm.querySelector('input'),
+                    guestForm.querySelector('button'),
+                ];
+                assert.deepEqual(controls.map((control) => control.disabled), controls.map(() => scenario.closed));
+                const note = page.resultsOverlay.querySelector('[data-results-add-cutoff-note]');
+                assert.equal(note.hidden, !scenario.closed);
+                if (scenario.closed) {
+                    assert.equal(note.textContent, 'Adding players closed 1 hour before the start (1:00 PM).');
+                }
+            } finally {
+                page.intervals.forEach((_, id) => page.window.clearInterval(id));
+                page.dom.window.close();
+            }
+        });
+    }
+});
+
+test('staff add controls lock while the editor remains open', async () => {
+    const page = createPage({
+        serverNow: '2026-12-02T12:59:00+08:00',
+        status: 'draft',
+    });
+    try {
+        await clickButton(page, page.addPlayerButton);
+        const searchField = page.resultsOverlay.querySelector('[data-results-member-search] input');
+        const note = page.resultsOverlay.querySelector('[data-results-add-cutoff-note]');
+        assert.equal(searchField.disabled, false);
+        const performanceBase = page.window.performance.now();
+        Object.defineProperty(page.window.performance, 'now', {
+            configurable: true,
+            value: () => performanceBase + 60_000,
+        });
+        const cutoffTimer = Array.from(page.intervals.values()).find(({ delay }) => delay === 1000);
+        assert.ok(cutoffTimer);
+        cutoffTimer.callback();
+        assert.equal(searchField.disabled, true);
+        assert.equal(note.hidden, false);
+    } finally {
+        page.intervals.forEach((_, id) => page.window.clearInterval(id));
+        page.dom.window.close();
+    }
+});
+
+test('owner and admin add controls stay enabled after the staff cutoff', async (t) => {
+    for (const role of ['owner', 'admin']) {
+        await t.test(role, async () => {
+            const page = createPage({
+                serverNow: '2026-12-02T14:01:00+08:00',
+                status: 'draft',
+                role,
+            });
+            try {
+                await clickButton(page, page.addPlayerButton);
+                assert.equal(page.resultsOverlay.querySelector('[data-results-member-search] input').disabled, false);
+                assert.equal(page.resultsOverlay.querySelector('[data-results-guest-form] input').disabled, false);
+                assert.equal(page.resultsOverlay.querySelector('[data-results-add-cutoff-note]').hidden, true);
+            } finally {
+                page.intervals.forEach((_, id) => page.window.clearInterval(id));
+                page.dom.window.close();
+            }
+        });
+    }
+});
+
+test('member search results use the Add player label and accessible name', async () => {
+    const page = createPage({
+        serverNow: '2026-12-02T12:00:00+08:00',
+        status: 'draft',
+    });
+    try {
+        await clickButton(page, page.addPlayerButton);
+        const searchForm = page.resultsOverlay.querySelector('[data-results-member-search]');
+        searchForm.querySelector('input').value = 'Craig';
+        searchForm.dispatchEvent(new page.window.Event('submit', { bubbles: true, cancelable: true }));
+        await new Promise((resolve) => setImmediate(resolve));
+        await new Promise((resolve) => setImmediate(resolve));
+        const addButton = page.resultsOverlay.querySelector('[data-add-member]');
+        assert.equal(addButton.textContent, 'Add player');
+        assert.equal(addButton.getAttribute('aria-label'), 'Add player Craig Frenan S.');
+    } finally {
+        page.intervals.forEach((_, id) => page.window.clearInterval(id));
+        page.dom.window.close();
+    }
+});
+
+test('a hidden Add Player button is ignored', async () => {
     const page = createPage({
         serverNow: '2026-12-02T15:00:00+08:00',
         status: 'draft',
     });
     try {
-        page.recordResultsButton.hidden = true;
+        page.addPlayerButton.hidden = true;
         const event = new page.window.MouseEvent('click', { bubbles: true, cancelable: true });
-        page.recordResultsButton.dispatchEvent(event);
+        page.addPlayerButton.dispatchEvent(event);
         assert.equal(event.defaultPrevented, false);
         assert.equal(page.resultsOverlay.hidden, true);
         assert.deepEqual(page.fetchCalls, []);
@@ -386,14 +514,14 @@ test('a hidden Record results button is ignored', async () => {
     }
 });
 
-test('Record results keeps admin Switch access read-only', async () => {
+test('Add Player keeps admin Switch access read-only', async () => {
     const page = createPage({
         serverNow: '2026-12-02T18:00:00+08:00',
         status: 'draft',
         writeDisabled: true,
     });
     try {
-        await clickButton(page, page.recordResultsButton);
+        await clickButton(page, page.addPlayerButton);
         const banner = page.resultsOverlay.querySelector('[data-results-read-only]');
         assert.equal(page.resultsOverlay.hidden, false);
         assert.equal(banner.hidden, false);
