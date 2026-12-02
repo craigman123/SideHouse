@@ -28,6 +28,11 @@
     const tiesUrl = workspace.dataset.openPlayResultsTiesUrlTemplate;
     const finalizeUrl = workspace.dataset.openPlayResultsFinalizeUrlTemplate;
     const correctUrl = workspace.dataset.openPlayResultsCorrectUrlTemplate;
+    const boardDataElement = document.getElementById('courtBoardData');
+    let serverClockTime = Date.parse(
+        JSON.parse(boardDataElement?.textContent || '{}')?.businessSettings?.server_time || '',
+    );
+    let serverClockPerfBase = performance.now();
 
     let result = null;
     let isPreview = false;
@@ -37,7 +42,6 @@
     let correctionMode = false;
     let selectedBlockId = null;
     let previousFocus = null;
-    let serverClockOffset = 0;
     let finalizeTimer = null;
 
     class RequestError extends Error {
@@ -49,7 +53,88 @@
     }
 
     function showToast(text, type = 'error') {
-        if (typeof window.showToast === 'function') window.showToast(text, type);
+        if (typeof window.showToast === 'function') return window.showToast(text, type);
+        return null;
+    }
+
+    function syncServerClock(serverTime) {
+        const parsed = Date.parse(serverTime || '');
+        if (!Number.isFinite(parsed)) return false;
+        serverClockTime = parsed;
+        serverClockPerfBase = performance.now();
+        return true;
+    }
+
+    function currentServerTime() {
+        if (!Number.isFinite(serverClockTime)) return Number.NaN;
+        return serverClockTime + performance.now() - serverClockPerfBase;
+    }
+
+    function parseManilaDateTime(date, time) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return Number.NaN;
+        const hoursAndMinutes = String(time || '').slice(0, 5);
+        if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(hoursAndMinutes)) return Number.NaN;
+        return Date.parse(`${date}T${hoursAndMinutes}:00+08:00`);
+    }
+
+    function playSchedule(play = result) {
+        if (!play?.open_play_date || !play?.start_time || !play?.end_time) return null;
+        const start = parseManilaDateTime(play.open_play_date, play.start_time);
+        let end = parseManilaDateTime(play.open_play_date, play.end_time);
+        if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+        if (end <= start) end += 24 * 60 * 60 * 1000;
+        return { start, end };
+    }
+
+    function playTimeStatus(schedule, serverTime) {
+        if (serverTime < schedule.start) return 'future';
+        if (serverTime < schedule.end) return 'running';
+        return 'ended';
+    }
+
+    function countdownText(startTime) {
+        const remaining = Math.max(0, Math.ceil((startTime - currentServerTime()) / 1000));
+        if (remaining === 0) return 'Open play starts now.';
+        const hours = Math.floor(remaining / 3600);
+        const minutes = Math.floor((remaining % 3600) / 60);
+        const seconds = remaining % 60;
+        const parts = [];
+        if (hours > 0) parts.push(`${hours}h`);
+        if (hours > 0 || minutes > 0) parts.push(`${minutes}m`);
+        parts.push(`${seconds}s`);
+        return `Open play starts in ${parts.join(' ')}`;
+    }
+
+    function showCountdownToast(startTime) {
+        const toast = showToast(countdownText(startTime), 'success');
+        const toastMessage = toast?.querySelector('.toast-message');
+        if (!toast || !toastMessage) return;
+
+        let timer = null;
+        const observer = new MutationObserver(() => {
+            if (!toast.isConnected || toast.classList.contains('toast-out')) {
+                stop();
+            }
+        });
+        const stop = () => {
+            if (timer !== null) {
+                window.clearInterval(timer);
+                timer = null;
+            }
+            observer.disconnect();
+        };
+        const update = () => {
+            if (!toast.isConnected || toast.classList.contains('toast-out')) {
+                stop();
+                return;
+            }
+            toastMessage.textContent = countdownText(startTime);
+            if (startTime <= currentServerTime()) stop();
+        };
+
+        observer.observe(toast, { attributes: true, attributeFilter: ['class'] });
+        timer = window.setInterval(update, 1000);
+        update();
     }
 
     function setBusy(value) {
@@ -334,25 +419,18 @@
         isPreview = Boolean(payload.is_preview);
         writeDisabled = Boolean(payload.write_disabled);
         overlay.dataset.readOnlyMessage = payload.read_only_message || overlay.dataset.readOnlyMessage || '';
-        serverClockOffset = Date.parse(result?.server_now || '') - Date.now();
-        if (!Number.isFinite(serverClockOffset)) serverClockOffset = 0;
+        syncServerClock(result?.server_now);
         correctionMode = false;
         finalizeConfirmation.hidden = true;
         render();
     }
 
     function dateTimeEnd() {
-        if (!result?.open_play_date || !result?.start_time || !result?.end_time) return Number.NaN;
-        const date = result.open_play_date;
-        const start = new Date(`${date}T${String(result.start_time).slice(0, 5)}:00+08:00`);
-        const end = new Date(`${date}T${String(result.end_time).slice(0, 5)}:00+08:00`);
-        if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) return Number.NaN;
-        if (end <= start) end.setUTCDate(end.getUTCDate() + 1);
-        return end.getTime();
+        return playSchedule()?.end ?? Number.NaN;
     }
 
     function playHasEnded() {
-        return Date.now() + serverClockOffset > dateTimeEnd();
+        return currentServerTime() > dateTimeEnd();
     }
 
     function updateLive() {
@@ -736,13 +814,34 @@
         const readOnlyBanner = overlay.querySelector('[data-results-read-only]');
         readOnlyBanner.hidden = !writeDisabled;
         readOnlyBanner.textContent = overlay.dataset.readOnlyMessage;
-        overlay.hidden = false;
-        dialog.focus();
         message.textContent = 'Loading open-play results…';
         runRequest(
-            () => requestJson(url(showUrl, { BLOCK: selectedBlockId })),
-            (payload) => {
+            async () => {
+                const payload = await requestJson(url(showUrl, { BLOCK: selectedBlockId }));
+                const serverTime = Date.parse(payload.result?.server_now || '');
+                const schedule = playSchedule(payload.result);
+                if (!Number.isFinite(serverTime) || !schedule) {
+                    throw new RequestError('Open play time could not be verified. Please try again.', {}, 502);
+                }
+                syncServerClock(payload.result.server_now);
+                return { payload, schedule, status: playTimeStatus(schedule, serverTime) };
+            },
+            ({ payload, schedule, status }) => {
+                if (status === 'future') {
+                    selectedBlockId = null;
+                    previousFocus = null;
+                    showCountdownToast(schedule.start);
+                    return;
+                }
+
+                overlay.hidden = false;
+                dialog.focus();
                 setResult(payload);
+                if (result.status !== 'finalized' && status === 'running') {
+                    showToast('Open play is in progress. Results can be finalized after it ends.', 'success');
+                } else if (result.status !== 'finalized' && status === 'ended') {
+                    showToast('This open play has ended and is not finalized yet.', 'success');
+                }
                 if (writeDisabled) showToast(overlay.dataset.readOnlyMessage, 'warning');
                 dialog.focus();
             },

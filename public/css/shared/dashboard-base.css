@@ -401,6 +401,10 @@ html.admin-layout-shell .toast {
     color: var(--text);
 }
 
+html.admin-layout-shell .toast-message {
+    color: var(--text);
+}
+
 html.admin-layout-shell .toast-error {
     border-left-color: var(--danger);
 }

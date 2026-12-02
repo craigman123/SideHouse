@@ -35,13 +35,16 @@ function showToast(message, type = 'success') {
 
     toast.innerHTML = `
         <span class="toast-icon">${icon}</span>
-        <span class="toast-message">${message}</span>
-        <button class="toast-close btn-ghost-danger" onclick="dismissToast(this.parentElement)">&times;</button>
+        <span class="toast-message"></span>
+        <button class="toast-close btn-ghost-danger" type="button">&times;</button>
     `;
+    toast.querySelector('.toast-message').textContent = String(message ?? '');
+    toast.querySelector('.toast-close').addEventListener('click', () => dismissToast(toast));
 
     container.appendChild(toast);
 
     setTimeout(() => dismissToast(toast), 5000);
+    return toast;
 }
 
 function dismissToast(toast) {

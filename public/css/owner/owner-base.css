@@ -341,6 +341,10 @@ html.owner-layout-shell .toast {
     color: var(--text);
 }
 
+html.owner-layout-shell .toast-message {
+    color: var(--text);
+}
+
 html.owner-layout-shell .toast-error {
     border-left-color: var(--danger);
 }
