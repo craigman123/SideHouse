@@ -480,7 +480,8 @@
         if (!card) return player;
         const wins = card.querySelector('[data-player-field="wins"]');
         const losses = card.querySelector('[data-player-field="losses"]');
-        const active = card.querySelector('[data-player-field="active"]');
+        const active = card.querySelector('[data-attendance-toggle]')
+            || card.querySelector('[data-player-field="active"]');
         const displayName = card.querySelector('[data-player-field="display_name"]');
         const guestEmail = card.querySelector('[data-player-field="guest_email"]');
         const guestPhone = card.querySelector('[data-player-field="guest_phone"]');
@@ -567,7 +568,8 @@
             if (!player) continue;
             const wins = card.querySelector('[data-player-field="wins"]');
             const losses = card.querySelector('[data-player-field="losses"]');
-            const active = card.querySelector('[data-player-field="active"]');
+            const active = card.querySelector('[data-attendance-toggle]')
+                || card.querySelector('[data-player-field="active"]');
             const displayName = card.querySelector('[data-player-field="display_name"]');
             const guestEmail = card.querySelector('[data-player-field="guest_email"]');
             const guestPhone = card.querySelector('[data-player-field="guest_phone"]');
@@ -707,7 +709,8 @@
             const losses = card.querySelector('[data-live-losses]');
             const scoreWins = card.querySelector('[data-player-field="wins"]');
             const scoreLosses = card.querySelector('[data-player-field="losses"]');
-            const active = card.querySelector('[data-player-field="active"]');
+            const active = card.querySelector('[data-attendance-toggle]')
+                || card.querySelector('[data-player-field="active"]');
             const isActive = active ? active.checked : Boolean(player.is_active);
             if (token) token.textContent = isActive ? String(live.tokens[id] ?? 0) : '—';
             if (placement) placement.textContent = isActive && live.placements[id]
@@ -744,6 +747,21 @@
         label.append(input);
         parent.append(label);
         return input;
+    }
+
+    function syncAttendanceControls(group, checked) {
+        if (!group) return;
+        const attendance = group.querySelector('[data-attendance-toggle]');
+        const expandedCheckbox = group.querySelector('[data-player-field="active"]');
+        const isPresent = Boolean(checked ?? attendance?.checked ?? expandedCheckbox?.checked);
+        const name = group.querySelector('[data-expand-player]')?.textContent || 'Player';
+        const state = group.querySelector('[data-attendance-state]');
+        if (attendance) {
+            attendance.checked = isPresent;
+            attendance.setAttribute('aria-label', `${name}: ${isPresent ? 'Present' : 'Absent'}`);
+        }
+        if (expandedCheckbox) expandedCheckbox.checked = isPresent;
+        if (state) state.textContent = isPresent ? 'Present' : 'Absent';
     }
 
     function renderPlayerGroup(player, index, live) {
@@ -792,7 +810,31 @@
         const lossesCell = document.createElement('td');
         lossesCell.dataset.liveLosses = '';
         lossesCell.textContent = String(player.losses ?? 0);
-        row.append(placementCell, nameCell, winsCell, lossesCell);
+        const attendanceCell = document.createElement('td');
+        const attendanceLabel = document.createElement('label');
+        const attendanceEditable = !writeDisabled && result.status === 'draft';
+        attendanceLabel.className = 'open-play-results-attendance';
+        if (!attendanceEditable || busy) {
+            attendanceLabel.classList.add('open-play-results-attendance--disabled');
+        }
+        const attendance = document.createElement('input');
+        attendance.type = 'checkbox';
+        attendance.checked = Boolean(player.is_active);
+        attendance.dataset.attendanceToggle = '';
+        attendance.setAttribute(
+            'aria-label',
+            `${player.display_name || 'Player'}: ${attendance.checked ? 'Present' : 'Absent'}`,
+        );
+        attendance.disabled = !attendanceEditable || busy;
+        const attendanceState = escapeSafeText(
+            'span',
+            'open-play-results-attendance-state',
+            attendance.checked ? 'Present' : 'Absent',
+        );
+        attendanceState.dataset.attendanceState = '';
+        attendanceLabel.append(attendance, attendanceState);
+        attendanceCell.append(attendanceLabel);
+        row.append(placementCell, nameCell, winsCell, lossesCell, attendanceCell);
         group.append(row);
 
         const detailRow = document.createElement('tr');
@@ -800,7 +842,7 @@
         detailRow.className = 'open-play-results-expanded-row';
         detailRow.hidden = !expandedPlayerIds.has(key);
         const detailCell = document.createElement('td');
-        detailCell.colSpan = 4;
+        detailCell.colSpan = 5;
         const details = document.createElement('div');
         details.className = 'open-play-results-expanded-content';
         details.dataset.expandedContent = '';
@@ -897,7 +939,7 @@
         active.type = 'checkbox';
         active.checked = Boolean(player.is_active);
         active.dataset.playerField = 'active';
-        active.disabled = !editable || busy;
+        active.disabled = !attendanceEditable || busy;
         presentLabel.append(active);
         details.append(presentLabel);
 
@@ -951,7 +993,7 @@
             remove.dataset.removePlayer = '';
             remove.dataset.playerKey = key;
             remove.textContent = player.is_active ? 'Remove player' : 'Include player';
-            remove.disabled = busy;
+            remove.disabled = busy || !attendanceEditable;
             details.append(remove);
         }
 
@@ -973,7 +1015,7 @@
         table.setAttribute('aria-label', 'Open-play roster');
         const head = document.createElement('thead');
         const headingRow = document.createElement('tr');
-        ['Placement', 'Name', 'Wins', 'Losses'].forEach((label) => {
+        ['Placement', 'Name', 'Wins', 'Losses', 'Attendance'].forEach((label) => {
             headingRow.append(escapeSafeText('th', '', label));
         });
         head.append(headingRow);
@@ -1696,13 +1738,17 @@
     });
 
     overlay.addEventListener('input', (event) => {
-        if (event.target.matches('[data-player-field="wins"], [data-player-field="losses"], [data-player-field="active"], [data-player-field="display_name"]')) {
-            const group = event.target.closest('[data-result-player]');
-            const nameButton = group?.querySelector('[data-expand-player]');
-            const nameField = group?.querySelector('[data-player-field="display_name"]');
-            if (nameButton && nameField) nameButton.textContent = nameField.value || 'Player';
-            updateLive();
-        }
+        const attendanceInput = event.target.matches('[data-attendance-toggle], [data-player-field="active"]');
+        const playerInput = event.target.matches('[data-player-field="wins"], [data-player-field="losses"], [data-player-field="display_name"]');
+        if (!attendanceInput && !playerInput) return;
+
+        const group = event.target.closest('[data-result-player]');
+        if (attendanceInput) syncAttendanceControls(group, event.target.checked);
+        const nameButton = group?.querySelector('[data-expand-player]');
+        const nameField = group?.querySelector('[data-player-field="display_name"]');
+        if (nameButton && nameField) nameButton.textContent = nameField.value || 'Player';
+        if (nameField) syncAttendanceControls(group);
+        updateLive();
     });
 
     overlay.addEventListener('submit', (event) => {

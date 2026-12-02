@@ -565,7 +565,6 @@
                 <div class="open-play-results-header-actions">
                     <button type="button" class="court-block-secondary" data-results-open-add-player
                             aria-haspopup="dialog" aria-controls="openPlayAddPlayerDialog" hidden>Add Player</button>
-                    <button type="button" class="court-block-modal-close btn-ghost-danger" data-results-close aria-label="Close results">&times;</button>
                 </div>
             </header>
             <p class="open-play-results-notice" data-results-add-cutoff-note role="status" hidden></p>
@@ -638,7 +637,7 @@
             </section>
             <p class="open-play-results-help" data-results-finalize-hint></p>
             <footer class="court-block-modal-actions open-play-results-actions">
-                <button type="button" class="court-block-secondary btn-ghost-danger" data-results-close>Close</button>
+                <button type="button" class="court-block-secondary open-play-results-close" data-results-close>Close</button>
                 <button type="button" class="court-block-secondary" data-results-save>Save draft</button>
                 <button type="button" class="court-block-primary" data-results-finalize>Finalize</button>
                 <button type="button" class="court-block-primary" data-results-submit-correction hidden>Submit correction</button>

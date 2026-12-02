@@ -1659,7 +1659,6 @@ html[data-theme="light"] {
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--s5);
-    padding-right: var(--s7);
 }
 .open-play-results-meta,
 .open-play-results-help { color: var(--text-muted); }
@@ -1709,13 +1708,15 @@ html[data-theme="light"] {
     vertical-align: middle;
 }
 .open-play-results-roster-table th:first-child,
-.open-play-results-roster-table td:first-child { width: 24%; }
+.open-play-results-roster-table td:first-child { width: 14%; }
 .open-play-results-roster-table th:nth-child(2),
-.open-play-results-roster-table td:nth-child(2) { width: 39%; }
+.open-play-results-roster-table td:nth-child(2) { width: 36%; }
 .open-play-results-roster-table th:nth-child(3),
-.open-play-results-roster-table td:nth-child(3) { width: 15%; text-align: center; }
+.open-play-results-roster-table td:nth-child(3) { width: 11%; text-align: center; }
 .open-play-results-roster-table th:nth-child(4),
-.open-play-results-roster-table td:nth-child(4) { width: 22%; text-align: center; }
+.open-play-results-roster-table td:nth-child(4) { width: 11%; text-align: center; }
+.open-play-results-roster-table th:nth-child(5),
+.open-play-results-roster-table td:nth-child(5) { width: 28%; text-align: center; }
 .open-play-results-roster-table thead th {
     color: var(--text-muted);
     font-size: var(--font-size-small);
@@ -1838,6 +1839,29 @@ html[data-theme="light"] {
     margin: 0;
     accent-color: var(--brand);
 }
+.open-play-results-attendance {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--s1);
+    min-width: 40px;
+    min-height: 44px;
+    color: var(--text);
+    font-weight: 600;
+    cursor: pointer;
+}
+.open-play-results-attendance input[type="checkbox"] {
+    flex: 0 0 20px;
+    width: 20px;
+    min-height: 20px;
+    margin: 0;
+    accent-color: var(--brand);
+}
+.open-play-results-attendance-state { overflow-wrap: anywhere; }
+.open-play-results-attendance--disabled {
+    color: var(--text-muted);
+    cursor: not-allowed;
+}
 .open-play-results-field :focus-visible,
 .open-play-results-dialog button:focus-visible {
     outline: 2px solid var(--brand);
@@ -1859,6 +1883,25 @@ html[data-theme="light"] {
 .open-play-results-dialog button:disabled {
     opacity: .5;
     cursor: not-allowed;
+}
+.open-play-results-dialog .open-play-results-close {
+    border-color: transparent;
+    border-radius: var(--r-pill);
+    background: none;
+    color: var(--text-muted);
+}
+.open-play-results-dialog .open-play-results-close:hover:not(:disabled),
+.open-play-results-dialog .open-play-results-close:focus-visible {
+    border-color: var(--danger);
+    background: none;
+    color: var(--danger);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 16%, transparent);
+}
+.open-play-results-dialog .open-play-results-close:disabled {
+    border-color: transparent;
+    background: none;
+    color: var(--text-muted);
+    box-shadow: none;
 }
 .open-play-results-dialog .court-block-primary {
     background: var(--brand);
@@ -2291,8 +2334,7 @@ html[data-theme="light"] {
     .receipt-check-trigger { align-self: flex-start; }
     .open-play-results-overlay { padding: var(--s2); }
     .open-play-results-dialog { max-height: 96vh; padding: var(--s4); }
-    .open-play-results-header { padding-right: var(--s6); }
-    .open-play-results-roster-table { min-width: 380px; }
+    .open-play-results-roster-table { min-width: 520px; }
     .open-play-results-roster-table th,
     .open-play-results-roster-table td { padding: var(--s1); }
     .open-play-results-roster-table { font-size: .75rem; }

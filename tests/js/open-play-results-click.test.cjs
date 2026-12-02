@@ -70,7 +70,6 @@ function createPage({
                                     <p data-results-meta></p>
                                     <button type="button" data-results-open-add-player aria-haspopup="dialog"
                                         aria-controls="openPlayAddPlayerDialog" hidden>Add Player</button>
-                                    <button type="button" data-results-close>Close</button>
                                 </header>
                                 <p data-results-read-only hidden></p>
                                 <p data-results-review hidden></p>
@@ -115,7 +114,7 @@ function createPage({
                                 </section>
                                 <p data-results-finalize-hint></p>
                                 <footer class="court-block-modal-actions">
-                                    <button type="button" data-results-close>Close</button>
+                                    <button type="button" class="court-block-secondary open-play-results-close" data-results-close>Close</button>
                                     <button type="button" data-results-save>Save draft</button>
                                     <button type="button" data-results-finalize>Finalize</button>
                                     <button type="button" data-results-submit-correction hidden>Submit correction</button>
@@ -415,12 +414,87 @@ test('Record Results opens the editor for running, ended, and finalized plays', 
                 assert.equal(page.addPlayerButton.getAttribute('aria-label'), 'Record Results');
                 assert.equal(page.resultsOverlay.hidden, false);
                 assert.equal(page.standingsOverlay.hidden, true);
+                const dialog = page.resultsOverlay.querySelector('[role="dialog"]');
+                const header = dialog.querySelector('header');
+                assert.equal(dialog.getAttribute('aria-labelledby'), 'openPlayResultsTitle');
+                assert.equal(page.window.document.activeElement, dialog);
+                assert.equal(header.querySelector('[data-results-close]'), null);
+                assert.ok(header.querySelector('[data-results-open-add-player]'));
+                const footerClose = dialog.querySelector('footer [data-results-close]');
+                assert.ok(footerClose.classList.contains('open-play-results-close'));
+                assert.ok(footerClose.classList.contains('court-block-secondary'));
                 assert.equal(
                     page.resultsOverlay.querySelector('[data-results-meta]').textContent,
                     'Wed, Dec 2, 2026 · 2:00 PM - 5:00 PM · Court A',
                 );
                 assert.deepEqual(page.fetchCalls, ['/open-play-results/11']);
                 assert.deepEqual(page.errors, []);
+                await clickModalButton(page, footerClose);
+                assert.equal(page.resultsOverlay.hidden, true);
+                assert.equal(page.window.document.activeElement, page.addPlayerButton);
+            } finally {
+                page.intervals.forEach((_, id) => page.window.clearInterval(id));
+                page.dom.window.close();
+            }
+        });
+    }
+});
+
+test('attendance column stays synced with the expanded checkbox and is read-only when finalized or view-as', async (t) => {
+    const editablePage = createPage({
+        serverNow: '2026-12-02T12:00:00+08:00',
+        status: 'draft',
+    });
+    try {
+        await clickButton(editablePage, editablePage.addPlayerButton);
+        const table = editablePage.resultsOverlay.querySelector('.open-play-results-roster-table');
+        assert.deepEqual(
+            Array.from(table.querySelectorAll('thead th')).map((header) => header.textContent),
+            ['Placement', 'Name', 'Wins', 'Losses', 'Attendance'],
+        );
+        let group = table.querySelector('[data-result-player]');
+        let attendance = group.querySelector('[data-attendance-toggle]');
+        assert.equal(attendance.checked, true);
+        assert.equal(attendance.getAttribute('aria-label'), 'Test Player: Present');
+        assert.equal(group.querySelector('[data-attendance-state]').textContent, 'Present');
+
+        await clickModalButton(editablePage, group.querySelector('[data-expand-player]'));
+        group = editablePage.resultsOverlay.querySelector('[data-result-player]');
+        attendance = group.querySelector('[data-attendance-toggle]');
+        const expandedCheckbox = group.querySelector('[data-player-field="active"]');
+        assert.equal(expandedCheckbox.checked, true);
+        expandedCheckbox.checked = false;
+        expandedCheckbox.dispatchEvent(new editablePage.window.Event('input', { bubbles: true }));
+        assert.equal(attendance.checked, false);
+        assert.equal(attendance.getAttribute('aria-label'), 'Test Player: Absent');
+        assert.equal(group.querySelector('[data-attendance-state]').textContent, 'Absent');
+        assert.equal(group.querySelector('[data-live-placement]').textContent, '-');
+
+        attendance.checked = true;
+        attendance.dispatchEvent(new editablePage.window.Event('input', { bubbles: true }));
+        assert.equal(expandedCheckbox.checked, true);
+        assert.equal(group.querySelector('[data-attendance-state]').textContent, 'Present');
+        assert.equal(group.querySelector('[data-live-placement]').textContent, '1');
+    } finally {
+        editablePage.intervals.forEach((_, id) => editablePage.window.clearInterval(id));
+        editablePage.dom.window.close();
+    }
+
+    for (const scenario of [
+        { name: 'finalized', status: 'finalized', writeDisabled: false },
+        { name: 'view-as admin', status: 'draft', writeDisabled: true },
+    ]) {
+        await t.test(scenario.name, async () => {
+            const page = createPage({
+                serverNow: '2026-12-02T12:00:00+08:00',
+                ...scenario,
+            });
+            try {
+                await clickButton(page, page.addPlayerButton);
+                const group = page.resultsOverlay.querySelector('[data-result-player]');
+                assert.equal(group.querySelector('[data-attendance-toggle]').disabled, true);
+                await clickModalButton(page, group.querySelector('[data-expand-player]'));
+                assert.equal(group.querySelector('[data-player-field="active"]').disabled, true);
             } finally {
                 page.intervals.forEach((_, id) => page.window.clearInterval(id));
                 page.dom.window.close();
@@ -581,7 +655,7 @@ test('guest form requires a name and valid email, allows optional phone, and sho
         const table = page.resultsOverlay.querySelector('[data-results-players] table');
         assert.deepEqual(
             Array.from(table.querySelectorAll('thead th'), (cell) => cell.textContent),
-            ['Placement', 'Name', 'Wins', 'Losses'],
+            ['Placement', 'Name', 'Wins', 'Losses', 'Attendance'],
         );
         await clickModalButton(page, page.resultsOverlay.querySelector('[data-results-open-add-player]'));
         await clickModalButton(page, page.resultsOverlay.querySelector('[data-add-player-tab="guest"]'));
@@ -699,7 +773,7 @@ test('roster table expands guest details and locks contacts at the cutoff while 
         const table = page.resultsOverlay.querySelector('[data-results-players] table');
         assert.deepEqual(
             Array.from(table.querySelectorAll('thead th'), (cell) => cell.textContent),
-            ['Placement', 'Name', 'Wins', 'Losses'],
+            ['Placement', 'Name', 'Wins', 'Losses', 'Attendance'],
         );
 
         page.window.fetch = async (url, options) => {

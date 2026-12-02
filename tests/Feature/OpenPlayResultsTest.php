@@ -904,6 +904,47 @@ class OpenPlayResultsTest extends TestCase
         $this->assertFalse($noShow->refresh()->is_active);
     }
 
+    public function test_attendance_saved_from_results_draft_excludes_player_from_placements(): void
+    {
+        $staff = $this->actor();
+        $result = $this->makeResult($staff);
+        $present = $this->player($result, null, 2, 0, 'Present player');
+        $absent = $this->player($result, null, 4, 0, 'Absent player');
+        $this->signInForRole($staff, 'staff');
+        $draftUrl = role_route('admin.open-play-results.draft.update', [
+            'openPlayResult' => $result->id,
+        ]);
+
+        $response = $this->patchJson($draftUrl, [
+            'players' => [
+                ['id' => $present->id, 'wins' => 2, 'losses' => 0, 'active' => true],
+                ['id' => $absent->id, 'wins' => 4, 'losses' => 0, 'active' => false],
+            ],
+        ])->assertOk();
+        $responsePlayers = collect($response->json('result.players'))->keyBy('id');
+        $this->assertTrue($responsePlayers[$present->id]['is_active']);
+        $this->assertFalse($responsePlayers[$absent->id]['is_active']);
+
+        $this->assertTrue($present->refresh()->is_active);
+        $this->assertFalse($absent->refresh()->is_active);
+        $placements = app(OpenPlayPlacementService::class)->calculate($result->refresh())['players'];
+        $this->assertSame(1, $placements[$present->id]['placement']);
+        $this->assertArrayNotHasKey($absent->id, $placements);
+
+        $response = $this->patchJson($draftUrl, [
+            'players' => [
+                ['id' => $present->id, 'wins' => 2, 'losses' => 0, 'active' => true],
+                ['id' => $absent->id, 'wins' => 4, 'losses' => 0, 'active' => true],
+            ],
+        ])->assertOk();
+        $responsePlayers = collect($response->json('result.players'))->keyBy('id');
+        $this->assertTrue($responsePlayers[$absent->id]['is_active']);
+
+        $placements = app(OpenPlayPlacementService::class)->calculate($result->refresh())['players'];
+        $this->assertSame(1, $placements[$absent->id]['placement']);
+        $this->assertSame(2, $placements[$present->id]['placement']);
+    }
+
     public function test_guest_contact_edits_are_role_scoped_private_and_hidden_from_result_payloads(): void
     {
         foreach (['staff', 'owner', 'admin'] as $role) {
