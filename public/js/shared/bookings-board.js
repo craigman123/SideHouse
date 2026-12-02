@@ -1220,12 +1220,12 @@
         resultsButton.hidden = block.type !== 'open_play' || !hasPermission('calendar_events.open_play');
         resultsButton.disabled = resultsButton.hidden;
         resultsButton.dataset.courtBlockId = String(block.id);
-        const recordResultsButton = document.getElementById('courtBlockRecordResultsOpen');
-        const recordResultsRow = recordResultsButton.closest('.court-block-record-results-row');
-        recordResultsButton.hidden = resultsButton.hidden;
-        recordResultsButton.disabled = recordResultsButton.hidden;
-        recordResultsButton.dataset.courtBlockId = String(block.id);
-        recordResultsRow.hidden = recordResultsButton.hidden;
+        const addPlayerButton = document.getElementById('courtBlockRecordResultsOpen');
+        const addPlayerRow = addPlayerButton.closest('.court-block-record-results-row');
+        addPlayerButton.hidden = resultsButton.hidden;
+        addPlayerButton.disabled = addPlayerButton.hidden;
+        addPlayerButton.dataset.courtBlockId = String(block.id);
+        addPlayerRow.hidden = addPlayerButton.hidden;
         const deleteEventButton = document.getElementById('courtBlockDelete');
         deleteEventButton.hidden = !canManageBlock(block);
         deleteEventButton.disabled = !canManageBlock(block);

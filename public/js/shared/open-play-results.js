@@ -15,6 +15,8 @@
     const correctionPanel = overlay.querySelector('[data-results-correction]');
     const finalizeConfirmation = overlay.querySelector('[data-results-finalize-confirm]');
     const finalizeSummary = overlay.querySelector('[data-results-finalize-summary]');
+    const addCutoffNote = overlay.querySelector('[data-results-add-cutoff-note]');
+    const addCutoffMinutes = Number(workspace?.dataset.openPlayResultsStaffAddCutoffMinutes);
     const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
     const url = (template, values = {}) => Object.entries(values).reduce(
         (value, [key, replacement]) => value.replace(`__${key}__`, encodeURIComponent(String(replacement))),
@@ -48,6 +50,7 @@
     let standingsOpener = null;
     let checkingResults = false;
     let finalizeTimer = null;
+    let addPlayerCutoffTimer = null;
 
     class RequestError extends Error {
         constructor(messageText, errors = {}, status = 0) {
@@ -106,6 +109,15 @@
     function formatManilaTime(date, time) {
         const timestamp = parseManilaDateTime(date, time);
         if (!Number.isFinite(timestamp)) return String(time || '').slice(0, 5);
+        return new Intl.DateTimeFormat('en-US', {
+            hour: 'numeric',
+            minute: '2-digit',
+            timeZone: 'Asia/Manila',
+        }).format(timestamp);
+    }
+
+    function formatManilaClock(timestamp) {
+        if (!Number.isFinite(timestamp)) return '';
         return new Intl.DateTimeFormat('en-US', {
             hour: 'numeric',
             minute: '2-digit',
@@ -217,6 +229,70 @@
             if (control.isConnected) control.disabled = wasDisabled;
         });
         previousDisabled = [];
+        if (result) updateAddPlayerControls();
+    }
+
+    function staffAddWindowClosed() {
+        if (workspace?.dataset.resultsRole !== 'staff' || writeDisabled) return false;
+        const schedule = playSchedule();
+        const serverTime = currentServerTime();
+        if (
+            !Number.isInteger(addCutoffMinutes)
+            || addCutoffMinutes < 0
+            || !schedule
+            || !Number.isFinite(serverTime)
+        ) {
+            return true;
+        }
+        return serverTime >= schedule.start - addCutoffMinutes * 60 * 1000;
+    }
+
+    function cutoffDurationLabel() {
+        if (addCutoffMinutes % 60 === 0) {
+            const hours = addCutoffMinutes / 60;
+            return `${hours} hour${hours === 1 ? '' : 's'}`;
+        }
+        return `${addCutoffMinutes} minute${addCutoffMinutes === 1 ? '' : 's'}`;
+    }
+
+    function updateAddPlayerControls() {
+        const cutoffClosed = staffAddWindowClosed();
+        const disabled = busy || writeDisabled || cutoffClosed;
+        const searchForm = overlay.querySelector('[data-results-member-search]');
+        const guestForm = overlay.querySelector('[data-results-guest-form]');
+        searchForm?.querySelectorAll('input, button').forEach((control) => {
+            control.disabled = disabled;
+        });
+        memberOptions.querySelectorAll('[data-add-member]').forEach((button) => {
+            button.disabled = disabled;
+        });
+        guestForm?.querySelectorAll('input, button').forEach((control) => {
+            control.disabled = disabled;
+        });
+
+        addCutoffNote.hidden = !cutoffClosed;
+        if (!cutoffClosed) {
+            addCutoffNote.textContent = '';
+            return;
+        }
+        const schedule = playSchedule();
+        const validCutoff = Number.isInteger(addCutoffMinutes) && addCutoffMinutes >= 0;
+        addCutoffNote.textContent = schedule && validCutoff
+            ? `Adding players closed ${cutoffDurationLabel()} before the start (${formatManilaClock(schedule.start - addCutoffMinutes * 60 * 1000)}).`
+            : 'Adding players are closed because the cutoff could not be verified.';
+    }
+
+    function syncAddPlayerCutoffTimer() {
+        const shouldTrack = !overlay.hidden
+            && result?.status === 'draft'
+            && workspace?.dataset.resultsRole === 'staff'
+            && !writeDisabled;
+        if (shouldTrack && addPlayerCutoffTimer === null) {
+            addPlayerCutoffTimer = window.setInterval(updateAddPlayerControls, 1000);
+        } else if (!shouldTrack && addPlayerCutoffTimer !== null) {
+            window.clearInterval(addPlayerCutoffTimer);
+            addPlayerCutoffTimer = null;
+        }
     }
 
     async function requestJson(requestUrl, options = {}) {
@@ -971,6 +1047,8 @@
         }
         updateActions(live);
         updateFinalizeTimer();
+        updateAddPlayerControls();
+        syncAddPlayerCutoffTimer();
     }
 
     function updateFinalizeTimer() {
@@ -1056,6 +1134,10 @@
         if (finalizeTimer) {
             window.clearInterval(finalizeTimer);
             finalizeTimer = null;
+        }
+        if (addPlayerCutoffTimer !== null) {
+            window.clearInterval(addPlayerCutoffTimer);
+            addPlayerCutoffTimer = null;
         }
         if (previousFocus?.isConnected) previousFocus.focus();
     }
@@ -1146,7 +1228,7 @@
         if (close && !busy) closeOverlay();
 
         const memberButton = event.target.closest('[data-add-member]');
-        if (memberButton && !busy && result?.id) {
+        if (memberButton && !busy && result?.id && !staffAddWindowClosed()) {
             runRequest(async () => {
                 await saveDraftRequest();
                 await requestJson(url(accountUrl, {
@@ -1245,7 +1327,7 @@
         const searchForm = event.target.closest('[data-results-member-search]');
         if (searchForm) {
             event.preventDefault();
-            if (busy || !result?.id || writeDisabled) return;
+            if (busy || !result?.id || writeDisabled || staffAddWindowClosed()) return;
             const query = new FormData(searchForm).get('q').toString().trim();
             if (query.length < 2) {
                 setFieldError(searchForm.querySelector('[name="q"]'), 'Enter at least two characters.');
@@ -1266,7 +1348,8 @@
                         add.type = 'button';
                         add.className = 'court-block-secondary';
                         add.dataset.addMember = String(member.user_id);
-                        add.textContent = 'Add member';
+                        add.textContent = 'Add player';
+                        add.setAttribute('aria-label', `Add player ${member.name}`);
                         row.append(add);
                         memberOptions.append(row);
                     });
@@ -1278,7 +1361,7 @@
         const guestForm = event.target.closest('[data-results-guest-form]');
         if (guestForm) {
             event.preventDefault();
-            if (busy || !result?.id || writeDisabled) return;
+            if (busy || !result?.id || writeDisabled || staffAddWindowClosed()) return;
             const nameField = guestForm.querySelector('[name="name"]');
             const name = nameField.value.trim();
             if (!name || name.length > 100) {

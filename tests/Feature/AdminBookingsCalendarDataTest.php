@@ -76,13 +76,19 @@ class AdminBookingsCalendarDataTest extends TestCase
         $bookingsWorkspace = $xpath->query('//*[@id="bookingsWorkspace"]')->item(0);
         $eventModal = $xpath->query('//*[@id="courtBlockModal"]')->item(0);
         $resultsButton = $xpath->query('//*[@id="courtBlockResultsOpen"]')->item(0);
-        $recordResultsButton = $xpath->query('//*[@id="courtBlockRecordResultsOpen"]')->item(0);
+        $addPlayerButton = $xpath->query('//*[@id="courtBlockRecordResultsOpen"]')->item(0);
         $deleteConfirmation = $xpath->query('//*[@id="courtBlockDeleteConfirmOverlay"]')->item(0);
         $this->assertInstanceOf(\DOMElement::class, $bookingsWorkspace);
         $this->assertInstanceOf(\DOMElement::class, $eventModal);
         $this->assertInstanceOf(\DOMElement::class, $resultsButton);
-        $this->assertInstanceOf(\DOMElement::class, $recordResultsButton);
+        $this->assertInstanceOf(\DOMElement::class, $addPlayerButton);
         $this->assertInstanceOf(\DOMElement::class, $deleteConfirmation);
+        $this->assertSame('Add Player', trim($addPlayerButton->textContent));
+        $this->assertSame('Add Player', $addPlayerButton->getAttribute('aria-label'));
+        $this->assertSame(
+            '60',
+            $bookingsWorkspace->getAttribute('data-open-play-results-staff-add-cutoff-minutes'),
+        );
 
         $isWithin = static function (\DOMNode $node, \DOMNode $ancestor): bool {
             for ($parent = $node->parentNode; $parent !== null; $parent = $parent->parentNode) {
@@ -92,7 +98,7 @@ class AdminBookingsCalendarDataTest extends TestCase
             return false;
         };
         $this->assertTrue($isWithin($resultsButton, $eventModal));
-        $this->assertTrue($isWithin($recordResultsButton, $eventModal));
+        $this->assertTrue($isWithin($addPlayerButton, $eventModal));
         $this->assertFalse($isWithin($resultsButton, $bookingsWorkspace));
         $this->assertFalse($isWithin($eventModal, $bookingsWorkspace));
         $this->assertGreaterThan(0, $xpath->query('//*[@id="courtMonthView"]')->length);
