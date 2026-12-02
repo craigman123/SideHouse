@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\CustomerCreditController;
 use App\Http\Controllers\Admin\OpenPlayResultController;
 use App\Http\Controllers\Admin\OpenPlayUserRanksController;
 use App\Http\Controllers\Admin\PrivilegedMfaController;
+use App\Http\Controllers\Admin\ReceiptVerificationController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\SpecificDateClosureController;
 use App\Http\Controllers\Admin\UserAccessController;
@@ -328,6 +329,18 @@ return [
             'can.access:bookings.view,calendar_events.open_play',
             'staff.redact',
             'throttle:admin-calendar-read',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
+        'name' => 'admin.receipts.verify',
+        'method' => 'POST',
+        'legacy_uri' => 'admin/receipts/verify',
+        'action' => [ReceiptVerificationController::class, 'verify'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'throttle:30,1,receipt-check',
         ],
         'roles' => ['admin', 'owner', 'staff'],
     ],

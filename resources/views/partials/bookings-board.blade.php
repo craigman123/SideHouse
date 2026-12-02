@@ -1,7 +1,13 @@
 <div class="admin-bookings-page">
         <header class="admin-bookings-heading">
-            <h2>Manage <span>bookings</span></h2>
-            <p>Review reservations, payment status, and court schedules.</p>
+            <div class="admin-bookings-heading-copy">
+                <h2>Manage <span>bookings</span></h2>
+                <p>Review reservations, payment status, and court schedules.</p>
+            </div>
+            <button type="button" class="receipt-check-trigger" data-receipt-check-open
+                    aria-haspopup="dialog" aria-controls="receiptCheckDialog">
+                Check receipt
+            </button>
         </header>
 
     @php
@@ -23,6 +29,7 @@
 
     <div class="bookings-workspace" id="bookingsWorkspace"
          data-calendar-url="{{ role_route('admin.bookings.calendar') }}"
+         data-receipt-verify-url="{{ role_route('admin.receipts.verify') }}"
          data-walk-in-url="{{ $canStoreWalkIn ? role_route('admin.bookings.walk-in.store') : '' }}"
          data-block-store-url="{{ role_route('admin.blocks.store') }}"
          data-booking-update-url-template="{{ role_route('admin.bookings.update', ['booking' => '__ID__']) }}"
@@ -434,6 +441,91 @@
     </div>
     </div>
 
+    <div class="receipt-check-overlay" data-receipt-check-overlay hidden>
+        <section class="receipt-check-dialog" id="receiptCheckDialog" role="dialog" aria-modal="true"
+                 aria-labelledby="receiptCheckTitle" aria-describedby="receiptCheckDescription"
+                 aria-busy="false" tabindex="-1">
+            <header class="receipt-check-header">
+                <div>
+                    <p class="court-board-eyebrow">Payment verification</p>
+                    <h2 id="receiptCheckTitle">Check receipt</h2>
+                    <p id="receiptCheckDescription">Choose how you want to check this receipt.</p>
+                </div>
+                <button type="button" class="receipt-check-close" data-receipt-close aria-label="Close receipt checker">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </header>
+
+            <section class="receipt-check-screen" data-receipt-screen="choice">
+                <div class="receipt-check-methods">
+                    <button type="button" class="receipt-check-method court-block-primary" data-receipt-method="scan">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                            <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8h3v3H8zM14 8h3v3h-3zM14 14h3v3h-3zM8 14h2M8 17h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        <span>Scan QR</span>
+                    </button>
+                    <button type="button" class="receipt-check-method" data-receipt-method="type">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                            <path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                            <path d="M17 16v4M15 18h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                        </svg>
+                        <span>Type receipt number</span>
+                    </button>
+                </div>
+            </section>
+
+            <section class="receipt-check-screen" data-receipt-screen="scan" hidden>
+                <p class="receipt-check-instructions" data-receipt-scan-message role="status" aria-live="polite">
+                    Point the camera at the receipt QR code.
+                </p>
+                <div class="receipt-check-camera" data-receipt-camera hidden>
+                    <video data-receipt-video muted playsinline aria-label="Live receipt QR camera preview"></video>
+                </div>
+                <form class="receipt-check-form" data-receipt-form="scan" hidden novalidate>
+                    <label class="receipt-check-field">
+                        <span>Scan with your scanner</span>
+                        <input type="text" name="code" maxlength="128" autocomplete="off" autocapitalize="off"
+                               spellcheck="false" inputmode="text" aria-describedby="receiptScanError">
+                    </label>
+                    <p class="calendar-field-error receipt-check-error" id="receiptScanError" data-receipt-error="scan"
+                       role="alert" hidden></p>
+                    <div class="court-block-modal-actions">
+                        <button type="button" class="court-block-secondary" data-receipt-back>Back</button>
+                        <button type="submit" class="court-block-primary">Check receipt</button>
+                    </div>
+                </form>
+                <div class="receipt-check-actions" data-receipt-camera-actions hidden>
+                    <button type="button" class="court-block-secondary" data-receipt-back>Back</button>
+                </div>
+            </section>
+
+            <section class="receipt-check-screen" data-receipt-screen="type" hidden>
+                <form class="receipt-check-form" data-receipt-form="type" novalidate>
+                    <label class="receipt-check-field">
+                        <span>Receipt number</span>
+                        <input type="text" name="code" maxlength="128" autocomplete="off" autocapitalize="off"
+                               spellcheck="false" inputmode="text" aria-describedby="receiptTypeError">
+                    </label>
+                    <p class="calendar-field-error receipt-check-error" id="receiptTypeError" data-receipt-error="type"
+                       role="alert" hidden></p>
+                    <div class="court-block-modal-actions">
+                        <button type="button" class="court-block-secondary" data-receipt-back>Back</button>
+                        <button type="submit" class="court-block-primary">Check receipt</button>
+                    </div>
+                </form>
+            </section>
+
+            <section class="receipt-check-screen receipt-check-result" data-receipt-screen="result" hidden>
+                <div class="receipt-check-result-state" data-receipt-result role="status" aria-live="polite"></div>
+                <div class="receipt-check-details" data-receipt-details></div>
+                <div class="court-block-modal-actions">
+                    <button type="button" class="court-block-secondary" data-receipt-another>Check another</button>
+                    <button type="button" class="court-block-primary" data-receipt-close>Close</button>
+                </div>
+            </section>
+        </section>
+    </div>
+
     <div class="open-play-results-overlay" data-open-play-results-overlay hidden>
         <section class="open-play-results-dialog" role="dialog" aria-modal="true" aria-labelledby="openPlayResultsTitle" tabindex="-1">
             <header class="open-play-results-header">
@@ -525,4 +617,5 @@
     <script src="{{ asset('js/shared/bookings-board-watchdog.js') . '?v=' . filemtime(public_path('js/shared/bookings-board-watchdog.js')) }}" defer></script>
     <script src="{{ asset('js/shared/bookings-board.js') . '?v=' . filemtime(public_path('js/shared/bookings-board.js')) }}" defer></script>
     <script src="{{ asset('js/shared/open-play-results.js') . '?v=' . filemtime(public_path('js/shared/open-play-results.js')) }}" defer></script>
+    <script src="{{ asset('js/shared/receipt-verification.js') . '?v=' . filemtime(public_path('js/shared/receipt-verification.js')) }}" defer></script>
 @endpush
