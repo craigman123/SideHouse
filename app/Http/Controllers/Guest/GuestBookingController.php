@@ -991,19 +991,6 @@ class GuestBookingController extends Controller
 
         }
 
-        if ($isPaid && ! $idempotent) {
-            try {
-                \Illuminate\Support\Facades\Mail::to($guestEmail)->send(
-                    new \App\Mail\GuestBookingReceipt($bookings, $result['paymentReference'], $court->name)
-                );
-            } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::warning('Guest booking receipt email failed', [
-                    'payment_reference_id' => $result['paymentReference']->id,
-                    'error' => $e->getMessage(),
-                ]);
-            }
-        }
-
         return response()->json([
             'message'    => $isPaid
                 ? 'Payment complete with credit.'

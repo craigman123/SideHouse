@@ -8,6 +8,7 @@ use App\Models\Booking;
 use App\Models\Court;
 use App\Models\PaymentReference;
 use App\Models\Receipt;
+use App\Models\User;
 use App\Observers\PaymentReferenceObserver;
 use App\Support\QrCodeGenerator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -65,6 +66,54 @@ class PaymentReceiptEmailTest extends TestCase
         });
         Mail::assertSent(PaymentReceiptMail::class, 1);
         Queue::assertPushed(SendPaymentReceiptEmail::class, 1);
+        $this->assertNotNull($receipt->fresh()->email_sent_at);
+    }
+
+    public function test_receipt_classes_referenced_by_the_paid_flow_resolve(): void
+    {
+        foreach ([
+            PaymentReferenceObserver::class,
+            Receipt::class,
+            SendPaymentReceiptEmail::class,
+            PaymentReceiptMail::class,
+            QrCodeGenerator::class,
+        ] as $class) {
+            $this->assertTrue(class_exists($class), "Expected {$class} to be autoloadable.");
+        }
+    }
+
+    public function test_guest_booking_receives_the_shared_payment_receipt_mail(): void
+    {
+        $paymentReference = $this->paymentReference(['confirmed_at' => now()]);
+        $booking = $this->booking($paymentReference, 'paid', [
+            'user_id' => null,
+            'email' => 'guest@example.test',
+        ]);
+
+        (new PaymentReferenceObserver())->created($paymentReference);
+        $receipt = Receipt::query()->sole();
+        (new SendPaymentReceiptEmail($receipt->id))->handle();
+
+        Mail::assertSent(PaymentReceiptMail::class, fn (PaymentReceiptMail $mail): bool => $mail->hasTo('guest@example.test')
+            && $mail->bookings->contains('id', $booking->id));
+        $this->assertNotNull($receipt->fresh()->email_sent_at);
+    }
+
+    public function test_registered_customer_receives_the_shared_payment_receipt_mail(): void
+    {
+        $customer = User::factory()->create(['email' => 'member@example.test']);
+        $paymentReference = $this->paymentReference(['confirmed_at' => now()]);
+        $booking = $this->booking($paymentReference, 'paid', [
+            'user_id' => $customer->user_id,
+            'email' => $customer->email,
+        ]);
+
+        (new PaymentReferenceObserver())->created($paymentReference);
+        $receipt = Receipt::query()->sole();
+        (new SendPaymentReceiptEmail($receipt->id))->handle();
+
+        Mail::assertSent(PaymentReceiptMail::class, fn (PaymentReceiptMail $mail): bool => $mail->hasTo('member@example.test')
+            && $mail->bookings->contains('id', $booking->id));
         $this->assertNotNull($receipt->fresh()->email_sent_at);
     }
 
