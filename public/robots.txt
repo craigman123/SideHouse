@@ -24,5 +24,4 @@ Disallow: /announcements
 Disallow: /activity_logs
 Disallow: /equipment
 Disallow: /auth
-
 Sitemap: https://sidehouse.onrender.com/sitemap.xml

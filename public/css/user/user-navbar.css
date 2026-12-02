@@ -302,10 +302,11 @@ svg {
 }
 
 .nav-label {
+    --font-weight-medium: 700;
     display: block;
     padding: 0 var(--s3);
     font-size: var(--font-size-small);
-    font-weight: var(--font-weight-small);
+    font-weight: var(--font-weight-medium);
     color: var(--text-muted);
     margin: var(--s4) 0 var(--s1);
     text-transform: uppercase;
