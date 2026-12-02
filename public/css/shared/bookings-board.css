@@ -1765,6 +1765,7 @@ html[data-theme="light"] {
 .open-play-results-field textarea { resize: vertical; }
 .open-play-results-presence {
     display: flex;
+    margin: var(--s3) 0;
     align-items: center;
     gap: var(--s2);
 }
