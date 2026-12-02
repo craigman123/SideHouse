@@ -121,6 +121,7 @@ function createPage({
     let intervalId = 0;
     const errors = [];
     const fetchCalls = [];
+    const toastCalls = [];
     window.setInterval = (callback, delay) => {
         intervalId += 1;
         intervals.set(intervalId, { callback, delay });
@@ -198,6 +199,7 @@ function createPage({
         };
     };
     window.showToast = (message, type) => {
+        toastCalls.push({ message, type });
         let container = window.document.querySelector('.toast-container');
         if (!container) {
             container = window.document.createElement('div');
@@ -221,6 +223,7 @@ function createPage({
         intervals,
         errors,
         fetchCalls,
+        toastCalls,
         resultsButton: window.document.getElementById('courtBlockResultsOpen'),
         recordResultsButton: window.document.getElementById('courtBlockRecordResultsOpen'),
         resultsOverlay: window.document.querySelector('[data-open-play-results-overlay]'),
@@ -250,6 +253,7 @@ test('real Results click gates the editor and opens standings only for finalized
             serverNow: '2026-12-02T13:00:00+08:00',
             status: 'draft',
             toast: /^Open play starts in /,
+            toastType: 'success',
             opensStandings: false,
         },
         {
@@ -257,6 +261,7 @@ test('real Results click gates the editor and opens standings only for finalized
             serverNow: '2026-12-02T15:00:00+08:00',
             status: 'draft',
             toast: 'Open play is in progress. Results can be finalized after it ends.',
+            toastType: 'warning',
             opensStandings: false,
         },
         {
@@ -264,6 +269,7 @@ test('real Results click gates the editor and opens standings only for finalized
             serverNow: '2026-12-02T18:00:00+08:00',
             status: 'draft',
             toast: 'This open play has ended and is not finalized yet.',
+            toastType: 'danger',
             opensStandings: false,
         },
         {
@@ -271,6 +277,7 @@ test('real Results click gates the editor and opens standings only for finalized
             serverNow: '2026-12-02T18:00:00+08:00',
             status: null,
             toast: 'This open play has ended and is not finalized yet.',
+            toastType: 'danger',
             opensStandings: false,
         },
         {
@@ -278,6 +285,7 @@ test('real Results click gates the editor and opens standings only for finalized
             serverNow: '2026-12-02T18:00:00+08:00',
             status: 'finalized',
             toast: null,
+            toastType: null,
             opensStandings: true,
         },
     ];
@@ -295,13 +303,19 @@ test('real Results click gates the editor and opens standings only for finalized
                         page.window.document.querySelector('.toast-message')?.textContent || '',
                         scenario.toast,
                     );
+                    assert.equal(page.toastCalls[0]?.type, scenario.toastType);
                 } else if (scenario.toast) {
                     assert.equal(
                         page.window.document.querySelector('.toast-message')?.textContent,
                         scenario.toast,
                     );
+                    assert.deepEqual(page.toastCalls, [{
+                        message: scenario.toast,
+                        type: scenario.toastType,
+                    }]);
                 } else {
                     assert.equal(page.window.document.querySelector('.toast-container'), null);
+                    assert.deepEqual(page.toastCalls, []);
                 }
                 if (scenario.status === 'finalized') {
                     assert.deepEqual(page.fetchCalls, ['/open-play-results/11', '/open-play-results/21']);

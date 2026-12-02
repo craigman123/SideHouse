@@ -506,6 +506,28 @@ html:not(.admin-layout-shell) body .content {
     border-left-color: #f85149;
 }
 
+.toast.toast-warning,
+.toast.toast-danger {
+    border-color: var(--toast-variant-color);
+    border-left-color: var(--toast-variant-color);
+}
+
+.toast.toast-warning {
+    --toast-variant-color: var(--warning);
+}
+
+.toast.toast-danger {
+    --toast-variant-color: var(--danger);
+}
+
+html[data-theme="light"] .toast.toast-warning {
+    --toast-variant-color: color-mix(in srgb, var(--warning) 50%, var(--surface));
+}
+
+html[data-theme="light"] .toast.toast-danger {
+    --toast-variant-color: color-mix(in srgb, var(--danger) 50%, var(--surface));
+}
+
 .toast-icon {
     flex-shrink: 0;
     width: 20px;
@@ -524,6 +546,13 @@ html:not(.admin-layout-shell) body .content {
 
 .toast.toast-error .toast-icon {
     color: #f85149;
+}
+
+.toast.toast-warning .toast-icon,
+.toast.toast-warning .toast-message,
+.toast.toast-danger .toast-icon,
+.toast.toast-danger .toast-message {
+    color: var(--toast-variant-color);
 }
 
 .toast-message {

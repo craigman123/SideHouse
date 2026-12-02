@@ -95,14 +95,16 @@ test('finalized events always open standings without a timing toast', () => {
 test('draft events show the running or ended toast and suppress future toasts', () => {
     assert.equal(context.timing.resultsActionFor('future', 'draft'), 'future');
     assert.equal(context.timing.resultsToastFor('future'), null);
-    assert.equal(
-        context.timing.resultsToastFor(context.timing.resultsActionFor('running', 'draft')),
-        'Open play is in progress. Results can be finalized after it ends.',
+    const runningToast = context.timing.resultsToastFor(
+        context.timing.resultsActionFor('running', 'draft'),
     );
-    assert.equal(
-        context.timing.resultsToastFor(context.timing.resultsActionFor('ended', 'draft')),
-        'This open play has ended and is not finalized yet.',
+    assert.equal(runningToast.message, 'Open play is in progress. Results can be finalized after it ends.');
+    assert.equal(runningToast.type, 'warning');
+    const endedToast = context.timing.resultsToastFor(
+        context.timing.resultsActionFor('ended', 'draft'),
     );
+    assert.equal(endedToast.message, 'This open play has ended and is not finalized yet.');
+    assert.equal(endedToast.type, 'danger');
     assert.match(source, /timer = window\.setInterval\(update, 1000\)/);
     assert.match(source, /observer\.disconnect\(\)/);
 });

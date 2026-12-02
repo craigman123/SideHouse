@@ -140,8 +140,18 @@
     }
 
     function resultsToastFor(action) {
-        if (action === 'running') return 'Open play is in progress. Results can be finalized after it ends.';
-        if (action === 'ended') return 'This open play has ended and is not finalized yet.';
+        if (action === 'running') {
+            return {
+                message: 'Open play is in progress. Results can be finalized after it ends.',
+                type: 'warning',
+            };
+        }
+        if (action === 'ended') {
+            return {
+                message: 'This open play has ended and is not finalized yet.',
+                type: 'danger',
+            };
+        }
         return null;
     }
 
@@ -909,7 +919,7 @@
             }
             const toast = resultsToastFor(action);
             if (toast) {
-                showToast(toast, 'success');
+                showToast(toast.message, toast.type);
                 return;
             }
             if (action !== 'standings') return;
