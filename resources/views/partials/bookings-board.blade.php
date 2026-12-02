@@ -563,7 +563,7 @@
                     <p class="open-play-results-meta" data-results-meta></p>
                 </div>
                 <div class="open-play-results-header-actions">
-                    <button type="button" class="court-block-secondary" data-results-open-add-player
+                    <button type="button" class="court-block-primary" data-results-open-add-player
                             aria-haspopup="dialog" aria-controls="openPlayAddPlayerDialog" hidden>Add Player</button>
                 </div>
             </header>
@@ -638,7 +638,7 @@
             <p class="open-play-results-help" data-results-finalize-hint></p>
             <footer class="court-block-modal-actions open-play-results-actions">
                 <button type="button" class="court-block-secondary open-play-results-close" data-results-close>Close</button>
-                <button type="button" class="court-block-secondary" data-results-save>Save draft</button>
+                <button type="button" class="court-block-primary" data-results-save>Save draft</button>
                 <button type="button" class="court-block-primary" data-results-finalize>Finalize</button>
                 <button type="button" class="court-block-primary" data-results-submit-correction hidden>Submit correction</button>
                 <button type="button" class="court-block-primary" data-results-correct hidden>Correct</button>
