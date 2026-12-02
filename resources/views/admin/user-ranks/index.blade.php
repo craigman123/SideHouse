@@ -12,7 +12,7 @@
         class="user-ranks-page"
         data-user-ranks
         data-leaderboard-url="{{ $leaderboardUrl }}"
-        data-open-plays-url="{{ $openPlaysUrl }}"
+        data-open-play-cards-url="{{ $openPlayCardsUrl }}"
         data-standings-url-template="{{ $standingsUrlTemplate }}"
         data-player-url-template="{{ $playerUrlTemplate }}"
         data-change-level-url-template="{{ $changeLevelUrlTemplate }}"
@@ -89,29 +89,27 @@
             <div class="user-ranks-panel-heading">
                 <div>
                     <h2>Open play standings</h2>
-                    <p>Finalized placements include guest players.</p>
+                    <p>Browse open plays and view standings for finalized events.</p>
                 </div>
             </div>
 
-            <form class="user-ranks-filters user-ranks-filters--events" data-open-plays-form>
-                <label class="user-ranks-field">
-                    <span>Find an open play</span>
-                    <input type="search" name="q" maxlength="100" autocomplete="off" placeholder="Title or court">
-                </label>
-                <button type="submit" class="user-ranks-button user-ranks-button--primary">Find</button>
-            </form>
-            <label class="user-ranks-field user-ranks-event-select">
-                <span>Finalized open play</span>
-                <select data-open-plays-select>
-                    <option value="">Choose an open play</option>
-                </select>
-            </label>
-            <div class="user-ranks-pagination" data-open-plays-pagination hidden>
-                <button type="button" class="user-ranks-button user-ranks-button--secondary" data-open-plays-previous>Previous</button>
-                <span data-open-plays-page></span>
-                <button type="button" class="user-ranks-button user-ranks-button--secondary" data-open-plays-next>Next</button>
+            <div class="user-ranks-open-play-browser" data-open-play-browser role="region" aria-label="Open play cards" aria-busy="false">
+                <div class="user-ranks-open-play-filter">
+                    <label class="user-ranks-field">
+                        <span>Filter by date</span>
+                        <input type="date" name="date" data-open-play-date>
+                    </label>
+                    <button type="button" class="user-ranks-button user-ranks-button--secondary" data-open-play-date-clear>Clear date</button>
+                </div>
+                <p class="user-ranks-message" role="status" aria-live="polite" data-open-play-list-message></p>
+                <div class="user-ranks-open-play-cards" data-open-play-cards aria-label="Open plays"></div>
+                <div class="user-ranks-open-play-load-more" data-open-play-load-more-wrap hidden>
+                    <button type="button" class="user-ranks-button user-ranks-button--secondary" data-open-play-load-more>Load more</button>
+                </div>
             </div>
-            <p class="user-ranks-message" role="status" aria-live="polite" data-standings-message></p>
+            <p class="user-ranks-message" role="status" aria-live="polite" data-standings-message>
+                Select a finalized open play to view its standings.
+            </p>
             <div class="user-ranks-event-summary" data-open-play-summary hidden></div>
             <div class="user-ranks-table-wrap" tabindex="0" aria-label="Open play standings table">
                 <table class="user-ranks-table">

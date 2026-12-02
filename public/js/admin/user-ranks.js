@@ -9,10 +9,13 @@
     const leaderboardMessage = root.querySelector('[data-leaderboard-message]');
     const leaderboardPagination = root.querySelector('[data-leaderboard-pagination]');
     const leaderboardPageLabel = root.querySelector('[data-leaderboard-page]');
-    const openPlaysForm = root.querySelector('[data-open-plays-form]');
-    const openPlaysSelect = root.querySelector('[data-open-plays-select]');
-    const openPlaysPagination = root.querySelector('[data-open-plays-pagination]');
-    const openPlaysPageLabel = root.querySelector('[data-open-plays-page]');
+    const openPlayBrowser = root.querySelector('[data-open-play-browser]');
+    const openPlayDate = root.querySelector('[data-open-play-date]');
+    const openPlayDateClear = root.querySelector('[data-open-play-date-clear]');
+    const openPlayCards = root.querySelector('[data-open-play-cards]');
+    const openPlayListMessage = root.querySelector('[data-open-play-list-message]');
+    const openPlayLoadMoreWrap = root.querySelector('[data-open-play-load-more-wrap]');
+    const openPlayLoadMore = root.querySelector('[data-open-play-load-more]');
     const standingsRows = root.querySelector('[data-standings-rows]');
     const standingsMessage = root.querySelector('[data-standings-message]');
     const openPlaySummary = root.querySelector('[data-open-play-summary]');
@@ -28,8 +31,12 @@
 
     let leaderboardPage = 1;
     let leaderboardLastPage = 1;
-    let openPlaysPage = 1;
-    let openPlaysLastPage = 1;
+    let openPlayCardsPage = 1;
+    let openPlayCardsLastPage = 1;
+    let selectedOpenPlayId = null;
+    let openPlayRequestBusy = false;
+    let serverTime = null;
+    let serverTimePerformanceStart = null;
     let currentPlayerId = null;
     let playerHistoryPage = 1;
     let playerHistoryLastPage = 1;
@@ -137,7 +144,8 @@
     }
 
     function showToast(message, type) {
-        if (typeof window.showToast === 'function') window.showToast(message, type);
+        if (typeof window.showToast === 'function') return window.showToast(message, type);
+        return null;
     }
 
     function requestUrl(base, parameters) {
@@ -148,6 +156,178 @@
             }
         });
         return url.toString();
+    }
+
+    function syncServerClock(value) {
+        const parsed = Date.parse(value || '');
+        if (!Number.isFinite(parsed)) return;
+        serverTime = parsed;
+        serverTimePerformanceStart = performance.now();
+    }
+
+    function currentServerTime() {
+        if (!Number.isFinite(serverTime) || !Number.isFinite(serverTimePerformanceStart)) {
+            return Date.now();
+        }
+        return serverTime + performance.now() - serverTimePerformanceStart;
+    }
+
+    function setOpenPlayBrowserBusy(busy) {
+        openPlayRequestBusy = busy;
+        openPlayBrowser.setAttribute('aria-busy', busy ? 'true' : 'false');
+        openPlayDate.disabled = busy;
+        openPlayDateClear.disabled = busy;
+        openPlayLoadMore.disabled = busy;
+        openPlayCards.querySelectorAll('button').forEach((card) => {
+            card.disabled = busy;
+        });
+    }
+
+    function clearSelectedStandings(message = 'Select a finalized open play to view its standings.') {
+        selectedOpenPlayId = null;
+        openPlayCards.querySelectorAll('[data-open-play-card]').forEach((card) => {
+            card.setAttribute('aria-pressed', 'false');
+        });
+        standingsRows.replaceChildren();
+        openPlaySummary.hidden = true;
+        setMessage(standingsMessage, message);
+    }
+
+    function openPlayState(state) {
+        const states = {
+            finalized: { label: 'Finalized', icon: '✓', className: 'finalized' },
+            in_progress: { label: 'In progress', icon: '●', className: 'in-progress' },
+            ended_not_finalized: { label: 'Ended', icon: '!', className: 'ended-not-finalized' },
+            upcoming: { label: 'Upcoming', icon: '◷', className: 'upcoming' },
+        };
+        return states[state] || states.ended_not_finalized;
+    }
+
+    function renderOpenPlayCard(play) {
+        const state = openPlayState(play.state);
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `user-ranks-open-play-card user-ranks-open-play-card--${state.className}`;
+        card.dataset.openPlayCard = '';
+        card.dataset.openPlayState = play.state;
+        card.dataset.resultId = play.id === null ? '' : String(play.id);
+        card.setAttribute('aria-pressed', play.id !== null && String(play.id) === selectedOpenPlayId ? 'true' : 'false');
+
+        const playerCount = Number(play.players_count) || 0;
+        const title = document.createElement('span');
+        title.className = 'user-ranks-open-play-card__title';
+        title.textContent = play.title;
+
+        const heading = document.createElement('span');
+        heading.className = 'user-ranks-open-play-card__heading';
+        heading.append(title);
+
+        const badge = document.createElement('span');
+        badge.className = 'user-ranks-open-play-state';
+        const icon = document.createElement('span');
+        icon.className = 'user-ranks-open-play-state__icon';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.textContent = state.icon;
+        const stateLabel = document.createElement('span');
+        stateLabel.textContent = state.label;
+        badge.append(icon, stateLabel);
+        heading.append(badge);
+
+        const meta = document.createElement('span');
+        meta.className = 'user-ranks-open-play-card__meta';
+        meta.textContent = `${play.formatted_date} · ${play.start_time} - ${play.end_time} · ${play.court_label}`;
+
+        const players = document.createElement('span');
+        players.className = 'user-ranks-open-play-card__players';
+        players.textContent = `${playerCount} player${playerCount === 1 ? '' : 's'}`;
+
+        card.append(heading, meta, players);
+        if (play.state === 'finalized' && play.winner_name) {
+            const winner = document.createElement('span');
+            winner.className = 'user-ranks-open-play-card__winner';
+            winner.textContent = `Winner: ${play.winner_name}`;
+            card.append(winner);
+        }
+
+        card.setAttribute(
+            'aria-label',
+            `${play.title}, ${play.formatted_date}, ${play.start_time} to ${play.end_time}, ${play.court_label}, ${playerCount} player${playerCount === 1 ? '' : 's'}, ${state.label}`,
+        );
+        card.disabled = openPlayRequestBusy;
+        card.addEventListener('click', () => {
+            if (openPlayRequestBusy) return;
+
+            if (play.state === 'finalized' && play.id !== null) {
+                selectedOpenPlayId = String(play.id);
+                openPlayCards.querySelectorAll('[data-open-play-card]').forEach((item) => {
+                    item.setAttribute('aria-pressed', item === card ? 'true' : 'false');
+                });
+                loadStandings(play.id);
+                return;
+            }
+
+            clearSelectedStandings();
+            if (play.state === 'in_progress') {
+                showToast('Open play is in progress. Results can be finalized after it ends.', 'warning');
+                return;
+            }
+            if (play.state === 'ended_not_finalized') {
+                showToast('This open play has ended and is not finalized yet.', 'danger');
+                return;
+            }
+
+            const start = Date.parse(play.start_at || '');
+            if (Number.isFinite(start)) {
+                showCountdownToast(start);
+            } else {
+                showToast('The open play start time could not be verified.', 'error');
+            }
+        });
+
+        return card;
+    }
+
+    function countdownText(startTime) {
+        const remaining = Math.max(0, Math.ceil((startTime - currentServerTime()) / 1000));
+        if (remaining === 0) return 'Open play starts now.';
+        const hours = Math.floor(remaining / 3600);
+        const minutes = Math.floor((remaining % 3600) / 60);
+        const seconds = remaining % 60;
+        const parts = [];
+        if (hours > 0) parts.push(`${hours}h`);
+        if (hours > 0 || minutes > 0) parts.push(`${minutes}m`);
+        parts.push(`${seconds}s`);
+        return `Open play starts in ${parts.join(' ')}`;
+    }
+
+    function showCountdownToast(startTime) {
+        const toast = showToast(countdownText(startTime), 'success');
+        const toastMessage = toast?.querySelector('.toast-message');
+        if (!toast || !toastMessage) return;
+
+        let timer = null;
+        const observer = new MutationObserver(() => {
+            if (!toast.isConnected || toast.classList.contains('toast-out')) stop();
+        });
+        const stop = () => {
+            if (timer !== null) {
+                window.clearInterval(timer);
+                timer = null;
+            }
+            observer.disconnect();
+        };
+        const update = () => {
+            if (!toast.isConnected || toast.classList.contains('toast-out')) {
+                stop();
+                return;
+            }
+            toastMessage.textContent = countdownText(startTime);
+            if (startTime <= currentServerTime()) stop();
+        };
+
+        observer.observe(toast, { attributes: true, attributeFilter: ['class'] });
+        timer = window.setInterval(update, 1000);
+        update();
     }
 
     async function loadLeaderboard(page = 1) {
@@ -206,54 +386,47 @@
         }
     }
 
-    async function loadOpenPlays(page = 1) {
-        const formData = new FormData(openPlaysForm);
-        const url = requestUrl(root.dataset.openPlaysUrl, {
-            q: formData.get('q'),
-            page,
-        });
-        setMessage(standingsMessage, 'Loading finalized open plays…');
+    async function loadOpenPlayCards(page = 1, append = false) {
+        if (openPlayRequestBusy) return;
+        const date = openPlayDate.value;
+        if (!append) {
+            clearSelectedStandings();
+            openPlayCards.replaceChildren();
+        }
+        setMessage(openPlayListMessage, append ? 'Loading more open plays…' : 'Loading open plays…');
+        setOpenPlayBrowserBusy(true);
         try {
+            const url = requestUrl(root.dataset.openPlayCardsUrl, { date, page });
             const payload = await getJson(url);
-            openPlaysPage = payload.pagination.current_page;
-            openPlaysLastPage = payload.pagination.last_page;
-            const previousSelection = openPlaysSelect.value;
-            openPlaysSelect.replaceChildren(new Option('Choose an open play', ''));
-            payload.data.forEach((event) => {
-                const label = `${event.date} | ${event.title} | ${event.court_label}`;
-                openPlaysSelect.add(new Option(label, String(event.id)));
-            });
-            if (payload.data.some((event) => String(event.id) === previousSelection)) {
-                openPlaysSelect.value = previousSelection;
-            }
-            setPagination(
-                openPlaysPagination,
-                openPlaysPageLabel,
-                root.querySelector('[data-open-plays-previous]'),
-                root.querySelector('[data-open-plays-next]'),
-                openPlaysPage,
-                openPlaysLastPage,
-            );
-            setMessage(
-                standingsMessage,
-                payload.pagination.total === 0 ? 'No finalized open plays found.' : `${payload.pagination.total} finalized open play${payload.pagination.total === 1 ? '' : 's'}`,
-            );
-            if (openPlaysSelect.value) {
-                await loadStandings(openPlaysSelect.value);
+            syncServerClock(payload.server_now);
+            openPlayCardsPage = payload.pagination.current_page;
+            openPlayCardsLastPage = payload.pagination.last_page;
+            if (!append) openPlayCards.replaceChildren();
+            payload.data.forEach((play) => openPlayCards.append(renderOpenPlayCard(play)));
+            openPlayLoadMoreWrap.hidden = openPlayCardsPage >= openPlayCardsLastPage;
+            if (payload.pagination.total === 0) {
+                setMessage(openPlayListMessage, date ? 'No open plays on this date.' : 'No open plays found.');
             } else {
-                standingsRows.replaceChildren();
-                openPlaySummary.hidden = true;
-                emptyRow(standingsRows, 7, 'Choose an open play to view its standings.');
+                setMessage(
+                    openPlayListMessage,
+                    `${payload.pagination.total} open play${payload.pagination.total === 1 ? '' : 's'} found`,
+                );
             }
         } catch (error) {
-            setMessage(standingsMessage, error.message, true);
+            if (!append) openPlayCards.replaceChildren();
+            openPlayLoadMoreWrap.hidden = true;
+            setMessage(openPlayListMessage, error.message, true);
+        } finally {
+            setOpenPlayBrowserBusy(false);
         }
     }
 
     async function loadStandings(resultId) {
+        if (openPlayRequestBusy) return;
         const url = root.dataset.standingsUrlTemplate.replace('__RESULT__', encodeURIComponent(resultId));
         standingsRows.replaceChildren();
         setMessage(standingsMessage, 'Loading standings…');
+        setOpenPlayBrowserBusy(true);
         try {
             const payload = await getJson(url);
             const event = payload.open_play;
@@ -295,6 +468,8 @@
             setMessage(standingsMessage, error.message, true);
             openPlaySummary.hidden = true;
             emptyRow(standingsRows, 7, 'Standings could not be loaded.');
+        } finally {
+            setOpenPlayBrowserBusy(false);
         }
     }
 
@@ -382,15 +557,16 @@
     root.querySelector('[data-leaderboard-previous]').addEventListener('click', () => loadLeaderboard(leaderboardPage - 1));
     root.querySelector('[data-leaderboard-next]').addEventListener('click', () => loadLeaderboard(leaderboardPage + 1));
 
-    openPlaysForm.addEventListener('submit', (event) => {
-        event.preventDefault();
-        loadOpenPlays(1);
+    openPlayDate.addEventListener('change', () => loadOpenPlayCards(1));
+    openPlayDateClear.addEventListener('click', () => {
+        if (openPlayRequestBusy) return;
+        openPlayDate.value = '';
+        loadOpenPlayCards(1);
     });
-    openPlaysSelect.addEventListener('change', () => {
-        if (openPlaysSelect.value) loadStandings(openPlaysSelect.value);
+    openPlayLoadMore.addEventListener('click', () => {
+        if (openPlayRequestBusy || openPlayCardsPage >= openPlayCardsLastPage) return;
+        loadOpenPlayCards(openPlayCardsPage + 1, true);
     });
-    root.querySelector('[data-open-plays-previous]').addEventListener('click', () => loadOpenPlays(openPlaysPage - 1));
-    root.querySelector('[data-open-plays-next]').addEventListener('click', () => loadOpenPlays(openPlaysPage + 1));
     root.querySelector('[data-player-close]').addEventListener('click', () => {
         detail.hidden = true;
         currentPlayerId = null;
@@ -463,5 +639,5 @@
     });
 
     loadLeaderboard();
-    loadOpenPlays();
+    loadOpenPlayCards();
 })();
