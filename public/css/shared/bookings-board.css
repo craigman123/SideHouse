@@ -1405,7 +1405,7 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
 .court-block-player-name { color: var(--text); font-weight: var(--font-weight-button); }
 .court-block-player-detail { color: var(--text-muted); font-size: var(--font-size-small); }
 .court-block-player-empty {
-    margin: 0;
+    margin: 0 0 var(--s3) 0;
     padding: var(--s4);
     border: 1px solid var(--border);
     border-radius: var(--r-md);
