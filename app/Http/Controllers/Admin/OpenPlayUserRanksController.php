@@ -176,7 +176,7 @@ class OpenPlayUserRanksController extends Controller
             if ($play->result_id === null && $play->court_block_id !== null) {
                 $block = $unresultedBlocks->get((int) $play->court_block_id);
                 if ($block) {
-                    $playersCount = $availability->participantBookings($block)->count();
+                    $playersCount = $availability->participantCount($block);
                 }
             }
 

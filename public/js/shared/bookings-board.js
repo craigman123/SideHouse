@@ -1203,6 +1203,55 @@
         document.getElementById('courtBlockType').focus();
     };
 
+    const renderOpenPlayParticipants = (block) => {
+        const joined = Math.max(0, Number(block.participant_count ?? 0));
+        const maxPlayers = Math.max(0, Number(block.max_players ?? 0));
+        const spotsLeft = Math.max(0, maxPlayers - joined);
+        const capacityText = block.max_players == null
+            ? 'Capacity not set'
+            : joined >= maxPlayers ? 'Full' : `${spotsLeft} of ${maxPlayers} spots left`;
+        const participants = Array.isArray(block.participants) ? block.participants : [];
+        const meta = document.getElementById('courtBlockDetailsMeta');
+        const courtLabel = block.court_id === null
+            ? 'All courts'
+            : (courts.find((item) => Number(item.id) === Number(block.court_id))?.name || `Court ${block.court_id}`);
+        meta.textContent =
+            `${block.type.replace('_', ' ')} · ${courtLabel} · ${formatDate(block.block_date)} · ${block.start_time}–${block.end_time}`
+            + ` · ${participants.length} joined · ${capacityText}`;
+
+        const playersSection = document.getElementById('courtBlockPlayersSection');
+        const playersTitle = document.getElementById('courtBlockPlayersTitle');
+        const playersList = document.getElementById('courtBlockPlayersList');
+        const playersEmpty = document.getElementById('courtBlockPlayersEmpty');
+        playersSection.hidden = false;
+        playersTitle.replaceChildren();
+        playersTitle.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>');
+        playersTitle.append(document.createTextNode(`Players (${participants.length})`));
+        playersList.replaceChildren();
+        playersEmpty.textContent = '';
+        playersEmpty.hidden = true;
+        if (participants.length === 0) {
+            playersEmpty.textContent = 'No players have joined yet.';
+            playersEmpty.hidden = false;
+            return;
+        }
+
+        participants.forEach((participant, index) => {
+            const row = document.createElement('li');
+            const number = document.createElement('span');
+            number.className = 'court-block-player-number';
+            number.textContent = String(index + 1);
+            const name = document.createElement('span');
+            name.className = 'court-block-player-name';
+            name.textContent = participant.name || 'Player';
+            const detail = document.createElement('span');
+            detail.className = 'court-block-player-detail';
+            detail.textContent = participant.joined_time || participant.status || '';
+            row.append(number, name, detail);
+            playersList.append(row);
+        });
+    };
+
     const openBlockDetails = (block) => {
         block = blocks.find((item) => String(item.id) === String(block.id)) || block;
         if (selectedBooking) protectedItems.delete(`booking:${selectedBooking.id}`);
@@ -1229,54 +1278,14 @@
         const deleteEventButton = document.getElementById('courtBlockDelete');
         deleteEventButton.hidden = !canManageBlock(block);
         deleteEventButton.disabled = !canManageBlock(block);
-        const court = courts.find((item) => Number(item.id) === Number(block.court_id));
-        const courtLabel = block.court_id === null ? 'All courts' : (court?.name || 'Court');
-        document.getElementById('courtBlockDetailsMeta').textContent =
-            `${block.type.replace('_', ' ')} · ${courtLabel} · ${formatDate(block.block_date)} · ${block.start_time}–${block.end_time}`;
         if (block.type === 'open_play') {
-            const joined = Math.max(0, Number(block.participant_count ?? 0));
-            const maxPlayers = Math.max(0, Number(block.max_players ?? 0));
-            const spotsLeft = Math.max(0, maxPlayers - joined);
-            const capacityText = block.max_players == null
-                ? 'Capacity not set'
-                : joined >= maxPlayers ? 'Full' : `${spotsLeft} of ${maxPlayers} spots left`;
-            const participants = Array.isArray(block.participants) ? block.participants : [];
-            const listCount = participants.length;
-            document.getElementById('courtBlockDetailsMeta').textContent +=
-                ` · ${listCount} joined · ${capacityText}`;
-
-            const playersSection = document.getElementById('courtBlockPlayersSection');
-            const playersTitle = document.getElementById('courtBlockPlayersTitle');
-            const playersList = document.getElementById('courtBlockPlayersList');
-            const playersEmpty = document.getElementById('courtBlockPlayersEmpty');
-            playersSection.hidden = false;
-            playersTitle.replaceChildren();
-            playersTitle.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>');
-            const count = listCount;
-            playersTitle.append(document.createTextNode(`Players (${count})`));
-            playersList.replaceChildren();
-            playersEmpty.textContent = '';
-            playersEmpty.hidden = true;
-            if (count === 0) {
-                playersEmpty.textContent = 'No players have joined yet.';
-                playersEmpty.hidden = false;
-            } else {
-                participants.forEach((participant, index) => {
-                    const row = document.createElement('li');
-                    const number = document.createElement('span');
-                    number.className = 'court-block-player-number';
-                    number.textContent = String(index + 1);
-                    const name = document.createElement('span');
-                    name.className = 'court-block-player-name';
-                    name.textContent = participant.name || 'Player';
-                    const detail = document.createElement('span');
-                    detail.className = 'court-block-player-detail';
-                    detail.textContent = participant.joined_time || participant.status || '';
-                    row.append(number, name, detail);
-                    playersList.append(row);
-                });
-            }
+            renderOpenPlayParticipants(block);
         } else {
+            document.getElementById('courtBlockDetailsMeta').textContent =
+                `${block.type.replace('_', ' ')} · ${block.court_id === null
+                    ? 'All courts'
+                    : (courts.find((item) => Number(item.id) === Number(block.court_id))?.name || `Court ${block.court_id}`)}`
+                + ` · ${formatDate(block.block_date)} · ${block.start_time}–${block.end_time}`;
             document.getElementById('courtBlockPlayersSection').hidden = true;
         }
         const notes = document.getElementById('courtBlockDetailsNotes');
@@ -1285,6 +1294,25 @@
         blockModal.hidden = false;
         document.getElementById('courtBlockDetailsClose').focus();
     };
+
+    workspace.addEventListener('open-play-participants-updated', (event) => {
+        const blockId = String(event.detail?.courtBlockId ?? '');
+        const index = blocks.findIndex((block) => String(block.id) === blockId);
+        if (index < 0 || !Array.isArray(event.detail?.participants)) return;
+
+        blocks[index] = {
+            ...blocks[index],
+            participants: event.detail.participants,
+            participant_count: Number(event.detail.participantCount ?? event.detail.participants.length),
+        };
+        data.blocks = blocks;
+        if (selectedBlock && String(selectedBlock.id) === blockId) {
+            selectedBlock = blocks[index];
+            renderOpenPlayParticipants(selectedBlock);
+        }
+        affectedCalendarDates = [blocks[index].block_date];
+        renderCalendar();
+    });
 
     const openBlockDeleteConfirmation = () => {
         if (!selectedBlock || !canManageBlock(selectedBlock) || savingBlock) return;

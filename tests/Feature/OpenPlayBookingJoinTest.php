@@ -119,6 +119,28 @@ class OpenPlayBookingJoinTest extends TestCase
         $this->assertSame(1, app(OpenPlayAvailability::class)->joined($block, (int) $court->id));
     }
 
+    public function test_walk_in_roster_player_uses_the_same_open_play_capacity_as_booked_joiners(): void
+    {
+        $admin = $this->actor('admin');
+        $court = $this->court();
+        $date = $this->nextOpenDate($court);
+        $block = $this->block($admin, $court, $date, ['max_players' => 1]);
+        $result = app(OpenPlayResultService::class)->createFromBlock($block, $admin);
+        app(OpenPlayResultService::class)->addGuest(
+            $result,
+            'Walk-in guest',
+            'walk-in@example.test',
+            null,
+            $admin,
+        );
+
+        $this->assertSame(1, app(OpenPlayAvailability::class)->joined($block, (int) $court->id));
+        $this->actAs($this->actor('user'));
+        $this->guestStoreResponse($court, $block, 'Second Guest', $this->token('walk-in-capacity'))
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Open play is full for one of the selected slots. Please choose another time.');
+    }
+
     public function test_am_pm_noon_and_late_evening_open_play_times_are_stored_as_local_wall_clock_values(): void
     {
         $staff = $this->actor('admin');

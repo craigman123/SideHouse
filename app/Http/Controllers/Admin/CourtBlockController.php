@@ -319,7 +319,7 @@ class CourtBlockController extends Controller
                 'warnings' => $warnings,
                 'moved_bookings' => $movedBookings,
                 'participant_count' => $locked->type === 'open_play'
-                    ? app(OpenPlayAvailability::class)->participantBookings($locked)->count()
+                    ? app(OpenPlayAvailability::class)->participantCount($locked)
                     : null,
             ];
         });

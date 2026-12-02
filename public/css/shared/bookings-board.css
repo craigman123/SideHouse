@@ -1678,7 +1678,7 @@ html[data-theme="light"] {
     gap: var(--s3);
     min-width: 0;
 }
-.open-play-results-roster { display: block; }
+.open-play-results-roster { display: block; min-width: 0; max-width: 100%; }
 .open-play-results-tie-group,
 .open-play-results-correction,
 .open-play-results-finalize-confirm {
@@ -1688,7 +1688,13 @@ html[data-theme="light"] {
     border-radius: var(--r-md);
     background: var(--surface-2);
 }
-.open-play-results-roster-table-wrap { max-width: 100%; overflow-x: auto; }
+.open-play-results-roster-table-wrap {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+}
 .open-play-results-roster-table {
     width: 100%;
     table-layout: fixed;
@@ -1697,20 +1703,19 @@ html[data-theme="light"] {
 }
 .open-play-results-roster-table th,
 .open-play-results-roster-table td {
-    padding: var(--s3);
+    padding: var(--s2);
     border-bottom: 1px solid var(--border);
     text-align: left;
     vertical-align: middle;
 }
 .open-play-results-roster-table th:first-child,
-.open-play-results-roster-table td:first-child { width: 76px; }
+.open-play-results-roster-table td:first-child { width: 24%; }
+.open-play-results-roster-table th:nth-child(2),
+.open-play-results-roster-table td:nth-child(2) { width: 39%; }
 .open-play-results-roster-table th:nth-child(3),
+.open-play-results-roster-table td:nth-child(3) { width: 15%; text-align: center; }
 .open-play-results-roster-table th:nth-child(4),
-.open-play-results-roster-table td:nth-child(3),
-.open-play-results-roster-table td:nth-child(4) {
-    width: 56px;
-    text-align: center;
-}
+.open-play-results-roster-table td:nth-child(4) { width: 22%; text-align: center; }
 .open-play-results-roster-table thead th {
     color: var(--text-muted);
     font-size: var(--font-size-small);
@@ -2287,14 +2292,9 @@ html[data-theme="light"] {
     .open-play-results-overlay { padding: var(--s2); }
     .open-play-results-dialog { max-height: 96vh; padding: var(--s4); }
     .open-play-results-header { padding-right: var(--s6); }
+    .open-play-results-roster-table { min-width: 380px; }
     .open-play-results-roster-table th,
-    .open-play-results-roster-table td { padding: var(--s2); }
-    .open-play-results-roster-table th:first-child,
-    .open-play-results-roster-table td:first-child { width: 72px; }
-    .open-play-results-roster-table th:nth-child(3),
-    .open-play-results-roster-table th:nth-child(4),
-    .open-play-results-roster-table td:nth-child(3),
-    .open-play-results-roster-table td:nth-child(4) { width: 40px; }
+    .open-play-results-roster-table td { padding: var(--s1); }
     .open-play-results-roster-table { font-size: .75rem; }
     .open-play-results-roster-table thead th { font-size: .6875rem; }
     .open-play-standings-overlay { padding: var(--s2); }

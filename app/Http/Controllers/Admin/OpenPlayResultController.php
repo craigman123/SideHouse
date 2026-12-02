@@ -10,6 +10,7 @@ use App\Models\OpenPlayResultPlayer;
 use App\Models\User;
 use App\Services\MembershipSkillLevelService;
 use App\Services\OpenPlayPlacementService;
+use App\Services\OpenPlayAvailability;
 use App\Services\OpenPlayResultAuthorization;
 use App\Services\OpenPlayResultService;
 use Illuminate\Http\JsonResponse;
@@ -166,21 +167,59 @@ class OpenPlayResultController extends Controller
         User $player,
         Request $request,
         OpenPlayResultService $results,
+        OpenPlayAvailability $availability,
     ): JsonResponse {
         $resultPlayer = $results->addRegisteredPlayer($openPlayResult, $player, $request->user());
 
-        return response()->json(['player' => $this->playerPayload($resultPlayer)], 201);
+        return response()->json([
+            'player' => $this->playerPayload($resultPlayer),
+            ...$this->participantSummary($openPlayResult, $availability),
+        ], 201);
     }
 
     public function addGuest(
         OpenPlayResult $openPlayResult,
         Request $request,
         OpenPlayResultService $results,
+        OpenPlayAvailability $availability,
     ): JsonResponse {
-        $validated = $request->validate(['name' => ['required', 'string', 'min:1', 'max:100']]);
-        $player = $results->addGuest($openPlayResult, $validated['name'], $request->user());
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'min:1', 'max:100'],
+            'email' => ['required', 'string', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9\s().-]{7,20}$/'],
+        ]);
+        $player = $results->addGuest(
+            $openPlayResult,
+            $validated['name'],
+            $validated['email'],
+            $validated['phone'] ?? null,
+            $request->user(),
+        );
 
-        return response()->json(['player' => $this->playerPayload($player)], 201);
+        return response()->json([
+            'player' => $this->playerPayload($player),
+            ...$this->participantSummary($openPlayResult, $availability),
+        ], 201);
+    }
+
+    private function participantSummary(
+        OpenPlayResult $result,
+        OpenPlayAvailability $availability,
+    ): array {
+        $block = $result->courtBlock;
+        if (! $block) {
+            return ['participants' => [], 'participant_count' => 0];
+        }
+
+        $participants = $availability->participants(
+            $block,
+            $availability->participantBookings($block),
+        );
+
+        return [
+            'participants' => $participants,
+            'participant_count' => count($participants),
+        ];
     }
 
     public function adjustTokens(

@@ -604,6 +604,12 @@
                             <label class="open-play-results-field">Guest name
                                 <input type="text" name="name" maxlength="100" required>
                             </label>
+                            <label class="open-play-results-field">Email
+                                <input type="email" name="email" maxlength="255" autocomplete="email" required>
+                            </label>
+                            <label class="open-play-results-field">Phone (optional)
+                                <input type="tel" name="phone" maxlength="20" pattern="\+?[0-9\s().-]{7,20}" autocomplete="tel">
+                            </label>
                             <button type="submit" class="court-block-secondary">Add guest</button>
                         </form>
                     </section>

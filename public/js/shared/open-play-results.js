@@ -672,6 +672,15 @@
                     status: isPreview ? null : result?.status || null,
                 },
             }));
+            if (Array.isArray(payload.calendar_participants)) {
+                workspace.dispatchEvent(new CustomEvent('open-play-participants-updated', {
+                    detail: {
+                        courtBlockId: selectedBlockId,
+                        participants: payload.calendar_participants,
+                        participantCount: payload.calendar_participant_count,
+                    },
+                }));
+            }
         }
         correctionMode = false;
         finalizeConfirmation.hidden = true;
@@ -1594,11 +1603,15 @@
         if (memberButton && !busy && result?.id && !staffAddWindowClosed()) {
             runRequest(async () => {
                 await saveDraftRequest();
-                await requestJson(url(accountUrl, {
+                const added = await requestJson(url(accountUrl, {
                     RESULT: result.id,
                     PLAYER: memberButton.dataset.addMember,
                 }), { method: 'POST', body: {} });
-                return refreshResult();
+                return {
+                    ...await refreshResult(),
+                    calendar_participants: added.participants,
+                    calendar_participant_count: added.participant_count,
+                };
             }, (payload) => {
                 closeAddPlayerModal();
                 setResult(payload);
@@ -1732,18 +1745,38 @@
             event.preventDefault();
             if (busy || !result?.id || writeDisabled || staffAddWindowClosed()) return;
             const nameField = guestForm.querySelector('[name="name"]');
+            const emailField = guestForm.querySelector('[name="email"]');
+            const phoneField = guestForm.querySelector('[name="phone"]');
             const name = nameField.value.trim();
             if (!name || name.length > 100) {
                 setFieldError(nameField, 'Enter a guest name from 1 to 100 characters.');
                 return;
             }
+            if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(name)) {
+                setFieldError(nameField, 'Enter the guest name, not an email address.');
+                return;
+            }
+            const email = emailField.value.trim();
+            if (!email || !emailField.validity.valid) {
+                setFieldError(emailField, 'Enter a valid email address.');
+                return;
+            }
+            const phone = phoneField.value.trim();
+            if (phone && (!phoneField.validity.valid || phone.length > 20)) {
+                setFieldError(phoneField, 'Enter a valid phone number of 20 characters or fewer.');
+                return;
+            }
             runRequest(async () => {
                 await saveDraftRequest();
-                await requestJson(url(guestUrl, { RESULT: result.id }), {
+                const added = await requestJson(url(guestUrl, { RESULT: result.id }), {
                     method: 'POST',
-                    body: { name },
+                    body: { name, email, phone: phone || null },
                 });
-                return refreshResult();
+                return {
+                    ...await refreshResult(),
+                    calendar_participants: added.participants,
+                    calendar_participant_count: added.participant_count,
+                };
             }, (payload) => {
                 guestForm.reset();
                 closeAddPlayerModal();

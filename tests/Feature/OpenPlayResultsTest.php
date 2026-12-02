@@ -12,6 +12,8 @@ use App\Models\OpenPlayResultPlayer;
 use App\Models\OpenPlayResultRevision;
 use App\Models\User;
 use App\Services\MembershipSkillLevelService;
+use App\Services\AdminBookingsCalendarData;
+use App\Services\OpenPlayAvailability;
 use App\Services\OpenPlayPlacementService;
 use App\Services\OpenPlayResultAuthorization;
 use App\Services\OpenPlayResultService;
@@ -391,18 +393,220 @@ class OpenPlayResultsTest extends TestCase
 
             $this->postJson(role_route('admin.open-play-results.players.guest', [
                 'openPlayResult' => $resultId,
-            ]), ['name' => 'guest@example.test'])->assertCreated()
-                ->assertJsonPath('player.display_name', 'guest@example.test');
+            ]), [
+                'name' => 'First guest',
+                'email' => 'first-guest@example.test',
+            ])->assertCreated()
+                ->assertJsonPath('player.display_name', 'First guest');
 
             $this->postJson(role_route('admin.open-play-results.players.guest', [
                 'openPlayResult' => $resultId,
-            ]), ['name' => 'Second guest'])->assertCreated()
+            ]), [
+                'name' => 'Second guest',
+                'email' => 'second-guest@example.test',
+            ])->assertCreated()
                 ->assertJsonPath('player.display_name', 'Second guest');
 
             $this->assertDatabaseCount('open_play_result_players', 3);
         } finally {
             $this->travelBack();
         }
+    }
+
+    public function test_add_player_endpoints_reject_duplicate_members_and_guest_email_conflicts(): void
+    {
+        $admin = $this->actor('admin');
+        $result = $this->makeResult($admin, [
+            'block_date' => '2030-01-01',
+            'start_time' => '19:00:00',
+            'end_time' => '23:00:00',
+        ]);
+        $member = $this->actor('user');
+        $this->profile($member);
+        $this->signInForRole($admin, 'admin');
+
+        $memberUrl = role_route('admin.open-play-results.players.account', [
+            'openPlayResult' => $result->id,
+            'player' => $member->user_id,
+        ]);
+        $this->postJson($memberUrl)->assertCreated();
+        $this->postJson($memberUrl)->assertUnprocessable()
+            ->assertJsonPath('errors.player.0', 'This member is already in this open play.');
+
+        $guestUrl = role_route('admin.open-play-results.players.guest', [
+            'openPlayResult' => $result->id,
+        ]);
+        $this->postJson($guestUrl, [
+            'name' => 'Duplicate roster account',
+            'email' => $member->email,
+        ])->assertUnprocessable()
+            ->assertJsonPath('errors.email.0', 'This email is already in this open play.');
+
+        $emailResult = $this->makeResult($admin, [
+            'block_date' => '2030-01-01',
+            'start_time' => '19:00:00',
+            'end_time' => '23:00:00',
+        ]);
+        $memberWithRosterEmail = $this->actor('user');
+        $this->profile($memberWithRosterEmail);
+        $sameEmailGuest = $this->player($emailResult, null, 0, 0, 'Another legacy guest');
+        $sameEmailGuest->update(['guest_email' => $memberWithRosterEmail->email]);
+        $this->postJson(role_route('admin.open-play-results.players.account', [
+            'openPlayResult' => $emailResult->id,
+            'player' => $memberWithRosterEmail->user_id,
+        ]))->assertUnprocessable()
+            ->assertJsonPath('errors.player.0', 'This member is already in this open play.');
+    }
+
+    public function test_guest_add_requires_valid_email_and_rejects_duplicates_registered_accounts_and_email_names(): void
+    {
+        $admin = $this->actor('admin');
+        $result = $this->makeResult($admin, [
+            'block_date' => '2030-01-01',
+            'start_time' => '19:00:00',
+            'end_time' => '23:00:00',
+        ]);
+        $rosteredAccount = $this->actor('user');
+        $this->profile($rosteredAccount);
+        $this->player($result, $rosteredAccount, 0, 0);
+        $registeredElsewhere = $this->actor('user');
+        $this->profile($registeredElsewhere);
+        $this->signInForRole($admin, 'admin');
+        $guestUrl = role_route('admin.open-play-results.players.guest', [
+            'openPlayResult' => $result->id,
+        ]);
+        $this->postJson($guestUrl, [
+            'email' => 'missing-name@example.test',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['name']);
+        $this->postJson($guestUrl, ['name' => 'Guest without email'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['email']);
+        $this->postJson($guestUrl, [
+            'name' => 'Guest with invalid email',
+            'email' => 'not-an-email',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['email']);
+        $this->postJson($guestUrl, [
+            'name' => 'craigfrenan0@gmail.com',
+            'email' => 'valid-contact@example.test',
+        ])->assertUnprocessable()
+            ->assertJsonPath('errors.name.0', 'Enter the guest name, not an email address.');
+
+        $this->postJson($guestUrl, [
+            'name' => 'Roster account email',
+            'email' => $rosteredAccount->email,
+        ])->assertUnprocessable()
+            ->assertJsonPath('errors.email.0', 'This email is already in this open play.');
+        $this->postJson($guestUrl, [
+            'name' => 'Registered elsewhere',
+            'email' => $registeredElsewhere->email,
+        ])->assertUnprocessable()
+            ->assertJsonPath(
+                'errors.email.0',
+                'This email belongs to a registered account. Add them as a member.',
+            );
+        $this->postJson($guestUrl, [
+            'name' => 'Invalid phone',
+            'email' => 'invalid-phone@example.test',
+            'phone' => str_repeat('1', 21),
+        ])->assertUnprocessable()->assertJsonValidationErrors(['phone']);
+
+        $added = $this->postJson($guestUrl, [
+            'name' => 'Craig Walk-in',
+            'email' => '  Walk-In@Example.test  ',
+        ])->assertCreated()
+            ->assertJsonPath('player.display_name', 'Craig Walk-in');
+        $this->assertStringNotContainsString('Walk-In@Example.test', $added->getContent());
+        $this->assertDatabaseHas('open_play_result_players', [
+            'id' => $added->json('player.id'),
+            'guest_email' => 'Walk-In@Example.test',
+            'guest_phone' => null,
+        ]);
+        $this->postJson($guestUrl, [
+            'name' => 'Email duplicate',
+            'email' => ' walk-in@example.TEST ',
+        ])->assertUnprocessable()
+            ->assertJsonPath('errors.email.0', 'This email is already in this open play.');
+    }
+
+    public function test_draft_save_rejects_guest_emails_that_duplicate_an_account_in_the_roster(): void
+    {
+        $admin = $this->actor('admin');
+        $result = $this->makeResult($admin, [
+            'block_date' => '2030-01-01',
+            'start_time' => '19:00:00',
+            'end_time' => '23:00:00',
+        ]);
+        $member = $this->actor('user');
+        $this->profile($member);
+        $memberPlayer = $this->player($result, $member, 0, 0);
+        $guest = $this->player($result, null, 0, 0, 'Guest');
+        $guest->update(['guest_email' => 'old-guest@example.test']);
+        $this->signInForRole($admin, 'admin');
+
+        $response = $this->patchJson(role_route('admin.open-play-results.draft.update', [
+            'openPlayResult' => $result->id,
+        ]), [
+            'players' => [
+                ['id' => $memberPlayer->id, 'wins' => 0, 'losses' => 0],
+                [
+                    'id' => $guest->id,
+                    'wins' => 0,
+                    'losses' => 0,
+                    'guest_email' => ' '.$member->email.' ',
+                ],
+            ],
+        ]);
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['players.1.guest_email']);
+        $this->assertSame(
+            'This email is already in this open play.',
+            $response->json('errors')['players.1.guest_email'][0] ?? null,
+        );
+    }
+
+    public function test_walk_in_guest_is_in_roster_event_players_joined_count_and_capacity_source(): void
+    {
+        $admin = $this->actor('admin');
+        $court = $this->court();
+        $block = $this->block($admin, $court->id, [
+            'block_date' => '2020-05-10',
+            'start_time' => '19:00:00',
+            'end_time' => '23:00:00',
+            'max_players' => 2,
+        ]);
+        $member = $this->actor('user');
+        $booking = $this->booking($court, $member, 'paid', 'Booked member', '19:00', '20:00');
+        $booking->update(['court_block_id' => $block->id]);
+        $result = app(OpenPlayResultService::class)->createFromBlock($block, $admin);
+        $result->players->first()->update(['display_name' => 'Roster member name']);
+        $this->signInForRole($admin, 'admin');
+
+        $added = $this->postJson(role_route('admin.open-play-results.players.guest', [
+            'openPlayResult' => $result->id,
+        ]), [
+            'name' => 'Walk-in guest',
+            'email' => 'walk-in@example.test',
+        ])->assertCreated()
+            ->assertJsonPath('participant_count', 2)
+            ->assertJsonFragment(['name' => 'Walk-in guest']);
+
+        $players = $result->fresh()->players;
+        $participants = $added->json('participants');
+        $availability = app(OpenPlayAvailability::class);
+        $calendar = app(AdminBookingsCalendarData::class)->forRange(
+            Carbon::parse('2020-05-10', 'Asia/Manila'),
+            Carbon::parse('2020-05-10', 'Asia/Manila'),
+        );
+        $calendarBlock = collect($calendar['blocks'])->firstWhere('id', $block->id);
+
+        $this->assertCount(2, $players);
+        $this->assertCount(2, $participants);
+        $this->assertSame(2, $availability->joined($block, (int) $court->id));
+        $this->assertSame(2, $calendarBlock['participant_count']);
+        $this->assertCount(2, $calendarBlock['participants']);
+        $this->assertContains('Roster member name', array_column($calendarBlock['participants'], 'name'));
+        $this->assertContains('Walk-in guest', array_column($calendarBlock['participants'], 'name'));
+        $this->assertStringNotContainsString('walk-in@example.test', json_encode($calendarBlock));
     }
 
     public function test_staff_adds_before_cutoff_and_is_rejected_at_60_and_59_minutes(): void
@@ -433,7 +637,10 @@ class OpenPlayResultsTest extends TestCase
                 ]));
                 $guestResponse = $this->postJson(role_route('admin.open-play-results.players.guest', [
                     'openPlayResult' => $result->id,
-                ]), ['name' => 'Boundary guest']);
+                ]), [
+                    'name' => 'Boundary guest',
+                    'email' => "boundary-{$minutesBeforeCutoff}@example.test",
+                ]);
 
                 if ($allowed) {
                     $memberResponse->assertCreated();
@@ -479,8 +686,11 @@ class OpenPlayResultsTest extends TestCase
 
                     $this->postJson(role_route('admin.open-play-results.players.guest', [
                         'openPlayResult' => $result->id,
-                    ]), ['name' => 'No reason guest@example.test'])->assertCreated()
-                        ->assertJsonPath('player.display_name', 'No reason guest@example.test');
+                    ]), [
+                        'name' => 'No reason guest',
+                        'email' => 'no-reason-'.str_replace(' ', '-', $scenario)."-{$role}@example.test",
+                    ])->assertCreated()
+                        ->assertJsonPath('player.display_name', 'No reason guest');
                 } finally {
                     $this->travelBack();
                 }
@@ -1147,7 +1357,10 @@ class OpenPlayResultsTest extends TestCase
         ]))->assertForbidden();
         $this->postJson(role_route('admin.open-play-results.players.guest', [
             'openPlayResult' => $result->id,
-        ]), ['name' => 'View-as guest'])->assertForbidden();
+        ]), [
+            'name' => 'View-as guest',
+            'email' => 'view-as-guest@example.test',
+        ])->assertForbidden();
         $this->patchJson(role_route('admin.open-play-results.draft.update', [
             'openPlayResult' => $result->id,
         ]), ['players' => []])->assertForbidden();
@@ -1180,7 +1393,10 @@ class OpenPlayResultsTest extends TestCase
         ]);
 
         $this->postJson($accountUrl)->assertUnauthorized();
-        $this->postJson($guestUrl, ['name' => 'Unauthenticated guest'])->assertUnauthorized();
+        $this->postJson($guestUrl, [
+            'name' => 'Unauthenticated guest',
+            'email' => 'unauthenticated-guest@example.test',
+        ])->assertUnauthorized();
 
         foreach (['user', 'guest'] as $role) {
             $actor = $this->actor($role);
@@ -1195,7 +1411,10 @@ class OpenPlayResultsTest extends TestCase
         $this->signInForRole($member, 'customer');
         $accountResponse = $this->postJson($accountUrl);
         $this->assertContains($accountResponse->status(), [401, 403]);
-        $guestResponse = $this->postJson($guestUrl, ['name' => 'Customer guest']);
+        $guestResponse = $this->postJson($guestUrl, [
+            'name' => 'Customer guest',
+            'email' => 'customer-guest@example.test',
+        ]);
         $this->assertContains($guestResponse->status(), [401, 403]);
         $guest = $this->player($result, null, 0, 0, 'Customer edit target');
         $contactResponse = $this->patchJson(role_route('admin.open-play-results.draft.update', [

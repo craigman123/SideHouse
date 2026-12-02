@@ -182,16 +182,23 @@ class OpenPlayResultService
             if ($profileId === null) {
                 throw ValidationException::withMessages(['player' => 'Only registered members can be added from search.']);
             }
-            $existing = $locked->players()->where('user_id', $player->user_id)->first();
-            if ($existing) {
-                $existing->update([
-                    'membership_profile_id' => $profileId,
-                    'display_name' => $player->name,
-                    'player_type' => 'account',
-                    'is_active' => true,
+            $playerEmail = $this->normalizeEmail($player->email);
+            $alreadyInRoster = $locked->players()
+                ->where(function ($query) use ($player, $playerEmail) {
+                    $query->where('user_id', $player->user_id);
+                    if ($playerEmail !== null) {
+                        $query->orWhereRaw('LOWER(TRIM(guest_email)) = ?', [$playerEmail])
+                            ->orWhereHas('user', fn ($users) => $users
+                                    ->whereRaw('LOWER(TRIM(email)) = ?', [$playerEmail]))
+                                ->orWhereHas('booking', fn ($bookings) => $bookings
+                                    ->whereRaw('LOWER(TRIM(email)) = ?', [$playerEmail]));
+                    }
+                })
+                ->exists();
+            if ($alreadyInRoster) {
+                throw ValidationException::withMessages([
+                    'player' => 'This member is already in this open play.',
                 ]);
-
-                return $existing->refresh();
             }
 
             return $locked->players()->create([
@@ -205,25 +212,46 @@ class OpenPlayResultService
         });
     }
 
-    public function addGuest(OpenPlayResult $result, string $name, User $actor): OpenPlayResultPlayer
+    public function addGuest(
+        OpenPlayResult $result,
+        string $name,
+        string $email,
+        ?string $phone,
+        User $actor,
+    ): OpenPlayResultPlayer
     {
         $effectiveRole = $this->authorization->assertCanWrite($actor);
         $name = trim($name);
         if ($name === '' || mb_strlen($name) > 100) {
             throw ValidationException::withMessages(['name' => 'A guest name of 1 to 100 characters is required.']);
         }
+        if ($this->nameLooksLikeEmail($name)) {
+            throw ValidationException::withMessages(['name' => 'Enter the guest name, not an email address.']);
+        }
+        $email = trim($email);
+        $phone = $phone === null ? null : trim($phone);
+        $phone = $phone === '' ? null : $phone;
 
-        return DB::transaction(function () use ($result, $name, $effectiveRole) {
+        return $this->translateGuestEmailUniqueViolation(fn () => DB::transaction(function () use (
+            $result,
+            $name,
+            $email,
+            $phone,
+            $effectiveRole,
+        ) {
             $locked = $this->lockDraft($result);
             $this->assertStaffCanAddPlayer($locked, $effectiveRole);
+            $this->assertGuestEmailCanBeAdded($locked, $email);
             $this->clearTieDecisions($locked);
 
             return $locked->players()->create([
                 'player_type' => 'guest',
                 'display_name' => $name,
+                'guest_email' => $email,
+                'guest_phone' => $phone,
                 'is_active' => true,
             ]);
-        });
+        }));
     }
 
     public function saveDraft(OpenPlayResult $result, array $players, User $actor): OpenPlayResult
@@ -525,7 +553,7 @@ class OpenPlayResultService
             $entryIndexesById[$id] = $entryIndex;
         }
 
-        $existing = $result->players()->lockForUpdate()->get()->keyBy('id');
+        $existing = $result->players()->with(['user', 'booking'])->lockForUpdate()->get()->keyBy('id');
         if (count(array_diff(array_keys($entriesById), $existing->keys()->map(fn ($id) => (int) $id)->all())) > 0) {
             throw ValidationException::withMessages(['players' => 'A player does not belong to this result.']);
         }
@@ -557,34 +585,7 @@ class OpenPlayResultService
             throw ValidationException::withMessages($contactErrors);
         }
 
-        $seenGuestEmails = [];
-        foreach ($existing as $id => $player) {
-            if ($player->player_type !== 'guest') {
-                continue;
-            }
-            $entry = $entriesById[(int) $id] ?? [];
-            $email = array_key_exists('guest_email', $entry)
-                ? $entry['guest_email']
-                : $player->guest_email;
-            if ($email === null) {
-                continue;
-            }
-
-            $normalizedEmail = mb_strtolower($email);
-            if (isset($seenGuestEmails[$normalizedEmail])) {
-                $firstId = $seenGuestEmails[$normalizedEmail];
-                $errorId = isset($entryIndexesById[$id])
-                    ? (int) $id
-                    : (isset($entryIndexesById[$firstId]) ? $firstId : null);
-                $errorKey = $errorId === null
-                    ? 'players.guest_email'
-                    : 'players.'.$entryIndexesById[$errorId].'.guest_email';
-                throw ValidationException::withMessages([
-                    $errorKey => 'This email is already used by another guest in this open play.',
-                ]);
-            }
-            $seenGuestEmails[$normalizedEmail] = (int) $id;
-        }
+        $this->assertRosterIdentitiesAreUnique($existing, $entriesById, $entryIndexesById);
 
         $changed = false;
         foreach ($existing as $id => $player) {
@@ -665,9 +666,129 @@ class OpenPlayResultService
             }
 
             throw ValidationException::withMessages([
-                'players.guest_email' => 'This email is already used by another guest in this open play.',
+                'email' => 'This email is already in this open play.',
             ]);
         }
+    }
+
+    private function assertGuestEmailCanBeAdded(OpenPlayResult $result, string $email): void
+    {
+        $normalizedEmail = $this->normalizeEmail($email);
+        $matchesRoster = $result->players()
+            ->where(function ($query) use ($normalizedEmail) {
+                $query->whereRaw('LOWER(TRIM(guest_email)) = ?', [$normalizedEmail])
+                    ->orWhereHas('user', fn ($users) => $users
+                        ->whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail]))
+                    ->orWhereHas('booking', fn ($bookings) => $bookings
+                        ->whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail]));
+            })
+            ->exists();
+
+        if ($matchesRoster) {
+            throw ValidationException::withMessages([
+                'email' => 'This email is already in this open play.',
+            ]);
+        }
+
+        if (User::query()->whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail])->exists()) {
+            throw ValidationException::withMessages([
+                'email' => 'This email belongs to a registered account. Add them as a member.',
+            ]);
+        }
+    }
+
+    private function assertRosterIdentitiesAreUnique($players, array $entriesById, array $entryIndexesById): void
+    {
+        $accountEmails = [];
+        $guestEmails = [];
+        $userIds = [];
+        $guestEntries = [];
+
+        foreach ($players as $id => $player) {
+            $entry = $entriesById[(int) $id] ?? [];
+            $displayName = array_key_exists('display_name', $entry)
+                ? (string) $entry['display_name']
+                : (string) $player->display_name;
+            $email = $player->player_type === 'guest'
+                ? (array_key_exists('guest_email', $entry)
+                    ? $entry['guest_email'] ?? $this->normalizeEmail($player->booking?->email)
+                    : ($player->guest_email ?? $this->normalizeEmail($player->booking?->email)))
+                : $this->normalizeEmail($player->user?->email);
+
+            if ($player->player_type === 'guest') {
+                if ($this->nameLooksLikeEmail($displayName)) {
+                    throw ValidationException::withMessages([
+                        $this->playerErrorKey((int) $id, $entryIndexesById, 'display_name')
+                            => 'Enter the guest name, not an email address.',
+                    ]);
+                }
+                if ($email !== null) {
+                    $normalizedEmail = $this->normalizeEmail((string) $email);
+                    if (isset($guestEmails[$normalizedEmail])) {
+                        throw ValidationException::withMessages([
+                            $this->playerErrorKey((int) $id, $entryIndexesById, 'guest_email')
+                                => 'This email is already in this open play.',
+                        ]);
+                    }
+                    $guestEmails[$normalizedEmail] = (int) $id;
+                    $guestEntries[(int) $id] = $normalizedEmail;
+                }
+                continue;
+            }
+
+            if ($player->user_id !== null) {
+                $userId = (int) $player->user_id;
+                if (isset($userIds[$userId])) {
+                    throw ValidationException::withMessages([
+                        'players' => 'This member is already in this open play.',
+                    ]);
+                }
+                $userIds[$userId] = (int) $id;
+            }
+            if ($email !== null) {
+                if (isset($accountEmails[$email])) {
+                    throw ValidationException::withMessages([
+                        'players' => 'This email is already in this open play.',
+                    ]);
+                }
+                $accountEmails[$email] = (int) $id;
+            }
+        }
+
+        foreach ($guestEntries as $id => $email) {
+            if (isset($accountEmails[$email])) {
+                throw ValidationException::withMessages([
+                    $this->playerErrorKey($id, $entryIndexesById, 'guest_email')
+                        => 'This email is already in this open play.',
+                ]);
+            }
+
+            if (User::query()->whereRaw('LOWER(TRIM(email)) = ?', [$email])->exists()) {
+                throw ValidationException::withMessages([
+                    $this->playerErrorKey($id, $entryIndexesById, 'guest_email')
+                        => 'This email belongs to a registered account. Add them as a member.',
+                ]);
+            }
+        }
+
+    }
+
+    private function playerErrorKey(int $playerId, array $entryIndexesById, string $field): string
+    {
+        return isset($entryIndexesById[$playerId])
+            ? 'players.'.$entryIndexesById[$playerId].'.'.$field
+            : 'players';
+    }
+
+    private function normalizeEmail(?string $email): ?string
+    {
+        $normalized = mb_strtolower(trim((string) $email));
+        return $normalized === '' ? null : $normalized;
+    }
+
+    private function nameLooksLikeEmail(string $name): bool
+    {
+        return filter_var(trim($name), FILTER_VALIDATE_EMAIL) !== false;
     }
 
     private function guestContactCutoffLabel(): string

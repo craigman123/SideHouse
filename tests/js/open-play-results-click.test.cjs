@@ -96,7 +96,10 @@ function createPage({
                                         </section>
                                         <section role="tabpanel" data-add-player-panel="guest" hidden>
                                             <form data-results-guest-form>
-                                                <input type="text" name="name">
+                                                <input type="text" name="name" maxlength="100" required>
+                                                <input type="email" name="email" maxlength="255" required>
+                                                <input type="tel" name="phone" maxlength="20"
+                                                    pattern="\\+?[0-9\\s().-]{7,20}">
                                                 <button type="submit">Add guest</button>
                                             </form>
                                         </section>
@@ -445,7 +448,7 @@ test('staff add controls close at 61, 60, and 59 minutes before start using serv
                     searchForm.querySelector('input'),
                     searchForm.querySelector('button'),
                     page.resultsOverlay.querySelector('[data-add-member]'),
-                    guestForm.querySelector('input'),
+                    ...guestForm.querySelectorAll('input'),
                     guestForm.querySelector('button'),
                 ];
                 assert.deepEqual(controls.map((control) => control.disabled), controls.map(() => scenario.closed));
@@ -528,6 +531,140 @@ test('member search results use the Add player label and accessible name', async
         const addButton = page.resultsOverlay.querySelector('[data-add-member]');
         assert.equal(addButton.textContent, 'Add player');
         assert.equal(addButton.getAttribute('aria-label'), 'Add player Craig Frenan S.');
+    } finally {
+        page.intervals.forEach((_, id) => page.window.clearInterval(id));
+        page.dom.window.close();
+    }
+});
+
+test('guest form requires a name and valid email, allows optional phone, and shows all roster columns', async () => {
+    const page = createPage({
+        serverNow: '2026-12-02T12:00:00+08:00',
+        status: 'draft',
+    });
+    const currentResult = {
+        id: 21,
+        court_block_id: 11,
+        open_play_title: 'Open Play Today',
+        open_play_date: '2026-12-02',
+        start_time: '14:00:00',
+        end_time: '17:00:00',
+        court_label: 'Court A',
+        tokens_per_win: 1,
+        podiums_per_level: 1,
+        minimum_tokens_for_placement: 0,
+        status: 'draft',
+        finalized_at: null,
+        server_now: '2026-12-02T12:00:00+08:00',
+        level_order: ['beginner', 'intermediate', 'advanced', 'competitive'],
+        live_standings: { players: [], unresolved_ties: [] },
+        needs_manual_review: false,
+        players: [{
+            id: 1,
+            user_id: 44,
+            player_type: 'account',
+            display_name: 'Existing member',
+            payment_status: 'paid',
+            is_active: true,
+            wins: 0,
+            losses: 0,
+            adjustments: [],
+        }],
+    };
+    const response = (body) => ({
+        ok: true,
+        status: 200,
+        json: async () => body,
+    });
+    try {
+        await clickButton(page, page.addPlayerButton);
+        const table = page.resultsOverlay.querySelector('[data-results-players] table');
+        assert.deepEqual(
+            Array.from(table.querySelectorAll('thead th'), (cell) => cell.textContent),
+            ['Placement', 'Name', 'Wins', 'Losses'],
+        );
+        await clickModalButton(page, page.resultsOverlay.querySelector('[data-results-open-add-player]'));
+        await clickModalButton(page, page.resultsOverlay.querySelector('[data-add-player-tab="guest"]'));
+
+        const form = page.resultsOverlay.querySelector('[data-results-guest-form]');
+        const name = form.querySelector('[name="name"]');
+        const email = form.querySelector('[name="email"]');
+        const phone = form.querySelector('[name="phone"]');
+        assert.equal(name.required, true);
+        assert.equal(email.required, true);
+        assert.equal(email.type, 'email');
+        assert.equal(phone.required, false);
+        assert.deepEqual(Array.from(form.querySelectorAll('input'), (field) => field.name), ['name', 'email', 'phone']);
+
+        form.dispatchEvent(new page.window.Event('submit', { bubbles: true, cancelable: true }));
+        assert.equal(form.querySelector('[name="name"] + [data-results-field-error]')?.textContent, 'Enter a guest name from 1 to 100 characters.');
+        assert.deepEqual(page.fetchCalls, ['/open-play-results/11']);
+
+        name.value = 'Walk-in guest';
+        form.dispatchEvent(new page.window.Event('submit', { bubbles: true, cancelable: true }));
+        assert.equal(email.parentElement.querySelector('[data-results-field-error]')?.textContent, 'Enter a valid email address.');
+        assert.deepEqual(page.fetchCalls, ['/open-play-results/11']);
+
+        email.value = 'not-an-email';
+        form.dispatchEvent(new page.window.Event('submit', { bubbles: true, cancelable: true }));
+        assert.equal(email.parentElement.querySelector('[data-results-field-error]')?.textContent, 'Enter a valid email address.');
+        assert.deepEqual(page.fetchCalls, ['/open-play-results/11']);
+
+        page.window.fetch = async (url, options = {}) => {
+            page.fetchCalls.push(url);
+            if (url === '/open-play-results/21/draft') return response({ result: currentResult });
+            if (url === '/open-play-results/21/guests') {
+                const requestBody = JSON.parse(options.body);
+                assert.deepEqual(requestBody, {
+                    name: 'Walk-in guest',
+                    email: 'walk-in@example.test',
+                    phone: null,
+                });
+                currentResult.players.push({
+                    id: 2,
+                    player_type: 'guest',
+                    display_name: requestBody.name,
+                    payment_status: null,
+                    is_active: true,
+                    wins: 0,
+                    losses: 0,
+                    adjustments: [],
+                });
+                return {
+                    ok: true,
+                    status: 201,
+                    json: async () => ({
+                        participants: [
+                            { name: 'Existing member', status: 'Paid' },
+                            { name: 'Walk-in guest', status: 'Walk-in' },
+                        ],
+                        participant_count: 2,
+                    }),
+                };
+            }
+            if (url === '/open-play-results/11') {
+                return response({ result: currentResult, is_preview: false, write_disabled: false });
+            }
+            throw new Error(`Unexpected request: ${url}`);
+        };
+        let calendarUpdate = null;
+        page.workspace.addEventListener('open-play-participants-updated', (event) => {
+            calendarUpdate = event.detail;
+        });
+        email.value = 'walk-in@example.test';
+        form.dispatchEvent(new page.window.Event('submit', { bubbles: true, cancelable: true }));
+        await new Promise((resolve) => setImmediate(resolve));
+        await new Promise((resolve) => setImmediate(resolve));
+        await new Promise((resolve) => setImmediate(resolve));
+
+        assert.equal(page.resultsOverlay.querySelectorAll('[data-result-player]').length, 2);
+        assert.match(page.resultsOverlay.querySelector('[data-results-players]').textContent, /Walk-in guest/);
+        assert.equal(calendarUpdate.participantCount, 2);
+        assert.deepEqual(calendarUpdate.participants.map((participant) => participant.name), [
+            'Existing member',
+            'Walk-in guest',
+        ]);
+        assert.deepEqual(page.errors, []);
     } finally {
         page.intervals.forEach((_, id) => page.window.clearInterval(id));
         page.dom.window.close();

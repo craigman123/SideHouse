@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Booking;
 use App\Models\BookingSlot;
 use App\Models\CourtBlock;
+use App\Models\OpenPlayResult;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -51,7 +52,16 @@ class OpenPlayAvailability
 
     public function joined(CourtBlock $event, int $courtId): int
     {
-        return $this->participantBookings($event, $courtId)->count();
+        return $this->participantCount($event, $courtId);
+    }
+
+    public function participantCount(CourtBlock $event, ?int $courtId = null): int
+    {
+        return count($this->participants(
+            $event,
+            $this->participantBookings($event, $courtId),
+            $courtId,
+        ));
     }
 
     /**
@@ -201,17 +211,34 @@ class OpenPlayAvailability
         })->values();
     }
 
-    public function participants(CourtBlock $event, Collection $bookings): array
+    public function participants(CourtBlock $event, Collection $bookings, ?int $courtId = null): array
     {
         $date = $event->block_date->toDateString();
         $start = substr((string) $event->start_time, 0, 8);
         $end = substr((string) $event->end_time, 0, 8);
 
         $participants = [];
+        $seenAliases = [];
+        $activeBookingIds = [];
+        $addParticipant = function (array $aliases, array $participant) use (&$participants, &$seenAliases): int {
+            $aliases = array_values(array_filter(array_unique($aliases)));
+            foreach ($aliases as $alias) {
+                if (array_key_exists($alias, $seenAliases)) {
+                    return $seenAliases[$alias];
+                }
+            }
+            $participantIndex = count($participants);
+            foreach ($aliases as $alias) {
+                $seenAliases[$alias] = $participantIndex;
+            }
+            $participants[] = $participant;
+            return $participantIndex;
+        };
 
         foreach ($bookings as $booking) {
             if (in_array($booking->status, ['cancelled', 'expired'], true)) continue;
             if ($event->court_id !== null && (int) $booking->court_id !== (int) $event->court_id) continue;
+            if ($courtId !== null && (int) $booking->court_id !== $courtId) continue;
 
             $linked = (int) $booking->court_block_id === (int) $event->id;
             if (! $linked && ! $this->bookingOverlapsEvent($booking, $event)) continue;
@@ -229,15 +256,59 @@ class OpenPlayAvailability
                 : ($booking->status === 'pending' ? 'Pending' : ucfirst((string) $booking->status));
 
             $joinedAt = $matchedSlot?->created_at ?? $booking->created_at;
-            $participants[$booking->id] = [
+            $activeBookingIds[] = (int) $booking->getKey();
+            $addParticipant(['booking:'.$booking->getKey()], [
                 'name' => $booking->customer_name ?: 'Player',
                 'joined_time' => $joinedAt?->format('M j, Y g:i A'),
                 'status' => $paymentState,
                 'payment_reference_id' => $booking->payment_reference_id,
-            ];
+            ]);
         }
 
-        return array_values($participants);
+        $result = OpenPlayResult::query()
+            ->where('court_block_id', $event->getKey())
+            ->with('players.user')
+            ->first();
+
+        foreach ($result?->players ?? [] as $player) {
+            if ($player->booking_id !== null
+                && ! in_array((int) $player->booking_id, $activeBookingIds, true)) {
+                continue;
+            }
+
+            $normalizedEmail = mb_strtolower(trim((string) (
+                $player->player_type === 'guest' ? $player->guest_email : $player->user?->email
+            )));
+            $aliases = array_filter([
+                $player->booking_id === null ? null : 'booking:'.(int) $player->booking_id,
+                $player->user_id === null ? null : 'user:'.(int) $player->user_id,
+                $normalizedEmail === '' ? null : 'email:'.$normalizedEmail,
+            ]);
+            $matchedIndex = null;
+            foreach ($aliases as $alias) {
+                if (array_key_exists($alias, $seenAliases)) {
+                    $matchedIndex = $seenAliases[$alias];
+                    break;
+                }
+            }
+            if ($matchedIndex !== null) {
+                $participants[$matchedIndex]['name'] = $player->display_name ?: 'Player';
+                continue;
+            }
+            if (! $player->is_active) continue;
+
+            $paymentStatus = $player->payment_status;
+            $addParticipant($aliases, [
+                'name' => $player->display_name ?: 'Player',
+                'joined_time' => $player->created_at?->format('M j, Y g:i A'),
+                'status' => $paymentStatus
+                    ? ($paymentStatus === 'paid' ? 'Paid' : ucfirst((string) $paymentStatus))
+                    : 'Walk-in',
+                'payment_reference_id' => null,
+            ]);
+        }
+
+        return $participants;
     }
 
     private function isLegacyParticipantCandidate(Booking $booking): bool
