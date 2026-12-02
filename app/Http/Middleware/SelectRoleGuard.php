@@ -131,6 +131,17 @@ class SelectRoleGuard
             }
         }
 
+        if ($guard === 'staff') {
+            $admin = Auth::guard('admin')->user();
+            $viewAs = $request->hasSession()
+                ? $request->session()->get(GuardSessionState::key('view_as', 'admin'))
+                : null;
+
+            if ($admin?->role === 'admin' && $viewAs === 'staff') {
+                return 'admin';
+            }
+        }
+
         if (Auth::guard($guard)->check()) {
             return $guard;
         }

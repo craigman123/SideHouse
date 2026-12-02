@@ -248,6 +248,7 @@ class RoleScopedUrlRenderingTest extends TestCase
     public function test_view_as_stays_on_the_admin_guard_and_forbidden_home_links_follow_the_selected_guard(): void
     {
         $admin = $this->user('admin');
+        $admin->forceFill(['mfa_enabled' => true, 'mfa_secret' => 'JBSWY3DPEHPK3PXP'])->save();
         $this->signInAs($admin, 'admin')->post(route('view-as.switch'), ['role' => 'staff'])
             ->assertRedirect(route('staff.dashboard', absolute: false));
 

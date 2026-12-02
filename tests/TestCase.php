@@ -18,6 +18,8 @@ abstract class TestCase extends BaseTestCase
         'mfa_temp_secret_user_id',
         'mfa_setup_voluntary',
         'view_as',
+        'view_as_mfa_passed_at',
+        'view_as_mfa_passed_user_id',
         'lumi_login_popover_pending',
         'lumi_login_popover_shown',
         'lumi_suggestions_seen',

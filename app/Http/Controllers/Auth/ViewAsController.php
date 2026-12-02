@@ -12,6 +12,8 @@ use Illuminate\Validation\Rule;
 
 class ViewAsController extends Controller
 {
+    private const MFA_TTL_SECONDS = 60 * 60 * 8;
+
     public function switch(Request $request): RedirectResponse
     {
         $validated = $request->validate(['role' => ['required', Rule::in(['admin', 'owner', 'staff', 'customer'])]]);
@@ -21,6 +23,27 @@ class ViewAsController extends Controller
         $viewAsKey = GuardSessionState::key('view_as');
         $from = $request->session()->get($viewAsKey, 'admin');
         $to = $validated['role'];
+        $existingStaffMfaPass = GuardSessionState::hasStaffViewAsMfaPass($request, (int) $actor->user_id);
+
+        if ($to === 'staff') {
+            abort_unless(
+                $actor->hasMfaEnabled()
+                    && ($existingStaffMfaPass
+                        || GuardSessionState::hasFreshMfaPass($request, (int) $actor->user_id, self::MFA_TTL_SECONDS)),
+                403,
+                'Verify MFA before switching to Staff.',
+            );
+
+            if (! $existingStaffMfaPass) {
+                $request->session()->put([
+                    GuardSessionState::key('view_as_mfa_passed_at') => $request->session()->get(GuardSessionState::key('mfa_passed_at')),
+                    GuardSessionState::key('view_as_mfa_passed_user_id') => $actor->user_id,
+                ]);
+            }
+        } else {
+            GuardSessionState::clearViewAsMfa($request);
+        }
+
         ActivityLogger::log(
             'view_as.switched',
             "Admin #{$actor->user_id} switched access view from {$from} to {$to}.",
@@ -48,6 +71,7 @@ class ViewAsController extends Controller
             properties: ['from' => $from, 'to' => 'admin'],
         );
         $request->session()->forget($viewAsKey);
+        GuardSessionState::clearViewAsMfa($request);
 
         return redirect()->to($this->dashboardPath('admin'));
     }

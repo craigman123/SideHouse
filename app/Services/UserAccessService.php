@@ -41,12 +41,17 @@ class UserAccessService
         $viewAs = $request->session()->get($viewAsKey);
         if ($realRole !== 'admin') {
             if ($viewAs !== null) $request->session()->forget($viewAsKey);
+            GuardSessionState::clearViewAsMfa($request);
             return $realRole;
         }
 
-        if ($viewAs === null) return 'admin';
+        if ($viewAs === null) {
+            GuardSessionState::clearViewAsMfa($request);
+            return 'admin';
+        }
         if (! in_array($viewAs, self::VIEW_AS_ROLES, true)) {
             $request->session()->forget($viewAsKey);
+            GuardSessionState::clearViewAsMfa($request);
             return 'admin';
         }
 

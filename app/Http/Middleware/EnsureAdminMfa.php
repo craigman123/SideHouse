@@ -2,8 +2,9 @@
 
 namespace App\Http\Middleware;
 
-use App\Support\GuardSessionState;
+use App\Models\User;
 use App\Services\PrivilegedMfaService;
+use App\Support\GuardSessionState;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -32,6 +33,7 @@ class EnsureAdminMfa
                 GuardSessionState::key('mfa_passed_at'),
                 GuardSessionState::key('mfa_passed_user_id'),
             ]);
+            GuardSessionState::clearViewAsMfa($request);
         }
 
         if ($mfa->isReenrollmentRequired($user)) {
@@ -39,17 +41,19 @@ class EnsureAdminMfa
                 GuardSessionState::key('mfa_passed_at'),
                 GuardSessionState::key('mfa_passed_user_id'),
             ]);
+            GuardSessionState::clearViewAsMfa($request);
 
             return redirect()->route(mfa_route_name('mfa.setup'));
         }
 
-        $passedAt = $request->session()->get(GuardSessionState::key('mfa_passed_at'));
-        $passedUserId = $request->session()->get(GuardSessionState::key('mfa_passed_user_id'));
+        if (GuardSessionState::hasFreshMfaPass($request, (int) $user->user_id, $this->mfaTtl)) {
+            return $next($request);
+        }
 
         if (
-            $passedAt
-            && (int) $passedUserId === (int) $user->user_id
-            && (now()->timestamp - $passedAt) < $this->mfaTtl
+            $user->role === 'admin'
+            && GuardSessionState::hasStaffViewAsMfaPass($request, (int) $user->user_id)
+            && User::query()->whereKey($user->user_id)->value('role') === 'admin'
         ) {
             return $next($request);
         }

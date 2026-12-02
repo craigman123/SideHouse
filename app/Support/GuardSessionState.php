@@ -17,6 +17,8 @@ class GuardSessionState
         'mfa_temp_secret_user_id',
         'mfa_setup_voluntary',
         'view_as',
+        'view_as_mfa_passed_at',
+        'view_as_mfa_passed_user_id',
         'post_login_redirect',
         'login_replaced_notice_pending',
         'lumi_login_popover_pending',
@@ -61,6 +63,8 @@ class GuardSessionState
             self::key('access_version_user_id', $guard),
             self::key('access_version', $guard),
             self::key('view_as', $guard),
+            self::key('view_as_mfa_passed_at', $guard),
+            self::key('view_as_mfa_passed_user_id', $guard),
             self::key('post_login_redirect', $guard),
             self::key('login_replaced_notice_pending', $guard),
         ]);
@@ -87,6 +91,39 @@ class GuardSessionState
         $request->session()->regenerateToken();
 
         return $guard;
+    }
+
+    public static function hasFreshMfaPass(Request $request, int $userId, int $ttl): bool
+    {
+        $passedAt = $request->session()->get(self::key('mfa_passed_at'));
+        $passedUserId = $request->session()->get(self::key('mfa_passed_user_id'));
+        $now = now()->timestamp;
+
+        return is_numeric($passedAt)
+            && (int) $passedAt > 0
+            && (int) $passedAt <= $now
+            && ($now - (int) $passedAt) < $ttl
+            && (int) $passedUserId === $userId;
+    }
+
+    public static function hasStaffViewAsMfaPass(Request $request, int $userId): bool
+    {
+        $passedAt = $request->session()->get(self::key('view_as_mfa_passed_at'));
+        $passedUserId = $request->session()->get(self::key('view_as_mfa_passed_user_id'));
+
+        return $request->session()->get(self::key('view_as')) === 'staff'
+            && is_numeric($passedAt)
+            && (int) $passedAt > 0
+            && (int) $passedAt <= now()->timestamp
+            && (int) $passedUserId === $userId;
+    }
+
+    public static function clearViewAsMfa(Request $request): void
+    {
+        $request->session()->forget([
+            self::key('view_as_mfa_passed_at'),
+            self::key('view_as_mfa_passed_user_id'),
+        ]);
     }
 
     public static function regenerateSession(Request $request): void
