@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\BookingSlot;
 use App\Models\CourtBlock;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
 class OpenPlayAvailability
@@ -14,63 +15,172 @@ class OpenPlayAvailability
     {
         return CourtBlock::query()->where('type', 'open_play')->whereDate('block_date', $date)
             ->where(fn ($q) => $q->whereNull('court_id')->orWhere('court_id', $courtId))
-            ->orderBy('start_time')->get()->map(function (CourtBlock $event) use ($date, $courtId) {
+            ->orderBy('start_time')->get()->map(function (CourtBlock $event) use ($courtId) {
                 $start = substr((string) $event->start_time, 0, 5);
                 $end = substr((string) $event->end_time, 0, 5);
-                $joined = BookingSlot::query()->whereDate('date', $date)->where('start_time', '<', $end.':00')->where('end_time', '>', $start.':00')
-                    ->whereHas('booking', fn ($q) => $q->where('court_id', $courtId)->whereNotIn('status', ['cancelled', 'expired']))
-                    ->distinct('booking_id')->count('booking_id');
-                $joined += Booking::query()->where('court_id', $courtId)->whereDate('date', $date)->whereNotIn('status', ['cancelled', 'expired'])
-                    ->whereDoesntHave('slots')->where('start_time', '<', $end.':00')->where('end_time', '>', $start.':00')->count();
                 return [
+                    'id' => $event->id, 'court_id' => $event->court_id,
                     'start' => $start, 'end' => $end, 'title' => $event->title,
                     'max_players' => (int) $event->max_players, 'price_per_player' => (float) $event->price_per_player,
-                    'joined' => $joined,
+                    'joined' => $this->joined($event, $courtId),
                 ];
             })->all();
     }
 
     public function eventForSlot(int $courtId, string $date, string $start, string $end): ?CourtBlock
     {
-        return CourtBlock::query()->where('type', 'open_play')->whereDate('block_date', $date)
+        $slotStart = CarbonImmutable::parse($date.' '.$start, 'Asia/Manila');
+        $slotEnd = CarbonImmutable::parse($date.' '.$end, 'Asia/Manila');
+        if ($slotEnd->lessThanOrEqualTo($slotStart)) $slotEnd = $slotEnd->addDay();
+
+        $events = CourtBlock::query()->where('type', 'open_play')
             ->where(fn ($q) => $q->whereNull('court_id')->orWhere('court_id', $courtId))
-            ->where('start_time', '<=', $start)->where('end_time', '>=', $end)->first();
+            ->whereDate('block_date', '>=', $slotStart->subDay()->toDateString())
+            ->whereDate('block_date', '<=', $slotStart->toDateString())
+            ->orderByDesc('block_date')->orderBy('start_time')->get();
+
+        foreach ($events as $event) {
+            [$eventStart, $eventEnd] = app(CourtBlockClosureAvailability::class)->blockInterval($event);
+            if ($eventStart->lessThanOrEqualTo($slotStart) && $eventEnd->greaterThanOrEqualTo($slotEnd)) {
+                return $event;
+            }
+        }
+
+        return null;
     }
 
     public function joined(CourtBlock $event, int $courtId): int
     {
-        $date = $event->block_date->toDateString();
-        $start = substr((string) $event->start_time, 0, 8);
-        $end = substr((string) $event->end_time, 0, 8);
-        $joined = BookingSlot::query()->whereDate('date', $date)->where('start_time', '<', $end)->where('end_time', '>', $start)
-            ->whereHas('booking', fn ($q) => $q->where('court_id', $courtId)->whereNotIn('status', ['cancelled', 'expired']))
-            ->distinct('booking_id')->count('booking_id');
-        return $joined + Booking::query()->where('court_id', $courtId)->whereDate('date', $date)->whereNotIn('status', ['cancelled', 'expired'])
-            ->whereDoesntHave('slots')->where('start_time', '<', $end)->where('end_time', '>', $start)->count();
+        return $this->participantBookings($event, $courtId)->count();
     }
 
-    public function participantBookings(CourtBlock $event): Collection
+    /**
+     * Resolve an exact event selection to its open-play block. Partial
+     * overlaps are rejected so a normal court booking cannot reserve
+     * time that belongs to an open play.
+     *
+     * @param  array<array{0: CarbonInterface, 1: CarbonInterface}>  $windows
+     */
+    public function eventForSelection(
+        int $courtId,
+        array $windows,
+        ?int $courtBlockId = null,
+        bool $allowExactUnlinkedSelection = false,
+    ): ?CourtBlock
     {
-        $start = CarbonImmutable::parse($event->block_date->toDateString().' '.substr((string) $event->start_time, 0, 8), 'Asia/Manila');
-        $end = CarbonImmutable::parse($event->block_date->toDateString().' '.substr((string) $event->end_time, 0, 8), 'Asia/Manila');
-        if ($end->lessThanOrEqualTo($start)) $end = $end->addDay();
+        if ($windows === []) return null;
+
+        usort($windows, fn ($left, $right) => $left[0]->lessThan($right[0]) ? -1 : 1);
+        $rangeStart = CarbonImmutable::instance($windows[0][0]);
+        $rangeEnd = CarbonImmutable::instance($windows[count($windows) - 1][1]);
+        $candidateStart = $rangeStart->subDay()->toDateString();
+        $candidateEnd = $rangeEnd->toDateString();
+        $events = CourtBlock::query()
+            ->where('type', 'open_play')
+            ->where(fn ($query) => $query->whereNull('court_id')->orWhere('court_id', $courtId))
+            ->whereDate('block_date', '>=', $candidateStart)
+            ->whereDate('block_date', '<=', $candidateEnd)
+            ->orderBy('block_date')
+            ->orderBy('start_time')
+            ->get();
+
+        $availability = app(CourtBlockClosureAvailability::class);
+        $overlapping = [];
+        $matches = [];
+        foreach ($events as $event) {
+            [$eventStart, $eventEnd] = $availability->blockInterval($event);
+            $hasOverlap = collect($windows)->contains(
+                fn ($window) => $window[0]->lessThan($eventEnd) && $window[1]->greaterThan($eventStart),
+            );
+            if (! $hasOverlap) continue;
+
+            $overlapping[] = $event;
+            if ($this->selectionMatchesEvent($event, $courtId, $windows)) {
+                $matches[] = $event;
+            }
+        }
+
+        if ($courtBlockId === null) {
+            if ($allowExactUnlinkedSelection && count($overlapping) === 1 && count($matches) === 1) {
+                return $matches[0];
+            }
+            if ($overlapping !== []) {
+                throw new \RuntimeException('Open play must be joined from its event. Ordinary bookings cannot overlap open play.');
+            }
+            return null;
+        }
+
+        $selectedEvent = $events->firstWhere('id', $courtBlockId);
+        if (! $selectedEvent
+            || count($overlapping) !== 1
+            || (int) $overlapping[0]->id !== $courtBlockId
+            || count($matches) !== 1
+            || (int) $matches[0]->id !== $courtBlockId) {
+            throw new \RuntimeException('Select the full open play event to join.');
+        }
+
+        return $selectedEvent;
+    }
+
+    /**
+     * @param  array<array{0: CarbonInterface, 1: CarbonInterface}>  $windows
+     */
+    public function selectionMatchesEvent(CourtBlock $event, int $courtId, array $windows): bool
+    {
+        if ($event->type !== 'open_play'
+            || ($event->court_id !== null && (int) $event->court_id !== $courtId)
+            || $windows === []) {
+            return false;
+        }
+
+        usort($windows, fn ($left, $right) => $left[0]->lessThan($right[0]) ? -1 : 1);
+        [$eventStart, $eventEnd] = app(CourtBlockClosureAvailability::class)->blockInterval($event);
+        if (! $windows[0][0]->equalTo($eventStart)
+            || ! $windows[count($windows) - 1][1]->equalTo($eventEnd)) {
+            return false;
+        }
+
+        for ($index = 1; $index < count($windows); $index++) {
+            if (! $windows[$index - 1][1]->equalTo($windows[$index][0])) return false;
+        }
+
+        return true;
+    }
+
+    public function participantBookings(CourtBlock $event, ?int $courtId = null): Collection
+    {
+        [$start, $end] = app(CourtBlockClosureAvailability::class)->blockInterval($event);
 
         $bookings = Booking::query()->with('slots')
             ->whereNotIn('status', ['cancelled', 'expired'])
             ->when($event->court_id !== null, fn ($query) => $query->where('court_id', $event->court_id))
-            ->where(function ($query) use ($start, $end) {
-                $query->whereHas('slots', function ($slots) use ($start, $end) {
-                    $slots->where('is_active', true)
-                        ->whereDate('date', '>=', $start->subDay()->toDateString())
-                        ->whereDate('date', '<=', $end->toDateString());
-                })->orWhere(function ($legacy) use ($start, $end) {
-                    $legacy->whereDoesntHave('slots')
-                        ->whereDate('date', '>=', $start->subDay()->toDateString())
-                        ->whereDate('date', '<=', $end->toDateString());
+            ->when($event->court_id === null && $courtId !== null, fn ($query) => $query->where('court_id', $courtId))
+            ->where(function ($query) use ($event, $start, $end) {
+                $query->where('court_block_id', $event->id)
+                    ->orWhere(function ($legacy) use ($start, $end) {
+                        $legacy->whereNull('court_block_id')
+                            ->where(fn ($candidate) => $candidate
+                                ->whereNotNull('payment_reference_id')
+                                ->orWhereIn('source', ['online', 'walk_in']))
+                            ->where(function ($intervals) use ($start, $end) {
+                                $intervals->whereHas('slots', function ($slots) use ($start, $end) {
+                                    $slots->where('is_active', true)
+                                        ->whereDate('date', '>=', $start->subDay()->toDateString())
+                                        ->whereDate('date', '<=', $end->toDateString());
+                                })->orWhere(function ($envelope) use ($start, $end) {
+                                    $envelope->whereDoesntHave('slots')
+                                        ->whereDate('date', '>=', $start->subDay()->toDateString())
+                                        ->whereDate('date', '<=', $end->toDateString());
+                                });
+                            });
                 });
-            })->get();
+            })
+            ->get();
 
-        return $bookings->filter(function (Booking $booking) use ($start, $end) {
+        return $bookings->filter(function (Booking $booking) use ($event, $start, $end) {
+            if ((int) $booking->court_block_id === (int) $event->id) return true;
+            if (! $this->isLegacyParticipantCandidate($booking)) return false;
+
             $intervals = $booking->slots->where('is_active', true)->map(fn (BookingSlot $slot) => [
                 $slot->date?->toDateString(), (string) $slot->start_time, (string) $slot->end_time,
             ]);
@@ -103,20 +213,17 @@ class OpenPlayAvailability
             if (in_array($booking->status, ['cancelled', 'expired'], true)) continue;
             if ($event->court_id !== null && (int) $booking->court_id !== (int) $event->court_id) continue;
 
-            $matchedSlot = $booking->slots
-                ->where('is_active', true)
-                ->first(function (BookingSlot $slot) use ($date, $start, $end) {
-                    return $slot->date?->toDateString() === $date
+            $linked = (int) $booking->court_block_id === (int) $event->id;
+            if (! $linked && ! $this->bookingOverlapsEvent($booking, $event)) continue;
+
+            $matchedSlot = $linked
+                ? $booking->slots->where('is_active', true)->sortBy(fn (BookingSlot $slot) => [
+                    $slot->date?->toDateString(), (string) $slot->start_time,
+                ])->first()
+                : $booking->slots->where('is_active', true)
+                    ->first(fn (BookingSlot $slot) => $slot->date?->toDateString() === $date
                         && (string) $slot->start_time < $end
-                        && (string) $slot->end_time > $start;
-                });
-
-            $legacyMatch = $booking->slots->isEmpty()
-                && $booking->date?->toDateString() === $date
-                && (string) $booking->start_time < $end
-                && (string) $booking->end_time > $start;
-
-            if (!$matchedSlot && !$legacyMatch) continue;
+                        && (string) $slot->end_time > $start);
 
             $paymentState = $booking->status === 'paid' ? 'Paid'
                 : ($booking->status === 'pending' ? 'Pending' : ucfirst((string) $booking->status));
@@ -131,5 +238,35 @@ class OpenPlayAvailability
         }
 
         return array_values($participants);
+    }
+
+    private function isLegacyParticipantCandidate(Booking $booking): bool
+    {
+        return $booking->court_block_id === null
+            && ($booking->payment_reference_id !== null || in_array($booking->source, ['online', 'walk_in'], true));
+    }
+
+    private function bookingOverlapsEvent(Booking $booking, CourtBlock $event): bool
+    {
+        if (! $this->isLegacyParticipantCandidate($booking)) return false;
+
+        [$eventStart, $eventEnd] = app(CourtBlockClosureAvailability::class)->blockInterval($event);
+        $intervals = $booking->slots->where('is_active', true)->map(fn (BookingSlot $slot) => [
+            $slot->date?->toDateString(), (string) $slot->start_time, (string) $slot->end_time,
+        ]);
+        if ($intervals->isEmpty()) {
+            $intervals = collect([[
+                $booking->date?->toDateString(), (string) $booking->start_time, (string) $booking->end_time,
+            ]]);
+        }
+
+        return $intervals->contains(function (array $interval) use ($eventStart, $eventEnd) {
+            [$date, $startTime, $endTime] = $interval;
+            if (! $date) return false;
+            $intervalStart = CarbonImmutable::parse("{$date} {$startTime}", 'Asia/Manila');
+            $intervalEnd = CarbonImmutable::parse("{$date} {$endTime}", 'Asia/Manila');
+            if ($intervalEnd->lessThanOrEqualTo($intervalStart)) $intervalEnd = $intervalEnd->addDay();
+            return $intervalStart->lessThan($eventEnd) && $intervalEnd->greaterThan($eventStart);
+        });
     }
 }

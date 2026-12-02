@@ -339,6 +339,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let calendarCursor = new Date();
     let selectedDate = null;
     let selectedSlots = []; // e.g. ['2026-08-19 23:00', '2026-08-20 00:00'], sorted
+    let selectedOpenPlayId = null;
     // The real `date` submitted with the booking — the session's own
     // opening date, which for an overnight court can differ from
     // selectedDate (the picker page being viewed). See guest-book.js for
@@ -462,6 +463,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function resetBookingState() {
         selectedDate = null;
         selectedSlots = [];
+        selectedOpenPlayId = null;
         slotSessions.clear();
         activeSessionDate = null;
         bookedRanges = [];
@@ -639,6 +641,7 @@ document.addEventListener('DOMContentLoaded', () => {
         selectedDate = dateStr;
         if (!keepSelection) {
             selectedSlots = [];
+            selectedOpenPlayId = null;
             slotSessions.clear();
             activeSessionDate = null;
         }
@@ -876,8 +879,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderOpenPlayBlock(openPlay, evStart, evEnd, sessionDate) {
-        const keys = openPlayKeys(openPlay);
+        const keys = openPlayKeys(openPlay, sessionDate);
         const isSelected = keys.length > 0 && keys.every((k) => selectedSlots.includes(k));
+        if (isSelected) selectedOpenPlayId = String(openPlay.id);
         const full = Number(openPlay.joined) >= Number(openPlay.max_players);
         const past = keys.some((k) => isSlotPastAt(keyDate(k), keyTime(k)));
         const closed = keys.some((k) => isSlotClosedAt(timeToMinutes(keyTime(k))));
@@ -1089,24 +1093,32 @@ document.addEventListener('DOMContentLoaded', () => {
         renderTimeSlotBlock(OPEN_HOUR * 60, OVERNIGHT ? 1440 : CLOSE_HOUR * 60, selectedDate);
     }
 
-    function openPlayKeys(event) {
+    function openPlayKeys(event, sessionDate = selectedDate) {
         const start = timeToMinutes(event.start);
-        const end = timeToMinutes(event.end) || 1440;
+        let end = timeToMinutes(event.end) || 1440;
+        if (end <= start) end += 1440;
         const keys = [];
         for (let t = start; t + STEP_MINUTES <= end; t += STEP_MINUTES) {
-            keys.push(slotKey(selectedDate, `${pad(Math.floor(t / 60))}:${pad(t % 60)}`));
+            const date = addDaysToDateStr(sessionDate, Math.floor(t / 1440));
+            const time = `${pad(Math.floor((t % 1440) / 60))}:${pad(t % 60)}`;
+            keys.push(slotKey(date, time));
         }
         return keys;
     }
 
     function toggleOpenPlayEvent(event, sessionDate) {
-        const keys = openPlayKeys(event);
+        const keys = openPlayKeys(event, sessionDate);
         const allSelected = keys.every((k) => selectedSlots.includes(k));
 
         if (allSelected) {
             selectedSlots = selectedSlots.filter((k) => !keys.includes(k));
             keys.forEach((k) => slotSessions.delete(k));
+            selectedOpenPlayId = null;
         } else {
+            if (selectedSlots.length > 0 && selectedOpenPlayId !== String(event.id)) {
+                showToast('Select an open play separately from other court times.', 'error');
+                return;
+            }
             const blocked = keys.some((k) => isSlotPastAt(keyDate(k), keyTime(k)));
             if (blocked) {
                 showToast('This open play has already started, so it can’t be joined.', 'error');
@@ -1123,6 +1135,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 selectedSlots.push(k);
                 slotSessions.set(k, sessionDate);
             });
+            selectedOpenPlayId = String(event.id);
             sortSlotKeys();
         }
 
@@ -1153,6 +1166,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? null
                 : slotSessions.get(selectedSlots[0]) || null;
         } else {
+            if (selectedOpenPlayId !== null) {
+                showToast('Select an open play separately from other court times.', 'error');
+                return;
+            }
             if (selectedSlots.length >= MAX_DURATION) {
                 showToast(`You can book up to ${(MAX_DURATION * STEP_MINUTES / 60)} hour${(MAX_DURATION * STEP_MINUTES / 60) === 1 ? '' : 's'} per booking.`, 'error');
                 return;
@@ -1516,6 +1533,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 },
                 body: JSON.stringify({
                     court_id: selectedCourt.id,
+                    court_block_id: selectedOpenPlayId,
                     date: activeSessionDate || selectedDate,
                     slots: selectedSlots,
                     payment_method: 'qrph',
@@ -1560,7 +1578,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 showToast(data.message || 'That slot is no longer available.', 'error');
 
                 selectedSlots = [];
-        slotSessions.clear();
+                selectedOpenPlayId = null;
+                slotSessions.clear();
                 activeSessionDate = null;
 
                 closePaymentModal();
@@ -1686,6 +1705,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const deepLinkTime = deepLinkDate && validDeepLinkTime(grid.dataset.deepLinkTime)
         ? grid.dataset.deepLinkTime
         : '';
+    const deepLinkOpenPlayId = deepLinkDate && /^\d+$/.test(grid.dataset.deepLinkOpenPlayId || '')
+        ? grid.dataset.deepLinkOpenPlayId
+        : '';
     if (legacyOpenBooking || deepLinkDate) {
         const courtCard = Array.from(grid.querySelectorAll('.court-card-clickable'))
             .find((card) => !requestedCourtId || card.dataset.id === requestedCourtId);
@@ -1700,7 +1722,15 @@ document.addEventListener('DOMContentLoaded', () => {
             };
             openBookingModal();
             if (deepLinkDate && deepLinkTime) {
-                selectDate(deepLinkDate).then(() => highlightDeepLinkedTime(deepLinkDate, deepLinkTime));
+                selectDate(deepLinkDate).then(() => {
+                    const openPlay = (openPlayEventsByDate[deepLinkDate] || [])
+                        .find((event) => String(event.id) === deepLinkOpenPlayId);
+                    if (openPlay) {
+                        toggleOpenPlayEvent(openPlay, deepLinkDate);
+                    } else {
+                        highlightDeepLinkedTime(deepLinkDate, deepLinkTime);
+                    }
+                });
             } else if (deepLinkDate) {
                 const [year, month, day] = deepLinkDate.split('-').map(Number);
                 selectedDate = deepLinkDate;

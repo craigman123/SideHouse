@@ -239,7 +239,7 @@ class LumiSuggestionService
                     'spots_left' => $spotsLeft,
                 ],
                 'cta_label' => 'Join Open Play',
-                'cta_url' => $this->bookingUrl($date, $time, (int) $court->id),
+                'cta_url' => $this->bookingUrl($date, $time, (int) $court->id, (int) $event->id),
                 'priority' => 30,
             ];
         }
@@ -444,14 +444,17 @@ class LumiSuggestionService
             ->all();
     }
 
-    private function bookingUrl(string $date, string $time, int $courtId): string
+    private function bookingUrl(string $date, string $time, int $courtId, ?int $courtBlockId = null): string
     {
-        return '/book?'.http_build_query([
+        $parameters = [
             'date' => $date,
             'time' => $time,
             'court' => $courtId,
             'source' => 'lumi',
-        ]);
+        ];
+        if ($courtBlockId !== null) $parameters['court_block_id'] = $courtBlockId;
+
+        return '/book?'.http_build_query($parameters);
     }
 
     private function timeLabel(string $time): string

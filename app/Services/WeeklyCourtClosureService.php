@@ -132,10 +132,13 @@ class WeeklyCourtClosureService
         $seen = [];
         $slotsByDate = BookingSlot::query()->with('booking')->whereIn('court_id', $courtIds)
             ->whereDate('date', '>=', $today->toDateString())->whereDate('date', '<=', $through->toDateString())
-            ->whereHas('booking', fn ($query) => $query->whereNotIn('status', ['cancelled', 'expired']))->get()
+            ->whereHas('booking', fn ($query) => $query
+                ->whereNotIn('status', ['cancelled', 'expired'])
+                ->whereNull('court_block_id'))->get()
             ->groupBy(fn (BookingSlot $slot) => $slot->date?->toDateString() ?? substr((string) $slot->getRawOriginal('date'), 0, 10));
         $legacyByDate = Booking::query()->whereIn('court_id', $courtIds)->whereDate('date', '>=', $today->toDateString())
             ->whereDate('date', '<=', $through->toDateString())->whereNotIn('status', ['cancelled', 'expired'])
+            ->whereNull('court_block_id')
             ->whereDoesntHave('slots')->get()->groupBy(fn (Booking $booking) => $booking->date?->toDateString() ?? substr((string) $booking->getRawOriginal('date'), 0, 10));
         for ($day = $today; $day->lessThanOrEqualTo($through); $day = $day->addDay()) {
             if (! in_array($day->dayOfWeek, $weekdays, true)) continue;

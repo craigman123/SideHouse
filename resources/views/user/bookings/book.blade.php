@@ -51,6 +51,7 @@
             data-deep-link-date="{{ $deepLink['date'] ?? '' }}"
             data-deep-link-time="{{ $deepLink['time'] ?? '' }}"
             data-deep-link-court="{{ $deepLink['court_id'] ?? '' }}"
+            data-deep-link-open-play-id="{{ $deepLink['court_block_id'] ?? '' }}"
             {{-- Credit balance — given/reserved/total — rendered server-side so
                  book.js can initialise the credit panel without an extra request.
                  Absent (empty string) when the user has no wallet or zero balance. --}}

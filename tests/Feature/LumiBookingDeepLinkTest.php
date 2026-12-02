@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\BusinessSetting;
 use App\Models\Court;
+use App\Models\CourtBlock;
 use App\Models\User;
 use App\Support\GuardSessionState;
 use Carbon\Carbon;
@@ -68,6 +69,37 @@ class LumiBookingDeepLinkTest extends TestCase
             ->assertSee('data-deep-link-date="2026-11-28"', false)
             ->assertSee('data-deep-link-time="14:00"', false)
             ->assertSee('data-deep-link-court="'.$this->court->id.'"', false);
+    }
+
+    public function test_open_play_lumi_link_passes_a_validated_block_id_to_the_picker(): void
+    {
+        $block = CourtBlock::create([
+            'court_id' => $this->court->id,
+            'type' => 'open_play',
+            'title' => 'Saturday Open Play',
+            'block_date' => '2026-11-28',
+            'start_time' => '14:00',
+            'end_time' => '17:00',
+            'created_by' => $this->customer->user_id,
+            'max_players' => 8,
+            'price_per_player' => 350,
+        ]);
+
+        $this->get('/book?'.http_build_query([
+            'date' => '2026-11-28',
+            'time' => '14:00',
+            'court' => $this->court->id,
+            'court_block_id' => $block->id,
+            'source' => 'lumi',
+        ]))->assertOk()
+            ->assertSee('data-deep-link-open-play-id="'.$block->id.'"', false);
+
+        $this->get('/book?'.http_build_query([
+            'date' => '2026-11-28',
+            'time' => '14:00',
+            'court' => $this->court->id,
+            'court_block_id' => $block->id + 1,
+        ]))->assertOk()->assertSee('data-deep-link-open-play-id=""', false);
     }
 
     public function test_lumi_booking_link_marks_suggestions_seen_without_an_extra_request(): void

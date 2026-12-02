@@ -125,7 +125,7 @@ class LumiSuggestionServiceTest extends TestCase
         $this->booking($customer, '2026-11-16', '09:00', '10:00');
         $this->booking($customer, '2026-11-17', '09:00', '10:00');
         $this->booking($this->customer('Lumi Participant'), '2026-11-28', '14:00', '15:00');
-        CourtBlock::create([
+        $block = CourtBlock::create([
             'court_id' => $this->court->id,
             'type' => 'open_play',
             'title' => 'Saturday Open Play',
@@ -143,7 +143,10 @@ class LumiSuggestionServiceTest extends TestCase
         $this->assertNotNull($suggestion);
         $this->assertSame(350.0, $suggestion['details']['price']);
         $this->assertSame(7, $suggestion['details']['spots_left']);
-        $this->assertSame('/book?date=2026-11-28&time=14%3A00&court='.$this->court->id.'&source=lumi', $suggestion['cta_url']);
+        $this->assertSame(
+            '/book?date=2026-11-28&time=14%3A00&court='.$this->court->id.'&source=lumi&court_block_id='.$block->id,
+            $suggestion['cta_url'],
+        );
     }
 
     public function test_taken_closed_and_past_times_are_skipped(): void
@@ -228,6 +231,7 @@ class LumiSuggestionServiceTest extends TestCase
             'date' => $date,
             'start_time' => $start,
             'end_time' => $end,
+            'source' => 'online',
             'amount' => 500,
             'status' => 'paid',
         ]);

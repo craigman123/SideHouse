@@ -28,7 +28,7 @@ class AdminBookingsCalendarData
         $bookingRows = Booking::with(['court', 'slots', 'equipment.equipment'])
             ->whereDate('date', '>=', $queryFrom)->whereDate('date', '<=', $to)
             ->orderBy('date')->orderBy('start_time')->get();
-        $bookings = $bookingRows
+        $bookings = $bookingRows->whereNull('court_block_id')
             ->map(fn (Booking $booking) => [
                 'id' => $booking->id,
                 'updated_at' => $booking->updated_at?->format('Y-m-d\\TH:i:s.uP'),

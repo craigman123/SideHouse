@@ -100,6 +100,7 @@ class MembershipProfileTest extends TestCase
             'start_time' => $start,
             'end_time' => Carbon::parse($start)->addHour()->format('H:i:s'),
             'status' => 'paid',
+            'source' => 'online',
         ]);
     }
 

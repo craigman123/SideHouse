@@ -261,6 +261,7 @@ class UserRanksTest extends TestCase
                 'date' => '2026-12-02',
                 'start_time' => '08:30:00',
                 'end_time' => '09:30:00',
+                'source' => 'online',
                 'amount' => 100,
                 'status' => 'paid',
             ]);

@@ -119,6 +119,7 @@ class AdminCalendarOverrideWarnings
 
         $slots = DB::table('booking_slots')->join('bookings', 'bookings.id', '=', 'booking_slots.booking_id')
             ->where('booking_slots.court_id', $courtId)->where('booking_slots.is_active', true)
+            ->whereNull('bookings.court_block_id')
             ->whereNotIn('bookings.status', ['cancelled', 'expired'])
             ->when($ignoreBookingId !== null, fn ($query) => $query->where('bookings.id', '!=', $ignoreBookingId))
             ->whereDate('booking_slots.date', '>=', $from->toDateString())->whereDate('booking_slots.date', '<=', $through->toDateString())
@@ -134,6 +135,7 @@ class AdminCalendarOverrideWarnings
         }
 
         $legacy = Booking::query()->where('court_id', $courtId)->whereNotIn('status', ['cancelled', 'expired'])
+            ->whereNull('court_block_id')
             ->whereDoesntHave('slots')->when($ignoreBookingId !== null, fn ($query) => $query->where('id', '!=', $ignoreBookingId))
             ->whereDate('date', '>=', $from->toDateString())->whereDate('date', '<=', $through->toDateString())->get();
         foreach ($legacy as $booking) {

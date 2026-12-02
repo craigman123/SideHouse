@@ -50,6 +50,20 @@ class WalkInBookingController extends Controller
             if (app(\App\Services\CourtBlockClosureAvailability::class)->firstClosedOverlap((int) $court->id, $start, $end)) {
                 throw ValidationException::withMessages(['start_time' => 'This court is closed during the selected time.']);
             }
+            $openPlayAvailability = app(\App\Services\OpenPlayAvailability::class);
+            try {
+                $openPlay = $openPlayAvailability->eventForSelection(
+                    (int) $court->id,
+                    [[$start, $end]],
+                    allowExactUnlinkedSelection: true,
+                );
+            } catch (\RuntimeException $exception) {
+                throw ValidationException::withMessages(['start_time' => $exception->getMessage()]);
+            }
+            if ($openPlay
+                && $openPlayAvailability->joined($openPlay, (int) $court->id) >= (int) $openPlay->max_players) {
+                throw ValidationException::withMessages(['start_time' => 'Open play is full for the selected time.']);
+            }
             $warnings = $overrideWarnings->forInterval(
                 (int) $court->id,
                 $validated['date'],
@@ -65,12 +79,7 @@ class WalkInBookingController extends Controller
                 if ($slotEnd->greaterThan($end)) $slotEnd = $end;
                 $slotMinutes = $cursor->diffInMinutes($slotEnd);
                 $rate = $court->hourly_rate;
-                $event = app(\App\Services\OpenPlayAvailability::class)->eventForSlot(
-                    (int) $court->id, $cursor->toDateString(), $cursor->format('H:i:s'), $slotEnd->format('H:i:s')
-                );
-                if ($event && app(\App\Services\OpenPlayAvailability::class)->joined($event, (int) $court->id) >= (int) $event->max_players) {
-                    throw ValidationException::withMessages(['start_time' => 'Open play is full for the selected time.']);
-                }
+                $event = $openPlay;
                 $usesOpenPlayPrice = $usesOpenPlayPrice || $event !== null;
                 $slotPrices[] = $event ? (float) $event->price_per_player : ($rate === null ? null : round(
                     $settings->applyPeakAdjustment((float) $rate, $cursor->hour) * ($slotMinutes / 60),
@@ -92,6 +101,7 @@ class WalkInBookingController extends Controller
                 'contact_number' => $validated['contact_number'] ?? null,
                 'email' => $validated['email'] ?? null,
                 'court_id' => $court->id,
+                'court_block_id' => $openPlay?->id,
                 'date' => $validated['date'],
                 'start_time' => $start->format('H:i:s'),
                 'end_time' => $end->format('H:i:s'),

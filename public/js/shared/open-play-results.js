@@ -636,11 +636,10 @@
         heading.append(escapeSafeText('h3', '', player.display_name || 'Player'));
         const values = document.createElement('div');
         values.className = 'open-play-results-player-values';
-        const tokenValue = escapeSafeText('strong', '', `Tokens: ${live.tokens[key] ?? 0}`);
+        const tokenValue = escapeSafeText('strong', '', String(live.tokens[key] ?? 0));
         tokenValue.dataset.liveTokens = '';
         const placementValue = escapeSafeText('strong', '', live.placements[key] ? `#${live.placements[key]}` : 'No placement');
         placementValue.dataset.livePlacement = '';
-        values.append(tokenValue, placementValue);
         card.append(heading);
 
         const badges = document.createElement('div');
@@ -671,7 +670,7 @@
             active.checked = Boolean(player.is_active);
             active.dataset.playerField = 'active';
             presentLabel.append(active);
-            fields.append(presentLabel);
+            card.append(presentLabel);
             appendField(fields, 'Wins', `players[${index}][wins]`, player.wins, {
                 type: 'number', min: 0, max: 999, step: 1, required: true,
                 field: 'playerField', fieldValue: 'wins',
@@ -680,8 +679,14 @@
                 type: 'number', min: 0, max: 999, step: 1, required: true,
                 field: 'playerField', fieldValue: 'losses',
             });
+            const tokenField = document.createElement('div');
+            tokenField.className = 'open-play-results-field open-play-results-token-field';
+            tokenField.append(escapeSafeText('span', '', 'Tokens'), tokenValue);
+            fields.append(tokenField);
             card.append(fields);
+            values.append(placementValue);
         } else {
+            values.append(escapeSafeText('span', '', `Tokens: ${live.tokens[key] ?? 0}`), placementValue);
             card.append(escapeSafeText('p', 'open-play-results-player-meta', `Wins: ${player.wins} · Losses: ${player.losses}${player.is_active ? '' : ' · Removed (no-show)'}`));
         }
 

@@ -1727,6 +1727,19 @@ html[data-theme="light"] {
     align-items: end;
     gap: var(--s3);
 }
+.open-play-results-player-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.open-play-results-token-field strong {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-height: 48px;
+    padding: var(--s2) var(--s3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 1rem;
+}
 .open-play-results-field {
     display: grid;
     gap: var(--s2);
@@ -2194,6 +2207,7 @@ html[data-theme="light"] {
     .open-play-standings-finalized { justify-self: start; }
     .open-play-results-player-fields,
     .open-play-results-inline-form { grid-template-columns: minmax(0, 1fr); }
+    .open-play-results-player-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); }
     .open-play-results-adjustment-form { grid-template-columns: minmax(0, 1fr); }
     .open-play-results-tie-player { grid-template-columns: minmax(0, 1fr) minmax(90px, 120px); }
     .open-play-results-search-result { align-items: flex-start; flex-direction: column; }

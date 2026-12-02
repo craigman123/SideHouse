@@ -946,6 +946,7 @@ class OpenPlayResultsTest extends TestCase
             'date' => '2020-05-10',
             'start_time' => $start,
             'end_time' => $end,
+            'source' => 'online',
             'status' => $status,
             'amount' => 150,
         ]);

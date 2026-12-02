@@ -382,12 +382,13 @@ class AdminCalendarEditTest extends TestCase
             'block_date' => '2030-05-15', 'start_time' => '09:00', 'end_time' => '11:00',
             'max_players' => 8, 'price_per_player' => 100, 'created_by' => $this->admin->user_id,
         ]);
-        $participant = $this->booking(['date' => '2030-05-15', 'start_time' => '09:00', 'end_time' => '10:00', 'amount' => 500]);
+        $participant = $this->booking(['date' => '2030-05-15', 'start_time' => '09:00', 'end_time' => '10:00', 'amount' => 500, 'source' => 'online']);
         $this->patchJson("/admin/blocks/{$block->id}", [
             'block_date' => '2030-05-14', 'start_time' => '13:00', 'end_time' => '15:00',
         ])->assertOk()->assertJsonPath('moved_bookings.0.id', $participant->id);
 
         $moved = $participant->fresh();
+        $this->assertSame($block->id, $moved->court_block_id);
         $this->assertSame('2030-05-14', $moved->date->toDateString());
         $this->assertSame('13:00', substr((string) $moved->start_time, 0, 5));
         $this->assertSame('paid', $moved->status);
@@ -408,7 +409,7 @@ class AdminCalendarEditTest extends TestCase
             'block_date' => '2030-05-15', 'start_time' => '09:00', 'end_time' => '11:00',
             'max_players' => 8, 'price_per_player' => 100, 'created_by' => $this->admin->user_id,
         ]);
-        $participant = $this->booking(['date' => '2030-05-15', 'start_time' => '09:00', 'end_time' => '10:00']);
+        $participant = $this->booking(['date' => '2030-05-15', 'start_time' => '09:00', 'end_time' => '10:00', 'source' => 'online']);
         $this->booking(['date' => '2030-05-16', 'start_time' => '13:30', 'end_time' => '14:30']);
 
         $this->patchJson("/admin/blocks/{$block->id}", [

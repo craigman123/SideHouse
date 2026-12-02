@@ -13,6 +13,7 @@ class BookingAvailabilityService
             ->whereDate('date', $date)
             ->whereHas('booking', fn ($query) => $query
                 ->where('court_id', $courtId)
+                ->whereNull('court_block_id')
                 ->where('status', '!=', 'cancelled'))
             ->get(['start_time', 'end_time']);
 
@@ -25,6 +26,7 @@ class BookingAvailabilityService
             ->where('court_id', $courtId)
             ->whereDate('date', $date)
             ->where('status', '!=', 'cancelled')
+            ->whereNull('court_block_id')
             ->whereDoesntHave('slots')
             ->get(['start_time', 'end_time']);
 

@@ -15,6 +15,7 @@ class Booking extends Model
         'contact_number',
         'email',
         'court_id',
+        'court_block_id',
         'payment_reference_id',
         'payment_intent_id',
         'date',
@@ -56,6 +57,11 @@ class Booking extends Model
     public function court()
     {
         return $this->belongsTo(Court::class);
+    }
+
+    public function courtBlock()
+    {
+        return $this->belongsTo(CourtBlock::class);
     }
 
     public function equipment()

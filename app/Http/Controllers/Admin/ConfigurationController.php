@@ -269,6 +269,14 @@ class ConfigurationController extends Controller
 
             $slotStart = CarbonImmutable::createFromFormat('!Y-m-d H:i', $slot['date'].' '.$slot['start_time'], 'Asia/Manila');
             $slotEnd = CarbonImmutable::createFromFormat('!Y-m-d H:i', $slot['date'].' '.$slot['end_time'], 'Asia/Manila');
+            try {
+                app(\App\Services\OpenPlayAvailability::class)->eventForSelection(
+                    $courtId,
+                    [[$slotStart, $slotEnd]],
+                );
+            } catch (\RuntimeException $exception) {
+                return redirect()->route('admin.configuration.index')->with('error', $exception->getMessage());
+            }
             if (app(\App\Services\CourtBlockClosureAvailability::class)->firstClosedOverlap($courtId, $slotStart, $slotEnd)) {
                 return redirect()->route('admin.configuration.index')->with('error', "Slot ".($i + 1)." ({$slot['date']}) overlaps a timed court closure.");
             }
@@ -287,7 +295,9 @@ class ConfigurationController extends Controller
                 ->where('date', $slot['date'])
                 ->where('start_time', '<', $slot['end_time'])
                 ->where('end_time', '>', $slot['start_time'])
-                ->whereHas('booking', fn ($q) => $q->whereNotIn('status', ['cancelled', 'expired']))
+                ->whereHas('booking', fn ($q) => $q
+                    ->whereNotIn('status', ['cancelled', 'expired'])
+                    ->whereNull('court_block_id'))
                 ->exists();
 
             $legacyConflict = Booking::where('court_id', $courtId)
@@ -295,6 +305,7 @@ class ConfigurationController extends Controller
                 ->where('start_time', '<', $slot['end_time'])
                 ->where('end_time', '>', $slot['start_time'])
                 ->whereDoesntHave('slots')
+                ->whereNull('court_block_id')
                 ->whereNotIn('status', ['cancelled', 'expired'])
                 ->exists();
 
@@ -312,6 +323,14 @@ class ConfigurationController extends Controller
             foreach ($validated['slots'] as $slot) {
                 $slotStart = CarbonImmutable::createFromFormat('!Y-m-d H:i', $slot['date'].' '.$slot['start_time'], 'Asia/Manila');
                 $slotEnd = CarbonImmutable::createFromFormat('!Y-m-d H:i', $slot['date'].' '.$slot['end_time'], 'Asia/Manila');
+                try {
+                    app(\App\Services\OpenPlayAvailability::class)->eventForSelection(
+                        $courtId,
+                        [[$slotStart, $slotEnd]],
+                    );
+                } catch (\RuntimeException $exception) {
+                    throw ValidationException::withMessages(['slots' => $exception->getMessage()]);
+                }
                 if (app(\App\Services\CourtBlockClosureAvailability::class)->firstClosedOverlap($courtId, $slotStart, $slotEnd)) {
                     throw ValidationException::withMessages(['slots' => "Slot {$slot['date']} overlaps a timed court closure."]);
                 }
@@ -459,12 +478,15 @@ class ConfigurationController extends Controller
 
         $slotBooked = BookingSlot::where('court_id', $courtId)
             ->where('date', $date)
-            ->whereHas('booking', fn ($q) => $q->whereNotIn('status', ['cancelled', 'expired']))
+            ->whereHas('booking', fn ($q) => $q
+                ->whereNotIn('status', ['cancelled', 'expired'])
+                ->whereNull('court_block_id'))
             ->get(['start_time', 'end_time']);
 
         $legacyBooked = Booking::where('court_id', $courtId)
             ->where('date', $date)
             ->whereDoesntHave('slots')
+            ->whereNull('court_block_id')
             ->whereNotIn('status', ['cancelled', 'expired'])
             ->get(['start_time', 'end_time']);
 

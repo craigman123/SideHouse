@@ -3172,8 +3172,12 @@
                     && blockWindowsForDate(block, dateStr).some((window) =>
                         (block.court_id == null || booking.court_id == null
                             || Number(booking.court_id) === Number(block.court_id))
-                        && toMinutes(booking.start) < window.endMinutes
-                        && toMinutes(booking.end) > window.startMinutes));
+                        && eventWindows(booking, dateStr).some((bookingWindow) => {
+                            const startMinutes = toMinutes(bookingWindow.start);
+                            let endMinutes = toMinutes(bookingWindow.end);
+                            if (endMinutes <= startMinutes) endMinutes += 1440;
+                            return overlaps(startMinutes, endMinutes, window.startMinutes, window.endMinutes);
+                        })));
             })
                 .flatMap((booking) => eventWindows(booking, dateStr).map((window) => ({ booking, window })))
                 .map(({ booking, window }) => ({
@@ -3415,7 +3419,10 @@
                     letter-spacing: .03em;
                 `;
                 const customer = booking.customer || 'Booking';
-                const time = formatTimeRange(booking.start, booking.end);
+                const time = formatTimeRange(
+                    formatTimeInput(startMinutes),
+                    formatTimeInput(endMinutes),
+                );
                 const court = courtNameFor(booking);
                 const walkIn = booking.source === 'walk_in';
                 const fullInfo = [walkIn ? 'Walk-in' : 'Booking', customer, formatDate(booking.date), time, court, booking.status, booking.payment_method || ''].filter(Boolean).join(' · ');

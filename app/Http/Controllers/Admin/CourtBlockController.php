@@ -275,6 +275,7 @@ class CourtBlockController extends Controller
                             $shiftMinutes,
                         );
                         $participant->court_id = $targetCourtId;
+                        $participant->court_block_id = $locked->id;
                         $participant->date = $bookingSchedule['date'];
                         $participant->start_time = $bookingSchedule['start_time'];
                         $participant->end_time = $bookingSchedule['end_time'];

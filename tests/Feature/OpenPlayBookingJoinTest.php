@@ -1,0 +1,300 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Booking;
+use App\Models\BusinessSetting;
+use App\Models\Court;
+use App\Models\CourtBlock;
+use App\Models\User;
+use App\Services\AdminBookingsCalendarData;
+use App\Services\OpenPlayAvailability;
+use App\Services\OpenPlayResultService;
+use App\Support\BookingHours;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Tests\TestCase;
+
+class OpenPlayBookingJoinTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private int $actorNumber = 0;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Cache::forget('business_settings.current');
+        BusinessSetting::query()->firstOrFail()->update([
+            'open_hour' => 8,
+            'close_hour' => 0,
+            'step_minutes' => 30,
+            'closed_weekdays' => [],
+        ]);
+        Cache::forget('business_settings.current');
+    }
+
+    public function test_member_and_guest_join_the_selected_play_and_are_not_calendar_bookings(): void
+    {
+        $staff = $this->actor('admin');
+        $court = $this->court();
+        $date = $this->nextOpenDate($court);
+        $block = $this->block($staff, $court, $date);
+
+        $this->withSession([
+            'guest_credit_verified' => [
+                'email' => 'verified-guest@example.test',
+                'verified_at' => now()->timestamp,
+                'matched' => true,
+            ],
+        ])->get(route('guest.book.payment', [
+            'court_id' => $court->id,
+            'court_block_id' => $block->id,
+            'date' => $date,
+            'slots' => $this->slots($date, '14:00', '17:00'),
+        ]))->assertOk()->assertSee('data-court-block-id="'.$block->id.'"', false);
+
+        $guest = $this->joinAsGuest($court, $block, 'guest@example.test', $this->token('guest-open-play-1'));
+        $member = $this->joinAsMember($court, $block, $this->token('member-open-play-1'));
+
+        foreach ([$guest, $member] as $booking) {
+            $this->assertSame($block->id, $booking->court_block_id);
+            $this->assertSame($date, $booking->date->toDateString());
+            $this->assertSame('14:00:00', $booking->start_time);
+            $this->assertSame('17:00:00', $booking->end_time);
+            $this->assertSame($court->id, $booking->court_id);
+            $this->assertSame(150.0 * count($booking->slots), (float) $booking->amount);
+        }
+
+        $this->assertSame(2, app(OpenPlayAvailability::class)->joined($block, (int) $court->id));
+        $result = app(OpenPlayResultService::class)->createFromBlock($block, $staff);
+        $this->assertSame(2, $result->players->count());
+        $this->assertEqualsCanonicalizing(
+            ['guest@example.test', 'Member Player'],
+            $result->players->pluck('display_name')->all(),
+        );
+
+        $calendar = app(AdminBookingsCalendarData::class)->forRange(
+            CarbonImmutable::parse($date, 'Asia/Manila'),
+            CarbonImmutable::parse($date, 'Asia/Manila'),
+        );
+        $this->assertSame([], $calendar['bookings']->all());
+        $this->assertSame(2, $calendar['blocks']->first()['participant_count']);
+    }
+
+    public function test_ordinary_booking_cannot_overlap_open_play_and_capacity_is_freed_on_cancel(): void
+    {
+        $staff = $this->actor('admin');
+        $court = $this->court();
+        $date = $this->nextOpenDate($court);
+        $block = $this->block($staff, $court, $date, ['max_players' => 1]);
+        $slots = $this->slots($date, '14:00', '17:00');
+
+        $this->actAs($this->actor('user'));
+        $ordinaryPayload = $this->memberPayload($court, $block, $slots, $this->token('ordinary-overlap'));
+        unset($ordinaryPayload['court_block_id']);
+        $this->postJson(route('book.store'), $ordinaryPayload)
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Open play must be joined from its event. Ordinary bookings cannot overlap open play.');
+
+        $first = $this->joinAsGuest($court, $block, 'First Guest', $this->token('first-guest-play'));
+        $secondToken = $this->token('second-guest-play');
+        $secondResponse = $this->guestStoreResponse($court, $block, 'Second Guest', $secondToken);
+        $secondResponse->assertUnprocessable()->assertJsonPath('message', 'Open play is full for one of the selected slots. Please choose another time.');
+        $this->assertSame(1, app(OpenPlayAvailability::class)->joined($block, (int) $court->id));
+        $this->getJson('/guest-book/availability?court_id='.$court->id.'&date='.$block->block_date->toDateString())
+            ->assertOk()
+            ->assertJsonPath('open_play.0.joined', 1)
+            ->assertJsonPath('open_play.0.max_players', 1);
+
+        $this->postJson(route('guest.book.cancel-all', $first->id).'?token='.$first->poll_token)
+            ->assertOk()
+            ->assertJsonPath('status', 'cancelled');
+        $this->assertSame(0, app(OpenPlayAvailability::class)->joined($block, (int) $court->id));
+
+        $this->guestStoreResponse($court, $block, 'Second Guest', $secondToken)->assertOk();
+        $this->assertSame(1, app(OpenPlayAvailability::class)->joined($block, (int) $court->id));
+    }
+
+    public function test_am_pm_noon_and_late_evening_open_play_times_are_stored_as_local_wall_clock_values(): void
+    {
+        $staff = $this->actor('admin');
+        $court = $this->court();
+        $date = $this->nextOpenDate($court);
+        $ranges = [
+            ['09:00', '10:00'],
+            ['12:00', '13:00'],
+            ['14:00', '15:00'],
+            ['23:00', '00:00'],
+        ];
+
+        foreach ($ranges as $index => [$start, $end]) {
+            $block = $this->block($staff, $court, $date, [
+                'title' => 'Time regression '.$index,
+                'start_time' => $start,
+                'end_time' => $end,
+                'max_players' => 2,
+            ]);
+            $booking = $this->joinAsMember(
+                $court,
+                $block,
+                $this->token('time-regression-'.$index),
+                $start,
+                $end,
+            );
+
+            $this->assertSame($start.':00', $booking->start_time);
+            $this->assertSame($end.':00', $booking->end_time);
+            $this->assertSame($start.':00', $booking->slots->first()->start_time);
+            $this->assertSame($date, $booking->slots->first()->date->toDateString());
+            $this->assertSame(150.0 * count($booking->slots), (float) $booking->amount);
+        }
+    }
+
+    private function actor(string $role): User
+    {
+        $this->actorNumber++;
+
+        return User::query()->create([
+            'username' => "{$role}-join-{$this->actorNumber}",
+            'name' => $role === 'user' ? 'Member Player' : ucfirst($role).' Join Test',
+            'email' => "{$role}-join-{$this->actorNumber}@example.test",
+            'password' => 'password',
+            'role' => $role,
+        ]);
+    }
+
+    private function actAs(User $user): void
+    {
+        $guard = config('auth.multi_guard') ? 'customer' : 'web';
+        Auth::shouldUse($guard);
+        $suffix = config('auth.multi_guard') ? '_'.$guard : '';
+        $this->actingAs($user, $guard)->withSession([
+            'access_version_user_id'.$suffix => $user->user_id,
+            'access_version'.$suffix => 1,
+            'mfa_passed_at'.$suffix => now()->timestamp,
+            'mfa_passed_user_id'.$suffix => $user->user_id,
+        ]);
+    }
+
+    private function court(): Court
+    {
+        return Court::query()->create([
+            'name' => 'Join Test Court',
+            'width' => 10,
+            'length' => 20,
+            'hourly_rate' => 500,
+            'status' => 'active',
+        ]);
+    }
+
+    private function nextOpenDate(Court $court): string
+    {
+        for ($offset = 2; $offset < 20; $offset++) {
+            $date = CarbonImmutable::now('Asia/Manila')->addDays($offset)->toDateString();
+            if (! BookingHours::isClosed((int) $court->id, $date)) return $date;
+        }
+
+        $this->fail('Could not find an open court date for the test.');
+    }
+
+    private function block(User $creator, Court $court, string $date, array $overrides = []): CourtBlock
+    {
+        return CourtBlock::query()->create(array_merge([
+            'court_id' => $court->id,
+            'type' => 'open_play',
+            'title' => 'Join Test Open Play',
+            'block_date' => $date,
+            'start_time' => '14:00',
+            'end_time' => '17:00',
+            'created_by' => $creator->user_id,
+            'max_players' => 8,
+            'price_per_player' => 150,
+        ], $overrides));
+    }
+
+    private function slots(string $date, string $start, string $end): array
+    {
+        $cursor = CarbonImmutable::parse($date.' '.$start, 'Asia/Manila');
+        $finish = CarbonImmutable::parse($date.' '.$end, 'Asia/Manila');
+        if ($finish->lessThanOrEqualTo($cursor)) $finish = $finish->addDay();
+
+        $slots = [];
+        while ($cursor->lessThan($finish)) {
+            $slots[] = $cursor->format('Y-m-d H:i');
+            $cursor = $cursor->addMinutes(BookingHours::stepMinutes());
+        }
+
+        return $slots;
+    }
+
+    private function token(string $token): string
+    {
+        return str_pad($token, 32, '0');
+    }
+
+    private function memberPayload(Court $court, CourtBlock $block, array $slots, string $token): array
+    {
+        return [
+            'court_id' => $court->id,
+            'court_block_id' => $block->id,
+            'date' => $block->block_date->toDateString(),
+            'slots' => $slots,
+            'payment_method' => 'qrph',
+            'contact_number' => '09171234567',
+            'idempotency_token' => $token,
+            'use_credit' => false,
+        ];
+    }
+
+    private function joinAsMember(
+        Court $court,
+        CourtBlock $block,
+        string $token,
+        string $start = '14:00',
+        string $end = '17:00',
+    ): Booking {
+        $user = $this->actor('user');
+        $this->actAs($user);
+        $response = $this->postJson(route('book.store'), $this->memberPayload(
+            $court,
+            $block,
+            $this->slots($block->block_date->toDateString(), $start, $end),
+            $token,
+        ))->assertOk();
+
+        return Booking::query()->findOrFail($response->json('bookings.0.booking_id'));
+    }
+
+    private function guestStoreResponse(Court $court, CourtBlock $block, string $name, string $token)
+    {
+        $date = $block->block_date->toDateString();
+
+        return $this->withSession([
+            'guest_credit_verified' => [
+                'email' => 'verified-guest@example.test',
+                'verified_at' => now()->timestamp,
+                'matched' => true,
+            ],
+        ])->postJson(route('guest.book.store'), [
+            'court_id' => $court->id,
+            'court_block_id' => $block->id,
+            'date' => $date,
+            'slots' => $this->slots($date, substr((string) $block->start_time, 0, 5), substr((string) $block->end_time, 0, 5)),
+            'guest_name' => $name,
+            'guest_contact' => '09171234567',
+            'idempotency_token' => $token,
+        ]);
+    }
+
+    private function joinAsGuest(Court $court, CourtBlock $block, string $name, string $token): Booking
+    {
+        $response = $this->guestStoreResponse($court, $block, $name, $token);
+        $this->assertSame(200, $response->status(), $response->getContent());
+
+        return Booking::query()->findOrFail($response->json('booking_id'));
+    }
+}

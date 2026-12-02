@@ -66,6 +66,26 @@ class AdminWalkInBookingTest extends TestCase
             ->assertJsonPath('bookings.0.email', 'walkin-player@example.test');
     }
 
+    public function test_walk_in_matching_an_open_play_is_linked_and_counted_as_a_participant(): void
+    {
+        $block = CourtBlock::create([
+            'court_id' => $this->court->id, 'type' => 'open_play', 'title' => 'Morning Open Play',
+            'block_date' => '2030-05-15', 'start_time' => '09:00', 'end_time' => '11:00',
+            'created_by' => $this->admin->user_id, 'max_players' => 8, 'price_per_player' => 150,
+        ]);
+
+        $response = $this->postJson('/admin/bookings', $this->payload())->assertCreated();
+        $booking = Booking::with('slots')->findOrFail($response->json('booking.id'));
+
+        $this->assertSame($block->id, $booking->court_block_id);
+        $this->assertSame('09:00:00', $booking->start_time);
+        $this->assertSame('11:00:00', $booking->end_time);
+        $this->getJson('/admin/bookings/calendar?from=2030-05-15&to=2030-05-15')->assertOk()
+            ->assertJsonCount(0, 'bookings')
+            ->assertJsonPath('blocks.0.participant_count', 1)
+            ->assertJsonPath('blocks.0.participants.0.name', 'Walk-in Player');
+    }
+
     public function test_booking_board_renders_required_field_markers_and_optional_walk_in_contact_label(): void
     {
         $this->get('/bookings')->assertOk()

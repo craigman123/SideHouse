@@ -38,6 +38,7 @@
 
         <div class="modal-box modal-box-lg modal-box-scrollable" id="paymentPage" style="margin: auto; z-index: 2;"
             data-court-id="{{ $courtId }}"
+            data-court-block-id="{{ $courtBlockId ?? '' }}"
             data-date="{{ $date }}"
             data-total-amount="{{ (int) round($totalAmount) }}"
             data-slots='@json($slots)'

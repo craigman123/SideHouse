@@ -62,7 +62,7 @@ class AdminBookingsCalendarEndpointTest extends TestCase
         ]);
         $participant = Booking::create([
             'customer_name' => 'Open Play Participant', 'contact_number' => '09170000000', 'court_id' => $court->id,
-            'date' => '2020-05-10', 'start_time' => '11:00', 'end_time' => '12:00', 'status' => 'pending',
+            'court_block_id' => $block->id, 'date' => '2020-05-10', 'start_time' => '11:00', 'end_time' => '12:00', 'status' => 'pending',
             'source' => 'online', 'amount' => 125,
         ]);
         $participant->slots()->create([
@@ -91,6 +91,7 @@ class AdminBookingsCalendarEndpointTest extends TestCase
             ->assertJsonPath('blocks.0.max_players', 8)->assertJsonPath('blocks.0.price_per_player', '125.00')
             ->assertJsonPath('blocks.0.participant_count', 1)
             ->assertJsonPath('blocks.0.result_status', 'draft');
+        $response->assertJsonMissing(['id' => $participant->id]);
         $this->assertStringContainsString('+08:00', $response->json('server_time'));
         $this->assertSame(now('Asia/Manila')->toDateString(), $response->json('businessSettings.today'));
 

@@ -7,6 +7,7 @@ use App\Models\Booking;
 use App\Models\BookingSlot;
 use App\Models\BusinessSetting;
 use App\Models\Court;
+use App\Models\CourtBlock;
 use App\Models\CourtClosure;
 use App\Models\CreditWallet;
 use App\Models\Equipment;
@@ -150,11 +151,11 @@ class User_UserController extends Controller
         if ($request->query->has('court')) {
             $rawCourt = $request->query('court');
             if (! is_string($rawCourt) || ! ctype_digit($rawCourt)) {
-                return ['date' => null, 'time' => null, 'court_id' => null];
+                return ['date' => null, 'time' => null, 'court_id' => null, 'court_block_id' => null];
             }
             $courtId = $courts->first(fn (Court $court) => (int) $court->id === (int) $rawCourt)?->id;
             if ($courtId === null) {
-                return ['date' => null, 'time' => null, 'court_id' => null];
+                return ['date' => null, 'time' => null, 'court_id' => null, 'court_block_id' => null];
             }
         } elseif ($date !== null && $time !== null) {
             $courtId = $courts->first()?->id;
@@ -164,10 +165,26 @@ class User_UserController extends Controller
             $time = null;
         }
 
+        $courtBlockId = null;
+        $rawCourtBlockId = $request->query('court_block_id');
+        if ($date !== null && $time !== null && $courtId !== null
+            && is_string($rawCourtBlockId) && ctype_digit($rawCourtBlockId)) {
+            $openPlay = CourtBlock::query()
+                ->whereKey((int) $rawCourtBlockId)
+                ->where('type', 'open_play')
+                ->whereDate('block_date', $date)
+                ->where(fn ($query) => $query->whereNull('court_id')->orWhere('court_id', $courtId))
+                ->first();
+            if ($openPlay && substr((string) $openPlay->start_time, 0, 5) === $time) {
+                $courtBlockId = (int) $openPlay->id;
+            }
+        }
+
         return [
             'date' => $date,
             'time' => $time,
             'court_id' => $courtId === null ? null : (int) $courtId,
+            'court_block_id' => $courtBlockId,
         ];
     }
 
@@ -454,6 +471,7 @@ class User_UserController extends Controller
     {
         $validated = $request->validate([
             'court_id'          => ['required', 'integer', 'exists:courts,id'],
+            'court_block_id'    => ['nullable', 'integer', 'exists:court_blocks,id'],
             'date'              => ['required', 'date', 'after_or_equal:today'],
             'slots'             => ['required', 'array', 'min:1', 'max:60'],
             'slots.*'           => ['required', 'date_format:Y-m-d H:i', 'distinct'],
@@ -481,7 +499,7 @@ class User_UserController extends Controller
 
         $slotWindows = [];
         foreach ($validated['slots'] as $key) {
-            $start = Carbon::createFromFormat('Y-m-d H:i', $key);
+            $start = Carbon::createFromFormat('Y-m-d H:i', $key, 'Asia/Manila');
             $end   = $start->copy()->addMinutes($stepMinutes);
 
             // The top-level `date` field is only validated as
@@ -517,10 +535,23 @@ class User_UserController extends Controller
         }
 
         usort($slotWindows, fn ($a, $b) => $a[0]->lt($b[0]) ? -1 : 1);
+        $openPlayAvailability = app(\App\Services\OpenPlayAvailability::class);
+        try {
+            $openPlay = $openPlayAvailability->eventForSelection(
+                (int) $court->id,
+                $slotWindows,
+                isset($validated['court_block_id']) ? (int) $validated['court_block_id'] : null,
+            );
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         $groups = [];
         foreach ($slotWindows as $window) {
             $groups[$window[0]->toDateString()][] = $window;
+        }
+        if ($openPlay) {
+            $groups = [$openPlay->block_date->toDateString() => $slotWindows];
         }
         ksort($groups);
 
@@ -531,22 +562,21 @@ class User_UserController extends Controller
         $maxSlotsPerDate = max(1, (int) floor(BookingHours::maxDurationHours() * 60 / $stepMinutes));
 
         foreach ($groups as $dateStr => $windows) {
-            if (count($windows) < $minSlotsPerDate || count($windows) > $maxSlotsPerDate) {
+            if (! $openPlay && (count($windows) < $minSlotsPerDate || count($windows) > $maxSlotsPerDate)) {
                 return response()->json([
                     'message' => "Please select between {$minSlotsPerDate} and {$maxSlotsPerDate} slot(s) for "
                         . Carbon::parse($dateStr)->format('M j, Y') . '.',
                 ], 422);
             }
 
-            // Same check GuestBookingController does per date — nothing
-            // stops a hand-built or replayed request with a since-closed
-            // date.
-            if (BookingHours::isClosed($validated['court_id'], $dateStr)) {
-                return response()->json([
-                    'message' => BookingHours::closedReason($validated['court_id'], $dateStr) ?? ('This court is closed on ' . Carbon::parse($dateStr)->format('M j, Y') . '.'),
-                ], 422);
-            }
             foreach ($windows as [$windowStart, $windowEnd]) {
+                $windowDate = $windowStart->toDateString();
+                if (BookingHours::isClosed($validated['court_id'], $windowDate)) {
+                    return response()->json([
+                        'message' => BookingHours::closedReason($validated['court_id'], $windowDate)
+                            ?? ('This court is closed on '.Carbon::parse($windowDate)->format('M j, Y').'.'),
+                    ], 422);
+                }
                 if (app(\App\Services\CourtBlockClosureAvailability::class)->firstClosedOverlap((int) $validated['court_id'], $windowStart, $windowEnd)) {
                     return response()->json(['message' => 'This court is closed during one of the selected times. Please choose another time.'], 422);
                 }
@@ -584,7 +614,7 @@ class User_UserController extends Controller
 
         try {
             $result = DB::transaction(function () use (
-                $validated, $court, $user, $groups, $slotAmountFor,
+                $validated, $court, $user, $groups, $slotWindows, $slotAmountFor,
                 $discountPercent, $expiresAt
             ) {
                 // See GuestBookingController::store() for why this lock
@@ -616,13 +646,32 @@ class User_UserController extends Controller
                     }
                 }
 
+                $openPlayAvailability = app(\App\Services\OpenPlayAvailability::class);
+                $openPlay = $openPlayAvailability->eventForSelection(
+                    (int) $court->id,
+                    $slotWindows,
+                    isset($validated['court_block_id']) ? (int) $validated['court_block_id'] : null,
+                );
+                if ($openPlay) {
+                    $openPlay = CourtBlock::query()->whereKey($openPlay->id)->lockForUpdate()->first();
+                    if (! $openPlay || ! $openPlayAvailability->selectionMatchesEvent($openPlay, (int) $court->id, $slotWindows)) {
+                        throw new \RuntimeException('This open play changed while you were booking. Please refresh and try again.');
+                    }
+                }
+
                 foreach ($groups as $dateStr => $windows) {
                     foreach ($windows as [$slotStart, $slotEnd]) {
-                        $slotConflict = \App\Models\BookingSlot::whereHas('booking', function ($q) use ($court) {
+                        $slotDate = $slotStart->toDateString();
+                        $slotConflict = \App\Models\BookingSlot::whereHas('booking', function ($q) use ($court, $openPlay) {
                                 $q->where('court_id', $court->id)
-                                    ->where('status', '!=', 'cancelled');
+                                    ->whereNotIn('status', ['cancelled', 'expired'])
+                                    ->whereNull('court_block_id');
+                                if ($openPlay) {
+                                    $q->whereNull('payment_reference_id')
+                                        ->where(fn ($source) => $source->whereNull('source')->orWhereNotIn('source', ['online', 'walk_in']));
+                                }
                             })
-                            ->where('date', $dateStr)
+                            ->whereDate('date', $slotDate)
                             ->where('start_time', '<', $slotEnd->format('H:i:s'))
                             ->where('end_time', '>', $slotStart->format('H:i:s'))
                             ->exists();
@@ -631,20 +680,25 @@ class User_UserController extends Controller
                             throw new \RuntimeException('This court is closed during one of the selected times. Please choose another time.');
                         }
 
-                        $legacyConflict = Booking::where('court_id', $court->id)
-                            ->where('date', $dateStr)
-                            ->where('status', '!=', 'cancelled')
+                        $legacyQuery = Booking::where('court_id', $court->id)
+                            ->whereDate('date', $slotDate)
+                            ->whereNotIn('status', ['cancelled', 'expired'])
+                            ->whereNull('court_block_id')
                             ->whereDoesntHave('slots')
                             ->where('start_time', '<', $slotEnd->format('H:i:s'))
-                            ->where('end_time', '>', $slotStart->format('H:i:s'))
-                            ->exists();
+                            ->where('end_time', '>', $slotStart->format('H:i:s'));
+                        if ($openPlay) {
+                            $legacyQuery->whereNull('payment_reference_id')
+                                ->where(fn ($source) => $source->whereNull('source')->orWhereNotIn('source', ['online', 'walk_in']));
+                        }
+                        $legacyConflict = $legacyQuery->exists();
 
-                        $openPlay = app(\App\Services\OpenPlayAvailability::class)->eventForSlot(
-                            (int) $court->id, $dateStr, $slotStart->format('H:i:s'), $slotEnd->format('H:i:s')
-                        );
                         if ($openPlay) {
                             if (app(\App\Services\OpenPlayAvailability::class)->joined($openPlay, (int) $court->id) >= (int) $openPlay->max_players) {
                                 throw new \RuntimeException('Open play is full for one of the selected slots. Please choose another time.');
+                            }
+                            if ($slotConflict || $legacyConflict) {
+                                throw new \RuntimeException('An ordinary booking already overlaps this open play.');
                             }
                         } elseif ($slotConflict || $legacyConflict) {
                             throw new \RuntimeException('That slot was just taken. Please pick another time.');
@@ -748,6 +802,7 @@ class User_UserController extends Controller
                         'contact_number'       => $validated['contact_number'],
                         'email'                => $user->email,
                         'court_id'             => $court->id,
+                        'court_block_id'       => $openPlay?->id,
                         'payment_reference_id' => $paymentReference->id,
                         'payment_method'       => 'qrph',
                         'date'                 => $dateStr,

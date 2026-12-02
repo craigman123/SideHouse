@@ -592,6 +592,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Individually toggled hour slots (e.g. ['16:00', '17:00', '20:00']),
     // always kept sorted chronologically — no separate duration step.
     let selectedSlots = [];
+    let selectedOpenPlayId = null;
     // The real `date` value that gets submitted with the booking — the
     // court's own opening date of whichever session selectedSlots belongs
     // to. For an overnight court this is NOT always selectedDate: picking
@@ -949,6 +950,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function resetBookingState() {
         selectedDate = null;
         selectedSlots = [];
+        selectedOpenPlayId = null;
         slotSessions.clear();
         activeSessionDate = null;
         selectedPayment = null;
@@ -980,6 +982,7 @@ document.addEventListener('DOMContentLoaded', () => {
             selectedDate = draft.date;
             activeSessionDate = draft.date;
             selectedSlots = validSlots.sort();
+            selectedOpenPlayId = draft.courtBlockId ? String(draft.courtBlockId) : null;
             selectedSlots.forEach((slot) => slotSessions.set(slot, draft.date));
             equipmentSelection = draft.equipment.reduce((selection, item) => {
                 const id = Number(item?.id);
@@ -1167,6 +1170,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 court_id: selectedCourt.id,
                 date: activeSessionDate || selectedDate,
             });
+            if (selectedOpenPlayId !== null) paymentParams.set('court_block_id', selectedOpenPlayId);
             selectedSlots.forEach((key) => paymentParams.append('slots[]', key));
             Object.entries(equipmentSelection).forEach(([id, quantity], i) => {
                 paymentParams.append(`equipment[${i}][id]`, id);
@@ -1278,6 +1282,7 @@ document.addEventListener('DOMContentLoaded', () => {
         selectedDate = dateStr;
         if (!keepSelection) {
             selectedSlots = [];
+            selectedOpenPlayId = null;
             slotSessions.clear();
             activeSessionDate = null;
         }
@@ -1565,8 +1570,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderOpenPlayBlock(openPlay, evStart, evEnd, sessionDate) {
-        const keys = openPlayKeys(openPlay);
+        const keys = openPlayKeys(openPlay, sessionDate);
         const isSelected = keys.length > 0 && keys.every((k) => selectedSlots.includes(k));
+        if (isSelected) selectedOpenPlayId = String(openPlay.id);
         const full = Number(openPlay.joined) >= Number(openPlay.max_players);
         const past = keys.some((k) => isSlotPastAt(keyDate(k), keyTime(k)));
         const closed = keys.some((k) => isSlotClosedAt(timeToMinutes(keyTime(k))));
@@ -1791,24 +1797,32 @@ document.addEventListener('DOMContentLoaded', () => {
     // just a single continuous start+duration range — but they do all
     // have to belong to the same session (see activeSessionDate).
 
-    function openPlayKeys(event) {
+    function openPlayKeys(event, sessionDate = selectedDate) {
         const start = timeToMinutes(event.start);
-        const end = timeToMinutes(event.end) || 1440;
+        let end = timeToMinutes(event.end) || 1440;
+        if (end <= start) end += 1440;
         const keys = [];
         for (let t = start; t + STEP_MINUTES <= end; t += STEP_MINUTES) {
-            keys.push(slotKey(selectedDate, `${pad(Math.floor(t / 60))}:${pad(t % 60)}`));
+            const date = addDaysToDateStr(sessionDate, Math.floor(t / 1440));
+            const time = `${pad(Math.floor((t % 1440) / 60))}:${pad(t % 60)}`;
+            keys.push(slotKey(date, time));
         }
         return keys;
     }
 
     function toggleOpenPlayEvent(event, sessionDate) {
-        const keys = openPlayKeys(event);
+        const keys = openPlayKeys(event, sessionDate);
         const allSelected = keys.every((k) => selectedSlots.includes(k));
 
         if (allSelected) {
             selectedSlots = selectedSlots.filter((k) => !keys.includes(k));
             keys.forEach((k) => slotSessions.delete(k));
+            selectedOpenPlayId = null;
         } else {
+            if (selectedSlots.length > 0 && selectedOpenPlayId !== String(event.id)) {
+                showToast('Select an open play separately from other court times.', 'error');
+                return;
+            }
             const blocked = keys.some((k) => isSlotPastAt(keyDate(k), keyTime(k))
                 || isSlotMaintenanceBlockedAt(timeToMinutes(keyTime(k))));
             if (blocked) {
@@ -1826,6 +1840,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 selectedSlots.push(k);
                 slotSessions.set(k, sessionDate);
             });
+            selectedOpenPlayId = String(event.id);
             sortSlotKeys();
         }
 
@@ -1854,6 +1869,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? null
                 : slotSessions.get(selectedSlots[0]) || null;
         } else {
+            if (selectedOpenPlayId !== null) {
+                showToast('Select an open play separately from other court times.', 'error');
+                return;
+            }
             if (selectedSlots.length >= MAX_DURATION) {
                 showToast(`You can book up to ${(MAX_DURATION * STEP_MINUTES / 60)} hour${(MAX_DURATION * STEP_MINUTES / 60) === 1 ? '' : 's'} per booking.`, 'error');
                 return;
@@ -2280,6 +2299,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 showToast(data.message || 'That slot is no longer available.', 'error');
 
                 selectedSlots = [];
+                selectedOpenPlayId = null;
                 slotSessions.clear();
                 activeSessionDate = null;
 

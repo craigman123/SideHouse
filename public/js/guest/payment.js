@@ -3,6 +3,7 @@
     const box = document.getElementById('paymentPage');
     const receiptUrlTemplate = box.dataset.receiptUrlTemplate;
     const courtId = box.dataset.courtId;
+    const courtBlockId = box.dataset.courtBlockId;
     const date = box.dataset.date;
     const slots = JSON.parse(box.dataset.slots || '[]');
     const equipmentPayload = JSON.parse(box.dataset.equipment || '[]');
@@ -318,6 +319,7 @@
         try {
             sessionStorage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify({
                 courtId: String(courtId),
+                courtBlockId: courtBlockId || null,
                 date,
                 slots,
                 equipment: equipmentPayload,
@@ -675,6 +677,7 @@
 
         const formData = new FormData();
         formData.append('court_id', courtId);
+        if (courtBlockId) formData.append('court_block_id', courtBlockId);
         formData.append('date', date);
         slots.forEach((key, i) => {
             formData.append(`slots[${i}]`, key);

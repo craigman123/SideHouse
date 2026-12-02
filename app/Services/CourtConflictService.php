@@ -119,7 +119,8 @@ class CourtConflictService
                 ->where('start_time', '<', $segment['end'])
                 ->where('end_time', '>', $segment['start'])
                 ->whereHas('booking', function ($query) use ($ignoreBookingIds) {
-                    $query->whereNotIn('status', ['cancelled', 'expired']);
+                    $query->whereNotIn('status', ['cancelled', 'expired'])
+                        ->whereNull('court_block_id');
                     if ($ignoreBookingIds !== []) $query->whereNotIn('id', $ignoreBookingIds);
                 })
                 ->with('booking')
@@ -147,6 +148,7 @@ class CourtConflictService
                 ->whereDate('date', '>=', CarbonImmutable::parse($segment['date'], $timezone)->subDay()->toDateString())
                 ->whereDate('date', '<=', $segment['date'])
                 ->whereNotIn('status', ['cancelled', 'expired'])
+                ->whereNull('court_block_id')
                 ->whereDoesntHave('slots')
                 ->when($ignoreBookingIds !== [], fn ($query) => $query->whereNotIn('id', $ignoreBookingIds))
                 ->get() : collect();
