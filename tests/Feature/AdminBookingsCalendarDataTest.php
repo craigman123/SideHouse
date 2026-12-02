@@ -66,9 +66,46 @@ class AdminBookingsCalendarDataTest extends TestCase
             'access_version_user_id' => $admin->user_id,
             'access_version' => 1,
         ])->get('/bookings')->assertOk();
-        $response->assertSee('role="alertdialog"', false)
-            ->assertSee('id="courtBlockDeleteConfirmOverlay"', false)
-            ->assertSee('Delete event?', false);
+        $document = new \DOMDocument();
+        $previousLibxmlErrorMode = libxml_use_internal_errors(true);
+        $loaded = $document->loadHTML($response->getContent(), LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previousLibxmlErrorMode);
+        $this->assertTrue($loaded);
+        $xpath = new \DOMXPath($document);
+        $bookingsWorkspace = $xpath->query('//*[@id="bookingsWorkspace"]')->item(0);
+        $eventModal = $xpath->query('//*[@id="courtBlockModal"]')->item(0);
+        $resultsButton = $xpath->query('//*[@id="courtBlockResultsOpen"]')->item(0);
+        $deleteConfirmation = $xpath->query('//*[@id="courtBlockDeleteConfirmOverlay"]')->item(0);
+        $this->assertInstanceOf(\DOMElement::class, $bookingsWorkspace);
+        $this->assertInstanceOf(\DOMElement::class, $eventModal);
+        $this->assertInstanceOf(\DOMElement::class, $resultsButton);
+        $this->assertInstanceOf(\DOMElement::class, $deleteConfirmation);
+
+        $isWithin = static function (\DOMNode $node, \DOMNode $ancestor): bool {
+            for ($parent = $node->parentNode; $parent !== null; $parent = $parent->parentNode) {
+                if ($parent->isSameNode($ancestor)) return true;
+            }
+
+            return false;
+        };
+        $this->assertTrue($isWithin($resultsButton, $eventModal));
+        $this->assertFalse($isWithin($resultsButton, $bookingsWorkspace));
+        $this->assertFalse($isWithin($eventModal, $bookingsWorkspace));
+        $this->assertGreaterThan(0, $xpath->query('//*[@id="courtMonthView"]')->length);
+        $this->assertGreaterThan(0, $xpath->query('//*[@id="courtWeekView"]')->length);
+        $this->assertGreaterThan(0, $xpath->query('//*[@id="courtBlockDetailsClose"]')->length);
+        $this->assertGreaterThan(0, $xpath->query('//*[@id="courtBlockEditOpen"]')->length);
+        $this->assertGreaterThan(0, $xpath->query('//*[@id="courtBlockDelete"]')->length);
+        $this->assertGreaterThan(0, $xpath->query('//*[@id="courtBlockPlayersList"]')->length);
+        $this->assertGreaterThan(0, $xpath->query('//*[@id="courtBlockDeleteConfirmOverlay"]//*[@role="alertdialog"]')->length);
+        $this->assertSame(
+            ['Close', 'Results', 'Edit event', 'Delete event'],
+            array_map(
+                static fn (\DOMNode $button): string => trim($button->textContent),
+                iterator_to_array($xpath->query('//*[@id="courtBlockDetailsPanel"]//*[contains(concat(" ", normalize-space(@class), " "), " court-block-modal-actions ")]/button')),
+            ),
+        );
 
         preg_match('/<script id="courtBoardData" type="application\/json">(.*?)<\/script>/s', $response->getContent(), $matches);
         $this->assertNotEmpty($matches[1] ?? null, 'The embedded calendar data script was not rendered.');

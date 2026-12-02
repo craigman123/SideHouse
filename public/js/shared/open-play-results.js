@@ -3,7 +3,7 @@
 
     const workspace = document.getElementById('bookingsWorkspace');
     const overlay = document.querySelector('[data-open-play-results-overlay]');
-    if (!workspace || !overlay) return;
+    if (!overlay) return;
 
     const dialog = overlay.querySelector('[role="dialog"]');
     const playersHost = overlay.querySelector('[data-results-players]');
@@ -18,16 +18,16 @@
         (value, [key, replacement]) => value.replace(`__${key}__`, encodeURIComponent(String(replacement))),
         template,
     );
-    const storeUrl = workspace.dataset.openPlayResultsStoreUrlTemplate;
-    const showUrl = workspace.dataset.openPlayResultsShowUrlTemplate;
-    const draftUrl = workspace.dataset.openPlayResultsDraftUrlTemplate;
-    const memberSearchUrl = workspace.dataset.openPlayResultsMemberSearchUrl;
-    const accountUrl = workspace.dataset.openPlayResultsAccountUrlTemplate;
-    const guestUrl = workspace.dataset.openPlayResultsGuestUrlTemplate;
-    const adjustmentUrl = workspace.dataset.openPlayResultsAdjustmentUrlTemplate;
-    const tiesUrl = workspace.dataset.openPlayResultsTiesUrlTemplate;
-    const finalizeUrl = workspace.dataset.openPlayResultsFinalizeUrlTemplate;
-    const correctUrl = workspace.dataset.openPlayResultsCorrectUrlTemplate;
+    const storeUrl = workspace?.dataset.openPlayResultsStoreUrlTemplate;
+    const showUrl = workspace?.dataset.openPlayResultsShowUrlTemplate;
+    const draftUrl = workspace?.dataset.openPlayResultsDraftUrlTemplate;
+    const memberSearchUrl = workspace?.dataset.openPlayResultsMemberSearchUrl;
+    const accountUrl = workspace?.dataset.openPlayResultsAccountUrlTemplate;
+    const guestUrl = workspace?.dataset.openPlayResultsGuestUrlTemplate;
+    const adjustmentUrl = workspace?.dataset.openPlayResultsAdjustmentUrlTemplate;
+    const tiesUrl = workspace?.dataset.openPlayResultsTiesUrlTemplate;
+    const finalizeUrl = workspace?.dataset.openPlayResultsFinalizeUrlTemplate;
+    const correctUrl = workspace?.dataset.openPlayResultsCorrectUrlTemplate;
     const boardDataElement = document.getElementById('courtBoardData');
     let serverClockTime = Date.parse(
         JSON.parse(boardDataElement?.textContent || '{}')?.businessSettings?.server_time || '',
@@ -36,7 +36,7 @@
 
     let result = null;
     let isPreview = false;
-    let writeDisabled = workspace.dataset.openPlayResultsWriteDisabled === 'true';
+    let writeDisabled = workspace?.dataset.openPlayResultsWriteDisabled === 'true';
     let busy = false;
     let previousDisabled = [];
     let correctionMode = false;
@@ -430,7 +430,7 @@
         writeDisabled = Boolean(payload.write_disabled);
         overlay.dataset.readOnlyMessage = payload.read_only_message || overlay.dataset.readOnlyMessage || '';
         syncServerClock(result?.server_now);
-        if (selectedBlockId !== null) {
+        if (workspace && selectedBlockId !== null) {
             workspace.dispatchEvent(new CustomEvent('open-play-result-status-updated', {
                 detail: {
                     courtBlockId: selectedBlockId,
@@ -727,7 +727,7 @@
         saveButton.hidden = !isDraft || readOnly;
         finalizeButton.hidden = !isDraft || readOnly;
         correctButton.hidden = !isFinalized || readOnly || correctionMode
-            || !['owner', 'admin'].includes(workspace.dataset.resultsRole);
+            || !['owner', 'admin'].includes(workspace?.dataset.resultsRole);
         submitCorrection.hidden = !isFinalized || readOnly || !correctionMode;
         saveButton.disabled = readOnly || busy;
         finalizeButton.disabled = readOnly || busy || !playHasEnded() || live.unresolvedTies.length > 0;
@@ -774,7 +774,7 @@
         overlay.querySelectorAll('[data-results-close]').forEach((button) => {
             button.disabled = busy;
         });
-        if (isFinalized && !correctionMode && workspace.dataset.resultsRole === 'staff') {
+        if (isFinalized && !correctionMode && workspace?.dataset.resultsRole === 'staff') {
             message.textContent = 'Finalized · read-only for staff.';
         }
         updateActions(live);
@@ -828,7 +828,7 @@
         result = null;
         correctionMode = false;
         finalizeConfirmation.hidden = true;
-        overlay.dataset.readOnlyMessage = workspace.dataset.openPlayResultsReadOnlyMessage || '';
+        overlay.dataset.readOnlyMessage = workspace?.dataset.openPlayResultsReadOnlyMessage || '';
         const readOnlyBanner = overlay.querySelector('[data-results-read-only]');
         readOnlyBanner.hidden = !writeDisabled;
         readOnlyBanner.textContent = overlay.dataset.readOnlyMessage;
@@ -937,7 +937,7 @@
         return { reason, players, adjustments };
     }
 
-    workspace.addEventListener('click', (event) => {
+    document.addEventListener('click', (event) => {
         const trigger = event.target.closest('#courtBlockResultsOpen');
         if (!trigger || trigger.hidden || trigger.disabled) return;
         event.preventDefault();
