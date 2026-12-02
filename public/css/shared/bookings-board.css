@@ -1187,8 +1187,56 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
 .court-block-secondary:hover { border-color: var(--danger); color: var(--danger); }
 .closure-court-block-primary { background: var(--brand); transition: background 150ms ease; }
 .closure-court-block-primary:hover { background: var(--brand-hover);  }
-.court-block-modal-actions .court-block-danger { border-color: var(--danger); color: var(--danger); transition: color 0.3s, border-color 0.3s, background-color 0.3s; }
 .court-block-modal-actions button:disabled { border-color: var(--border); background: var(--surface-2); color: var(--text-muted); cursor: wait; }
+#courtBlockDetailsPanel .court-block-modal-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#courtBlockDetailsPanel .court-block-modal-actions button {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    height: 48px;
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    padding: var(--s2) var(--s3);
+    border: 1px solid transparent;
+    border-radius: var(--r-lg);
+    background: none;
+    text-align: center;
+    transition: color 150ms ease, background 150ms ease, border-color 150ms ease;
+}
+#courtBlockDetailsPanel .court-block-modal-actions button[hidden] {
+    display: none;
+}
+#courtBlockDetailsPanel .court-block-modal-actions button:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+}
+#courtBlockDetailsPanel :is(#courtBlockDetailsClose, #courtBlockDelete) {
+    color: var(--text-muted);
+}
+#courtBlockDetailsPanel :is(#courtBlockDetailsClose, #courtBlockDelete):is(:hover, :focus-visible):not(:disabled) {
+    border-color: var(--danger);
+    background: none;
+    color: var(--danger);
+}
+#courtBlockDetailsPanel :is(#courtBlockResultsOpen, #courtBlockEditOpen) {
+    color: var(--brand);
+}
+#courtBlockDetailsPanel :is(#courtBlockResultsOpen, #courtBlockEditOpen):is(:hover, :focus-visible):not(:disabled) {
+    border-color: var(--brand);
+    background: var(--brand);
+    color: var(--text);
+}
+#courtBlockDetailsPanel .court-block-modal-actions button:disabled {
+    border-color: transparent;
+    background: none;
+    color: var(--text-muted);
+    cursor: wait;
+}
 #courtBlockDetailsNotes { white-space: pre-wrap; color: var(--text-muted); }
 .court-block-players {
     margin-top: var(--s4);
@@ -1270,6 +1318,7 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
 
 @media (max-width: 600px) {
     .court-block-modal { padding: var(--s5) var(--s4); }
+    .court-block-modal-overlay:has(#courtBlockDetailsPanel:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
     .court-block-form-grid { grid-template-columns: minmax(0, 1fr); }
     .court-block-notes-field { grid-column: auto; }
 }
