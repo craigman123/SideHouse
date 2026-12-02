@@ -3,12 +3,15 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\CourtBlock;
 use App\Models\MembershipProfile;
 use App\Models\MembershipSkillLevelHistory;
 use App\Models\OpenPlayResult;
 use App\Models\OpenPlayResultPlayer;
 use App\Models\User;
+use App\Services\OpenPlayAvailability;
 use App\Services\UserAccessService;
+use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,6 +22,8 @@ use Illuminate\View\View;
 class OpenPlayUserRanksController extends Controller
 {
     private const PER_PAGE = 20;
+
+    private const OPEN_PLAY_CARD_PER_PAGE = 12;
 
     public function index(Request $request): View
     {
@@ -36,7 +41,7 @@ class OpenPlayUserRanksController extends Controller
             'writeDisabled' => app(\App\Services\OpenPlayResultAuthorization::class)
                 ->isAdminUsingSwitchAccess($request->user(), $request),
             'leaderboardUrl' => role_route('admin.user-ranks.data'),
-            'openPlaysUrl' => role_route('admin.user-ranks.open-plays'),
+            'openPlayCardsUrl' => role_route('admin.user-ranks.open-play-cards'),
             'standingsUrlTemplate' => role_route(
                 'admin.user-ranks.standings',
                 ['openPlayResult' => '__RESULT__'],
@@ -49,6 +54,158 @@ class OpenPlayUserRanksController extends Controller
                 'admin.membership-profiles.skill-level.update',
                 ['membershipProfile' => '__PROFILE__'],
             ),
+        ]);
+    }
+
+    public function openPlayCards(Request $request, OpenPlayAvailability $availability): JsonResponse
+    {
+        $this->assertCanView($request);
+        $validated = $request->validate([
+            'date' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'page' => ['sometimes', 'integer', 'min:1'],
+        ]);
+
+        $playerCounts = DB::table('open_play_result_players')
+            ->where('is_active', true)
+            ->select('open_play_result_id')
+            ->selectRaw('COUNT(*) AS player_count')
+            ->groupBy('open_play_result_id');
+        $winner = DB::table('open_play_result_players as winner')
+            ->select('winner.display_name')
+            ->whereColumn('winner.open_play_result_id', 'results.id')
+            ->where('winner.is_active', true)
+            ->where('winner.placement', 1)
+            ->orderBy('winner.id')
+            ->limit(1);
+
+        $blocks = DB::table('court_blocks as blocks')
+            ->leftJoin('open_play_results as results', 'results.court_block_id', '=', 'blocks.id')
+            ->leftJoin('courts', 'courts.id', '=', 'blocks.court_id')
+            ->leftJoinSub($playerCounts, 'result_counts', function ($join): void {
+                $join->on('result_counts.open_play_result_id', '=', 'results.id');
+            })
+            ->where('blocks.type', 'open_play')
+            ->select('results.id as result_id', 'blocks.id as court_block_id')
+            ->selectRaw('COALESCE(results.open_play_title, blocks.title) AS title')
+            ->selectRaw('COALESCE(results.open_play_date, blocks.block_date) AS play_date')
+            ->selectRaw('COALESCE(results.start_time, blocks.start_time) AS start_time')
+            ->selectRaw('COALESCE(results.end_time, blocks.end_time) AS end_time')
+            ->selectRaw("COALESCE(NULLIF(results.court_label, ''), courts.name, 'Any court') AS court_label")
+            ->selectRaw('COALESCE(result_counts.player_count, 0) AS players_count')
+            ->addSelect('results.status as result_status')
+            ->addSelect('results.finalized_at')
+            ->selectSub($winner, 'winner_name');
+
+        $detachedResults = DB::table('open_play_results as results')
+            ->leftJoinSub($playerCounts, 'result_counts', function ($join): void {
+                $join->on('result_counts.open_play_result_id', '=', 'results.id');
+            })
+            ->whereNull('results.court_block_id')
+            ->select('results.id as result_id')
+            ->addSelect(DB::raw('NULL AS court_block_id'))
+            ->addSelect('results.open_play_title as title')
+            ->addSelect('results.open_play_date as play_date')
+            ->addSelect('results.start_time')
+            ->addSelect('results.end_time')
+            ->selectRaw("COALESCE(NULLIF(results.court_label, ''), 'Any court') AS court_label")
+            ->selectRaw('COALESCE(result_counts.player_count, 0) AS players_count')
+            ->addSelect('results.status as result_status')
+            ->addSelect('results.finalized_at')
+            ->selectSub($winner, 'winner_name');
+
+        if (isset($validated['date']) && $validated['date'] !== '') {
+            $blocks->whereRaw('COALESCE(results.open_play_date, blocks.block_date) = ?', [$validated['date']]);
+            $detachedResults->where('results.open_play_date', $validated['date']);
+        }
+
+        $combined = $blocks->unionAll($detachedResults);
+        $plays = DB::query()
+            ->fromSub($combined, 'open_play_cards')
+            ->orderByDesc('play_date')
+            ->orderByDesc('start_time')
+            ->orderByDesc('result_id')
+            ->orderByDesc('court_block_id')
+            ->paginate(
+                self::OPEN_PLAY_CARD_PER_PAGE,
+                ['*'],
+                'page',
+                (int) ($validated['page'] ?? 1),
+            );
+
+        $items = $plays->getCollection();
+        $unresultedBlockIds = $items
+            ->whereNull('result_id')
+            ->pluck('court_block_id')
+            ->filter()
+            ->unique()
+            ->values();
+        $unresultedBlocks = $unresultedBlockIds->isEmpty()
+            ? collect()
+            : CourtBlock::query()
+                ->with('court')
+                ->whereIn('id', $unresultedBlockIds)
+                ->get()
+                ->keyBy('id');
+        $now = CarbonImmutable::now('Asia/Manila');
+
+        $data = $items->map(function (object $play) use ($availability, $now, $unresultedBlocks): array {
+            $playDate = (string) $play->play_date;
+            $start = CarbonImmutable::parse(
+                $playDate.' '.substr((string) $play->start_time, 0, 8),
+                'Asia/Manila',
+            );
+            $end = CarbonImmutable::parse(
+                $playDate.' '.substr((string) $play->end_time, 0, 8),
+                'Asia/Manila',
+            );
+            if ($end->lessThanOrEqualTo($start)) {
+                $end = $end->addDay();
+            }
+
+            if ($play->result_status === 'finalized') {
+                $state = 'finalized';
+            } elseif ($now->lessThan($start)) {
+                $state = 'upcoming';
+            } elseif ($now->lessThan($end)) {
+                $state = 'in_progress';
+            } else {
+                $state = 'ended_not_finalized';
+            }
+
+            $playersCount = (int) $play->players_count;
+            if ($play->result_id === null && $play->court_block_id !== null) {
+                $block = $unresultedBlocks->get((int) $play->court_block_id);
+                if ($block) {
+                    $playersCount = $availability->participantBookings($block)->count();
+                }
+            }
+
+            return [
+                'id' => $play->result_id === null ? null : (int) $play->result_id,
+                'court_block_id' => $play->court_block_id === null ? null : (int) $play->court_block_id,
+                'title' => (string) $play->title,
+                'date' => $start->toDateString(),
+                'formatted_date' => $start->format('D, M j, Y'),
+                'start_time' => $start->format('g:i A'),
+                'end_time' => $end->format('g:i A'),
+                'start_at' => $start->toIso8601String(),
+                'court_label' => (string) $play->court_label,
+                'players_count' => $playersCount,
+                'state' => $state,
+                'winner_name' => $state === 'finalized' && $play->winner_name !== null
+                    ? (string) $play->winner_name
+                    : null,
+            ];
+        })->values();
+
+        return response()->json([
+            'data' => $data,
+            'server_now' => $now->toIso8601String(),
+            'pagination' => [
+                'current_page' => $plays->currentPage(),
+                'last_page' => $plays->lastPage(),
+                'total' => $plays->total(),
+            ],
         ]);
     }
 

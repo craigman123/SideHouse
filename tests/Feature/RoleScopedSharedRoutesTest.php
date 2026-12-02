@@ -32,6 +32,7 @@ class RoleScopedSharedRoutesTest extends TestCase
         'admin.user-ranks.index' => ['admin', 'owner', 'staff'],
         'admin.user-ranks.data' => ['admin', 'owner', 'staff'],
         'admin.user-ranks.open-plays' => ['admin', 'owner', 'staff'],
+        'admin.user-ranks.open-play-cards' => ['admin', 'owner', 'staff'],
         'admin.user-ranks.standings' => ['admin', 'owner', 'staff'],
         'admin.user-ranks.player' => ['admin', 'owner', 'staff'],
         'admin.open-play-results.store' => ['admin', 'owner', 'staff'],

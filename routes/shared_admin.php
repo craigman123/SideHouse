@@ -113,6 +113,19 @@ return [
         'roles' => ['admin', 'owner', 'staff'],
     ],
     [
+        'name' => 'admin.user-ranks.open-play-cards',
+        'method' => 'GET',
+        'legacy_uri' => 'user-ranks/open-play-cards',
+        'action' => [OpenPlayUserRanksController::class, 'openPlayCards'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:calendar_events.open_play',
+            'throttle:60,1',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
         'name' => 'admin.user-ranks.standings',
         'method' => 'GET',
         'legacy_uri' => 'user-ranks/open-plays/{openPlayResult}/standings',

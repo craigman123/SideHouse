@@ -4,11 +4,15 @@ namespace Tests\Feature;
 
 use App\Models\MembershipProfile;
 use App\Models\MembershipSkillLevelHistory;
+use App\Models\Booking;
+use App\Models\Court;
+use App\Models\CourtBlock;
 use App\Models\OpenPlayResult;
 use App\Models\OpenPlayResultPlayer;
 use App\Models\OpenPlayResultTokenAdjustment;
 use App\Models\User;
 use App\Support\GuardSessionState;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Tests\Feature\Concerns\UsesMultiGuardEnvironment;
@@ -44,7 +48,10 @@ class UserRanksTest extends TestCase
             $this->get(route($role.'.user-ranks.index'))
                 ->assertOk()
                 ->assertSee('User Ranks')
-                ->assertSee('Open play standings');
+                ->assertSee('Open play standings')
+                ->assertSee('data-open-play-date', false)
+                ->assertSee('data-open-play-cards', false)
+                ->assertDontSee('data-open-plays-select', false);
         }
     }
 
@@ -210,6 +217,154 @@ class UserRanksTest extends TestCase
             ->assertJsonPath('data.0.name', 'Current Member');
     }
 
+    public function test_open_play_cards_include_all_states_and_deleted_block_snapshots_without_contact_data(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-02 12:00:00', 'Asia/Manila'));
+        try {
+            $admin = $this->user('admin');
+            $court = $this->court();
+            $upcoming = $this->courtBlock($admin, null, 'Any court soon', '2026-12-02', '14:00:00', '16:00:00');
+            $running = $this->courtBlock($admin, $court->id, 'Running game', '2026-12-02', '11:00:00', '13:00:00');
+            $ended = $this->courtBlock($admin, $court->id, 'Ended game', '2026-12-02', '08:00:00', '10:00:00');
+            $finalizedBlock = $this->courtBlock($admin, $court->id, 'Final game', '2026-12-02', '06:00:00', '07:00:00');
+
+            $runningResult = $this->resultForBlock($running, 'draft');
+            $this->resultPlayer($runningResult, null, null, [
+                'name' => 'Draft guest',
+                'tokens' => 0,
+                'wins' => 0,
+                'losses' => 0,
+                'player_type' => 'guest',
+            ]);
+            $finalizedResult = $this->resultForBlock($finalizedBlock, 'finalized');
+            $this->resultPlayer($finalizedResult, null, null, [
+                'name' => 'Card winner',
+                'tokens' => 3,
+                'wins' => 3,
+                'losses' => 0,
+                'placement' => 1,
+                'player_type' => 'guest',
+            ]);
+            $detachedResult = $this->finalizedResult('Deleted block snapshot');
+            $detachedResult->update([
+                'open_play_date' => '2026-12-01',
+                'start_time' => '15:00:00',
+                'end_time' => '17:00:00',
+                'court_label' => 'Snapshot Court',
+            ]);
+
+            Booking::query()->create([
+                'customer_name' => 'Private booking name',
+                'email' => 'private-player@example.test',
+                'contact_number' => '09171234567',
+                'court_id' => $court->id,
+                'date' => '2026-12-02',
+                'start_time' => '08:30:00',
+                'end_time' => '09:30:00',
+                'amount' => 100,
+                'status' => 'paid',
+            ]);
+
+            $this->signIn($admin, 'admin');
+            $response = $this->getJson(route('admin.user-ranks.open-play-cards'));
+
+            $response->assertOk()
+                ->assertJsonCount(5, 'data')
+                ->assertJsonPath('data.0.title', 'Any court soon')
+                ->assertJsonPath('data.0.state', 'upcoming')
+                ->assertJsonPath('data.0.court_label', 'Any court')
+                ->assertJsonPath('data.0.formatted_date', 'Wed, Dec 2, 2026')
+                ->assertJsonPath('data.0.start_time', '2:00 PM')
+                ->assertJsonPath('data.0.id', null)
+                ->assertJsonPath('data.1.title', 'Running game')
+                ->assertJsonPath('data.1.state', 'in_progress')
+                ->assertJsonPath('data.1.players_count', 1)
+                ->assertJsonPath('data.2.title', 'Ended game')
+                ->assertJsonPath('data.2.state', 'ended_not_finalized')
+                ->assertJsonPath('data.2.players_count', 1)
+                ->assertJsonPath('data.3.state', 'finalized')
+                ->assertJsonPath('data.3.winner_name', 'Card winner')
+                ->assertJsonPath('data.3.players_count', 1)
+                ->assertJsonPath('data.4.title', 'Deleted block snapshot')
+                ->assertJsonPath('data.4.court_block_id', null)
+                ->assertJsonPath('data.4.id', $detachedResult->id);
+
+            $this->assertStringNotContainsString('private-player@example.test', $response->getContent());
+            $this->assertStringNotContainsString('09171234567', $response->getContent());
+        } finally {
+            $this->travelBack();
+        }
+    }
+
+    public function test_open_play_cards_filter_by_date_validate_dates_and_paginate_twelve_at_a_time(): void
+    {
+        $admin = $this->user('admin');
+        $court = $this->court();
+        for ($index = 1; $index <= 13; $index++) {
+            $this->courtBlock(
+                $admin,
+                $court->id,
+                sprintf('December play %02d', $index),
+                '2026-12-02',
+                sprintf('%02d:00:00', 5 + $index),
+                sprintf('%02d:30:00', 5 + $index),
+            );
+        }
+        $this->courtBlock($admin, $court->id, 'November play', '2026-11-30', '12:00:00', '13:00:00');
+        $this->signIn($admin, 'admin');
+
+        $firstPage = $this->getJson(route('admin.user-ranks.open-play-cards', [
+            'date' => '2026-12-02',
+        ]));
+        $firstPage->assertOk()
+            ->assertJsonCount(12, 'data')
+            ->assertJsonPath('pagination.total', 13)
+            ->assertJsonPath('pagination.current_page', 1)
+            ->assertJsonPath('pagination.last_page', 2);
+
+        $secondPage = $this->getJson(route('admin.user-ranks.open-play-cards', [
+            'date' => '2026-12-02',
+            'page' => 2,
+        ]));
+        $secondPage->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('pagination.current_page', 2);
+
+        $otherDate = $this->getJson(route('admin.user-ranks.open-play-cards', [
+            'date' => '2026-11-30',
+        ]));
+        $otherDate->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.title', 'November play');
+
+        $this->getJson(route('admin.user-ranks.open-play-cards', [
+            'date' => '2026-02-31',
+        ]))->assertUnprocessable()
+            ->assertJsonValidationErrors(['date']);
+    }
+
+    public function test_open_play_card_endpoint_is_role_scoped_and_read_only(): void
+    {
+        foreach (['admin', 'owner', 'staff'] as $role) {
+            $actor = $this->user($role);
+            $this->signIn($actor, $role);
+            $this->getJson(route($role.'.user-ranks.open-play-cards'))->assertOk();
+        }
+
+        foreach (['user', 'guest'] as $role) {
+            $actor = $this->user($role);
+            $this->signIn($actor, 'staff');
+            $this->getJson(route('staff.user-ranks.open-play-cards'))->assertForbidden();
+        }
+
+        $admin = $this->user('admin');
+        $this->signIn($admin, 'admin', [
+            GuardSessionState::key('view_as', 'admin') => 'admin',
+        ]);
+        $this->getJson(route('admin.user-ranks.open-play-cards'))->assertOk();
+        $this->postJson(route('admin.user-ranks.open-play-cards'))->assertMethodNotAllowed();
+    }
+
     public function test_player_detail_includes_level_history_played_results_and_adjustment_reasons(): void
     {
         $member = $this->user('user', 'History Member');
@@ -347,6 +502,55 @@ class UserRanksTest extends TestCase
             'contact_email' => $user->email,
             'contact_phone' => '09171234567',
             'joined_at' => now(),
+        ]);
+    }
+
+    private function court(): Court
+    {
+        return Court::query()->create([
+            'name' => 'Ranks Test Court',
+            'width' => 10,
+            'length' => 20,
+            'hourly_rate' => 500,
+            'status' => 'active',
+        ]);
+    }
+
+    private function courtBlock(
+        User $creator,
+        ?int $courtId,
+        string $title,
+        string $date,
+        string $startTime,
+        string $endTime,
+    ): CourtBlock {
+        return CourtBlock::query()->create([
+            'court_id' => $courtId,
+            'type' => 'open_play',
+            'title' => $title,
+            'block_date' => $date,
+            'start_time' => $startTime,
+            'end_time' => $endTime,
+            'created_by' => $creator->user_id,
+            'max_players' => 16,
+            'price_per_player' => 100,
+        ]);
+    }
+
+    private function resultForBlock(CourtBlock $block, string $status): OpenPlayResult
+    {
+        return OpenPlayResult::query()->create([
+            'court_block_id' => $block->id,
+            'open_play_title' => $block->title,
+            'open_play_date' => $block->block_date->toDateString(),
+            'start_time' => $block->start_time,
+            'end_time' => $block->end_time,
+            'court_label' => $block->court_id === null ? 'Any court' : $block->court->name,
+            'tokens_per_win' => 1,
+            'podiums_per_level' => 1,
+            'minimum_tokens_for_placement' => 0,
+            'status' => $status,
+            'finalized_at' => $status === 'finalized' ? now() : null,
         ]);
     }
 
