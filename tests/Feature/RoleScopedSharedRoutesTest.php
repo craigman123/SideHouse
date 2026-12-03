@@ -53,6 +53,7 @@ class RoleScopedSharedRoutesTest extends TestCase
         'admin.specific-closures.destroy' => ['admin', 'owner'],
         'admin.bookings.calendar' => ['admin', 'owner', 'staff'],
         'admin.receipts.verify' => ['admin', 'owner', 'staff'],
+        'admin.bookings.cancel' => ['admin', 'owner', 'staff'],
         'admin.bookings.update' => ['admin', 'owner', 'staff'],
         'admin.blocks.update' => ['admin', 'owner', 'staff'],
         'admin.blocks.destroy' => ['admin', 'owner', 'staff'],

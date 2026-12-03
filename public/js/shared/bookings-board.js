@@ -59,6 +59,7 @@
     const walkInStoreUrl = workspace.dataset.walkInUrl;
     const blockStoreUrl = workspace.dataset.blockStoreUrl;
     const bookingUpdateUrlTemplate = workspace.dataset.bookingUpdateUrlTemplate;
+    const bookingCancelUrlTemplate = workspace.dataset.bookingCancelUrlTemplate;
     const blockUpdateUrlTemplate = workspace.dataset.blockUpdateUrlTemplate;
     const blockDeleteUrlTemplate = workspace.dataset.blockDeleteUrlTemplate;
     const routeWithId = (template, id) => template.replace('__ID__', encodeURIComponent(String(id)));
@@ -267,10 +268,18 @@
     const deleteConfirmMessage = document.getElementById('courtBlockDeleteConfirmMessage');
     const deleteConfirmCancel = document.getElementById('courtBlockDeleteConfirmCancel');
     const deleteConfirmSubmit = document.getElementById('courtBlockDeleteConfirmSubmit');
+    const bookingCancelOverlay = document.getElementById('bookingCancelConfirmOverlay');
+    const bookingCancelDialog = document.getElementById('bookingCancelConfirmDialog');
+    const bookingCancelDetails = document.getElementById('bookingCancelConfirmDetails');
+    const bookingCancelMessage = document.getElementById('bookingCancelConfirmMessage');
+    const bookingCancelReason = document.getElementById('bookingCancelReason');
+    const bookingCancelBack = document.getElementById('bookingCancelConfirmBack');
+    const bookingCancelSubmit = document.getElementById('bookingCancelConfirmSubmit');
     let selectedBlock = null;
     let selectedBooking = null;
     let savingBlock = false;
     let deleteConfirmOpener = null;
+    let bookingCancelOpener = null;
     let deleteConfirmDisabledControls = [];
     const walkInFields = [...blockForm.querySelectorAll('.walk-in-field')];
     const openPlayFields = [...blockForm.querySelectorAll('.open-play-field')];
@@ -1466,6 +1475,9 @@
         const editBookingButton = document.getElementById('courtBookingEditOpen');
         editBookingButton.hidden = !hasPermission('bookings.edit');
         editBookingButton.disabled = !hasPermission('bookings.edit');
+        const cancelBookingButton = document.getElementById('courtBookingCancelOpen');
+        cancelBookingButton.hidden = !hasPermission('bookings.cancel');
+        cancelBookingButton.disabled = !hasPermission('bookings.cancel');
         showModalPanel(panel, 'courtBookingDetailsTitle');
         blockModal.hidden = false;
         document.getElementById('courtBookingDetailsClose').focus();
@@ -1521,6 +1533,128 @@
     document.getElementById('courtBookingDetailsClose').addEventListener('click', closeBlockModal);
     document.getElementById('courtBookingEditOpen').addEventListener('click', openBookingEdit);
     document.getElementById('courtBookingEditCancel').addEventListener('click', () => selectedBooking && openBookingDetails(selectedBooking));
+
+    const openBookingCancelConfirmation = () => {
+        if (!selectedBooking || !hasPermission('bookings.cancel') || savingBlock) return;
+        const court = courts.find((item) => Number(item.id) === Number(selectedBooking.court_id));
+        bookingCancelOpener = document.getElementById('courtBookingCancelOpen');
+        bookingCancelDetails.textContent =
+            `${selectedBooking.customer || 'Booking'} · ${court?.name || selectedBooking.court || 'Court'} · ${formatDate(selectedBooking.date)} · ${selectedBooking.start}–${selectedBooking.end}`;
+        bookingCancelReason.value = '';
+        bookingCancelMessage.textContent = '';
+        bookingCancelMessage.classList.remove('is-error');
+        bookingCancelOverlay.hidden = false;
+        blockModal.setAttribute('inert', '');
+        bookingCancelDialog.setAttribute('aria-busy', 'false');
+        bookingCancelBack.focus();
+    };
+
+    const closeBookingCancelConfirmation = (restoreFocus = true) => {
+        if (savingBlock) return;
+        bookingCancelOverlay.hidden = true;
+        blockModal.removeAttribute('inert');
+        bookingCancelDialog.setAttribute('aria-busy', 'false');
+        bookingCancelMessage.textContent = '';
+        bookingCancelMessage.classList.remove('is-error');
+        if (restoreFocus && bookingCancelOpener?.isConnected) bookingCancelOpener.focus();
+        bookingCancelOpener = null;
+    };
+
+    document.getElementById('courtBookingCancelOpen').addEventListener('click', openBookingCancelConfirmation);
+    bookingCancelBack.addEventListener('click', () => closeBookingCancelConfirmation());
+    bookingCancelOverlay.addEventListener('click', (event) => {
+        if (event.target === bookingCancelOverlay) closeBookingCancelConfirmation();
+    });
+    document.addEventListener('keydown', (event) => {
+        if (bookingCancelOverlay.hidden) return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            closeBookingCancelConfirmation();
+            return;
+        }
+        if (event.key !== 'Tab') return;
+
+        const focusable = Array.from(bookingCancelDialog.querySelectorAll('button:not([disabled]), textarea:not([disabled])'))
+            .filter((control) => !control.hidden);
+        if (event.shiftKey && document.activeElement === focusable[0]) {
+            event.preventDefault();
+            focusable[focusable.length - 1].focus();
+        } else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) {
+            event.preventDefault();
+            focusable[0].focus();
+        }
+    }, true);
+
+    bookingCancelSubmit.addEventListener('click', async () => {
+        if (!selectedBooking || !hasPermission('bookings.cancel') || savingBlock || bookingCancelOverlay.hidden) return;
+        const token = csrfToken();
+        if (!token) {
+            const errorText = 'Your security token is missing. Reload the page and try again.';
+            bookingCancelMessage.textContent = errorText;
+            bookingCancelMessage.classList.add('is-error');
+            notify(errorText, 'error');
+            return;
+        }
+
+        const booking = selectedBooking;
+        savingBlock = true;
+        bookingCancelDialog.setAttribute('aria-busy', 'true');
+        bookingCancelBack.disabled = true;
+        bookingCancelSubmit.disabled = true;
+        bookingCancelMessage.textContent = '';
+        bookingCancelMessage.classList.remove('is-error');
+        try {
+            const response = await fetch(routeWithId(bookingCancelUrlTemplate, booking.id), {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': token,
+                },
+                body: JSON.stringify({ reason: bookingCancelReason.value.trim() || null }),
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                const errorText = responseFailureMessage(
+                    result,
+                    response.status === 419
+                        ? 'Your session or security token expired. Refresh the page and try again.'
+                        : 'Could not cancel this booking.',
+                    response,
+                );
+                bookingCancelMessage.textContent = errorText;
+                bookingCancelMessage.classList.add('is-error');
+                notify(errorText, 'error');
+                return;
+            }
+
+            bookings = bookings.filter((item) => String(item.id) !== String(booking.id));
+            affectedCalendarDates = [booking.date];
+            bookingCancelOverlay.hidden = true;
+            blockModal.removeAttribute('inert');
+            closeBlockModal(true);
+            renderCalendar();
+            notify(result.message || 'Booking cancelled.', 'success');
+            const range = currentVisibleRange();
+            void loadCalendarRange(range.from, range.to, { force: true }).then((loaded) => {
+                if (loaded && blockModal.hidden && moveQueues.size === 0) renderCalendar();
+            });
+        } catch (error) {
+            const errorText = 'Something went wrong while cancelling this booking. Please try again.';
+            bookingCancelMessage.textContent = errorText;
+            bookingCancelMessage.classList.add('is-error');
+            notify(errorText, 'error');
+        } finally {
+            savingBlock = false;
+            bookingCancelDialog.setAttribute('aria-busy', 'false');
+            bookingCancelBack.disabled = false;
+            bookingCancelSubmit.disabled = false;
+            if (!bookingCancelOverlay.hidden) bookingCancelSubmit.focus();
+        }
+    });
+
     blockModal.addEventListener('click', (event) => {
         if (event.target === blockModal) closeBlockModal();
     });

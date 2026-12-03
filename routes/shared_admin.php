@@ -371,6 +371,20 @@ return [
         'roles' => ['admin', 'owner', 'staff'],
     ],
     [
+        'name' => 'admin.bookings.cancel',
+        'method' => 'POST',
+        'legacy_uri' => 'admin/bookings/{booking}/cancel',
+        'action' => [BookingController::class, 'cancel'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'can.access:bookings.cancel',
+            'staff.redact',
+            'throttle.admin-management:20,1',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
         'name' => 'admin.bookings.update',
         'method' => 'PATCH',
         'legacy_uri' => 'admin/bookings/{booking}',

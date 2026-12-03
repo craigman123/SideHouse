@@ -214,7 +214,11 @@ class CreditService
      * This method locks the booking and is safe to call more than once.
      * It must be called inside the caller's DB transaction.
      */
-    public function refundForCancellation(\App\Models\Booking $booking, ?User $user = null): array
+    public function refundForCancellation(
+        \App\Models\Booking $booking,
+        ?User $user = null,
+        ?User $actor = null,
+    ): array
     {
         $locked = \App\Models\Booking::query()
             ->whereKey($booking->id)
@@ -311,7 +315,7 @@ class CreditService
                 'reason' => CreditReason::BookingCancellation->value,
                 'note' => null,
                 'booking_id' => $locked->id,
-                'created_by' => $user->user_id,
+                'created_by' => ($actor ?? $user)->user_id,
                 'balance_after' => (int) $wallet->given_balance,
                 'created_at' => now(),
             ]);
@@ -328,7 +332,7 @@ class CreditService
                 'reason' => CreditReason::BookingCancellation->value,
                 'note' => null,
                 'booking_id' => $locked->id,
-                'created_by' => $user->user_id,
+                'created_by' => ($actor ?? $user)->user_id,
                 'balance_after' => (int) $wallet->reserved_balance,
                 'created_at' => now(),
             ]);
@@ -337,7 +341,7 @@ class CreditService
         ActivityLogger::log(
             'booking.credit_refunded',
             "Refunded credits for cancelled booking #{$locked->id}: given ₱{$givenRefund}, reserved ₱{$reservedRefund}.",
-            actor: $user,
+            actor: $actor ?? $user,
             subject: $locked,
             properties: [
                 'given_refunded' => $givenRefund,

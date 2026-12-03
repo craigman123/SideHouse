@@ -87,13 +87,21 @@ class BookingCreditRefundTest extends TestCase
         $this->assertSame(0, CreditTransaction::where('booking_id', $setup['booking']->id)->count());
     }
 
-    public function test_existing_paid_cancel_path_calls_shared_refund_function(): void
+    public function test_every_cancellation_entry_point_uses_the_shared_cancellation_and_refund_services(): void
     {
-        $controller = file_get_contents(app_path('Http/Controllers/User/User_UserController.php'));
+        $customerController = file_get_contents(app_path('Http/Controllers/User/User_UserController.php'));
+        $guestController = file_get_contents(app_path('Http/Controllers/Guest/GuestBookingController.php'));
+        $adminController = file_get_contents(app_path('Http/Controllers/Admin/BookingController.php'));
+        $service = file_get_contents(app_path('Services/BookingCancellationService.php'));
 
-        $this->assertIsString($controller);
-        $this->assertStringContainsString('refundForCancellation($locked, $user)', $controller);
-        $this->assertStringNotContainsString('reserved_balance = (int) $wallet->reserved_balance + $amount', $controller);
+        $this->assertIsString($customerController);
+        $this->assertIsString($guestController);
+        $this->assertIsString($adminController);
+        $this->assertIsString($service);
+        $this->assertStringContainsString("cancelOne(\$booking, \$user, 'customer')", $customerController);
+        $this->assertStringContainsString('cancelGuestCheckout($booking)', $guestController);
+        $this->assertStringContainsString('cancelOne($booking, $actor, $role', $adminController);
+        $this->assertStringContainsString('refundForCancellation($locked, $beneficiary, $actor)', $service);
     }
 
     private function refund(array $bookingOverrides, array $walletOverrides): array
