@@ -8,6 +8,7 @@ use App\Models\ActivityLog;
 use App\Models\Booking;
 use App\Models\Court;
 use App\Models\CourtBlock;
+use App\Models\CreditPaymentHold;
 use App\Models\CreditTransaction;
 use App\Models\CreditWallet;
 use App\Models\Notification;
@@ -82,6 +83,72 @@ class BookingCancellationTest extends TestCase
         } else {
             $customerAdminRoute->assertForbidden();
         }
+    }
+
+    public function test_staff_admin_and_owner_cannot_cancel_pending_booking_with_active_shared_hold(): void
+    {
+        Queue::fake();
+        $customer = $this->user('user');
+        $staff = $this->user('staff', ['bookings.cancel']);
+        $admin = $this->user('admin');
+        $owner = $this->user('owner');
+        $wallet = CreditWallet::query()->create([
+            'user_id' => $customer->user_id,
+            'given_balance' => 0,
+            'reserved_balance' => 0,
+        ]);
+        $reference = $this->paymentReference($customer, [
+            'amount' => 300,
+            'given_used' => 100,
+            'reserved_used' => 0,
+            'cash_due' => 300,
+            'cash_paid' => 0,
+            'credit_status' => 'held',
+            'credit_held_at' => now(),
+        ]);
+        $hold = CreditPaymentHold::query()->create([
+            'payment_reference_id' => $reference->id,
+            'user_id' => $customer->user_id,
+            'given_held' => 100,
+            'reserved_held' => 0,
+            'status' => 'held',
+            'held_at' => now(),
+        ]);
+        $target = $this->booking([
+            'user_id' => $customer->user_id,
+            'payment_reference_id' => $reference->id,
+            'date' => '2030-05-16',
+            'amount' => 200,
+            'given_used' => 100,
+            'cash_due' => 100,
+        ]);
+        $sibling = $this->booking([
+            'user_id' => $customer->user_id,
+            'payment_reference_id' => $reference->id,
+            'court_id' => $target->court_id,
+            'date' => '2030-05-17',
+            'amount' => 200,
+            'cash_due' => 200,
+        ]);
+        $holdBefore = $hold->fresh()->getAttributes();
+
+        foreach ([$staff, $admin, $owner] as $actor) {
+            $this->postAs($actor, $this->cancelUri($actor, $target))
+                ->assertUnprocessable()
+                ->assertJsonPath(
+                    'message',
+                    'This pending booking has an active credit hold and cannot be cancelled individually.',
+                );
+        }
+
+        $this->assertSame('pending', $target->fresh()->status);
+        $this->assertSame('pending', $sibling->fresh()->status);
+        $this->assertSame(0, $wallet->fresh()->given_balance);
+        $this->assertSame(0, $wallet->fresh()->reserved_balance);
+        $this->assertSame($holdBefore, $hold->fresh()->getAttributes());
+        $this->assertSame('held', $reference->fresh()->credit_status);
+        $this->assertSame(0, ActivityLog::query()->where('action', 'booking.cancelled')->count());
+        Queue::assertNothingPushed();
     }
 
     public function test_staff_cannot_cancel_ended_bookings_but_admin_and_owner_can(): void

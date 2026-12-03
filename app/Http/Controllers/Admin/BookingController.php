@@ -510,6 +510,7 @@ class BookingController extends Controller
         if ($result['status'] !== 'cancelled') {
             $message = match ($result['status']) {
                 'already_cancelled' => 'This booking is already cancelled.',
+                'active_payment_hold' => 'This pending booking has an active credit hold and cannot be cancelled individually.',
                 'past' => 'Staff can only cancel bookings that have not ended.',
                 'open_play' => 'Staff cannot cancel bookings linked to open play. An owner or admin must cancel this booking.',
                 default => 'This booking can no longer be cancelled.',
