@@ -9,12 +9,18 @@ use App\Models\PaymentReference;
 use App\Models\PaymongoMaintenanceWindow;
 use App\Services\UserAccessService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response as PaymongoResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Throwable;
 
 /**
  * Handles the PayMongo QR Ph flow for a booking.
@@ -47,6 +53,62 @@ class PaymongoQrPhController extends Controller
      * are sequential and guessable.
      */
     public function createQr(Request $request, ?CardPurchase $purchase = null)
+    {
+        $diagnostics = [
+            'phase' => 'intent',
+            'http_status' => null,
+            'paymongo_error_code' => null,
+            'payment_reference' => null,
+            'claim_token' => null,
+        ];
+
+        try {
+            return $this->createQrRequest($request, $purchase, $diagnostics);
+        } catch (ValidationException $exception) {
+            return response()->json([
+                'message' => $exception->getMessage(),
+                'errors' => $exception->errors(),
+            ], 422);
+        } catch (ModelNotFoundException) {
+            return response()->json(['message' => 'The requested payment was not found.'], 404);
+        } catch (HttpExceptionInterface $exception) {
+            return response()->json([
+                'message' => $exception->getMessage() ?: 'This request could not be completed.',
+            ], $exception->getStatusCode());
+        } catch (Throwable $exception) {
+            $paymentReference = $diagnostics['payment_reference'];
+            $claimToken = $diagnostics['claim_token'];
+            if ($paymentReference instanceof PaymentReference && is_string($claimToken)) {
+                try {
+                    $this->releaseClaim($paymentReference, $claimToken);
+                } catch (Throwable $releaseException) {
+                    $this->logQrFailure(
+                        $diagnostics['phase'],
+                        $paymentReference,
+                        $purchase !== null,
+                        null,
+                        null,
+                        $releaseException,
+                    );
+                }
+            }
+
+            $this->logQrFailure(
+                $diagnostics['phase'],
+                $paymentReference instanceof PaymentReference ? $paymentReference : null,
+                $purchase !== null,
+                $diagnostics['http_status'],
+                $diagnostics['paymongo_error_code'],
+                $exception,
+            );
+
+            return response()->json([
+                'message' => 'Could not generate the payment QR. Please try again.',
+            ], 500);
+        }
+    }
+
+    private function createQrRequest(Request $request, ?CardPurchase $purchase, array &$diagnostics)
     {
         $validated = $purchase
             ? $request->validate(['check_only' => ['nullable', 'boolean']])
@@ -110,6 +172,8 @@ class PaymongoQrPhController extends Controller
             }
         }
 
+        $diagnostics['payment_reference'] = $paymentReference;
+
         if (PaymongoMaintenanceWindow::isCurrentlyActive()) {
             return response()->json([
                 'message' => 'QR Ph payments are temporarily unavailable due to scheduled Transaction Maintenance Service. Please select another timeslot.',
@@ -150,6 +214,7 @@ class PaymongoQrPhController extends Controller
         // never matches against it accidentally, then overwrite it with
         // the real intent id once PayMongo responds.
         $claimToken = 'claiming:' . (string) \Illuminate\Support\Str::uuid();
+        $diagnostics['claim_token'] = $claimToken;
 
         $claimed = DB::transaction(function () use ($paymentReference, $claimToken, $booking, $purchase) {
             $locked = PaymentReference::where('id', $paymentReference->id)->lockForUpdate()->first();
@@ -249,11 +314,7 @@ class PaymongoQrPhController extends Controller
         $secretKey = config('services.paymongo.secret');
 
         if (!$secretKey) {
-            // Http::withBasicAuth()'s $username param is strictly typed
-            // string — passing null here throws an uncaught TypeError,
-            // which is what was surfacing as a bare, message-less 500 on
-            // the client instead of a real error. Catch it here instead.
-            Log::error('PayMongo secret key is not configured (services.paymongo.secret / PAYMONGO_SECRET_KEY).');
+            $this->logQrFailure('intent', $paymentReference, $purchase !== null, null, null);
             $this->releaseClaim($paymentReference, $claimToken);
             return response()->json(['message' => 'Payment is not configured yet. Please contact the venue.'], 502);
         }
@@ -264,30 +325,46 @@ class PaymongoQrPhController extends Controller
         // a second one, even outside of our own row-lock window.
         $idempotencyKey = 'qrph-intent-' . $paymentReference->id;
 
-        $intentResponse = Http::withBasicAuth($secretKey, '')
-            ->timeout(10)
-            ->withHeaders(['Idempotency-Key' => $idempotencyKey])
-            ->post(self::API_BASE . '/payment_intents', [
-                'data' => [
-                    'attributes' => [
-                        'amount' => $amountCentavos,
-                        'currency' => 'PHP',
-                        'payment_method_allowed' => ['qrph'],
-                        'description' => $purchase
-                            ? "Side House Card purchase — Payment #{$paymentReference->id}"
-                            : "Side House Paddlers — Payment #{$paymentReference->id}",
-                        'metadata' => $purchase
-                            ? ['card_purchase_id' => (string) $purchase->id]
-                            : ['booking_id' => (string) $booking->id],
+        $diagnostics['phase'] = 'intent';
+        $diagnostics['http_status'] = null;
+        $diagnostics['paymongo_error_code'] = null;
+        try {
+            $intentResponse = Http::withBasicAuth($secretKey, '')
+                ->timeout(10)
+                ->withHeaders(['Idempotency-Key' => $idempotencyKey])
+                ->post(self::API_BASE . '/payment_intents', [
+                    'data' => [
+                        'attributes' => [
+                            'amount' => $amountCentavos,
+                            'currency' => 'PHP',
+                            'payment_method_allowed' => ['qrph'],
+                            'description' => $purchase
+                                ? "Side House Card purchase — Payment #{$paymentReference->id}"
+                                : "Side House Paddlers — Payment #{$paymentReference->id}",
+                            'metadata' => $purchase
+                                ? ['card_purchase_id' => (string) $purchase->id]
+                                : ['booking_id' => (string) $booking->id],
+                        ],
                     ],
-                ],
-            ]);
+                ]);
+        } catch (ConnectionException $exception) {
+            $this->logQrFailure('intent', $paymentReference, $purchase !== null, null, null, $exception);
+            $this->releaseClaim($paymentReference, $claimToken);
 
+            return response()->json([
+                'message' => 'Payment provider did not respond. Please try again.',
+            ], 502);
+        }
+
+        $this->setQrResponseDiagnostics($diagnostics, 'intent', $intentResponse);
         if ($intentResponse->failed()) {
-            Log::error('PayMongo payment_intents create failed', [
-                'status' => $intentResponse->status(),
-                'payment_reference_id' => $paymentReference->id,
-            ]);
+            $this->logQrFailure(
+                'intent',
+                $paymentReference,
+                $purchase !== null,
+                $intentResponse->status(),
+                $this->paymongoErrorCode($intentResponse),
+            );
             $this->releaseClaim($paymentReference, $claimToken);
             return response()->json(['message' => 'Could not start payment. Please try again.'], 502);
         }
@@ -296,40 +373,71 @@ class PaymongoQrPhController extends Controller
         $intentId = $intent['id'];
         $clientKey = $intent['attributes']['client_key'];
 
-        $methodResponse = Http::withBasicAuth($secretKey, '')
-            ->timeout(10)
-            ->post(self::API_BASE . '/payment_methods', [
-                'data' => ['attributes' => ['type' => 'qrph']],
-            ]);
+        $diagnostics['phase'] = 'method';
+        $diagnostics['http_status'] = null;
+        $diagnostics['paymongo_error_code'] = null;
+        try {
+            $methodResponse = Http::withBasicAuth($secretKey, '')
+                ->timeout(10)
+                ->post(self::API_BASE . '/payment_methods', [
+                    'data' => ['attributes' => ['type' => 'qrph']],
+                ]);
+        } catch (ConnectionException $exception) {
+            $this->logQrFailure('method', $paymentReference, $purchase !== null, null, null, $exception);
+            $this->releaseClaim($paymentReference, $claimToken);
 
+            return response()->json([
+                'message' => 'Payment provider did not respond. Please try again.',
+            ], 502);
+        }
+
+        $this->setQrResponseDiagnostics($diagnostics, 'method', $methodResponse);
         if ($methodResponse->failed()) {
-            Log::error('PayMongo payment_methods create failed', [
-                'status' => $methodResponse->status(),
-                'payment_reference_id' => $paymentReference->id,
-            ]);
+            $this->logQrFailure(
+                'method',
+                $paymentReference,
+                $purchase !== null,
+                $methodResponse->status(),
+                $this->paymongoErrorCode($methodResponse),
+            );
             $this->releaseClaim($paymentReference, $claimToken);
             return response()->json(['message' => 'Could not start payment. Please try again.'], 502);
         }
 
         $methodId = $methodResponse->json('data.id');
 
-        $attachResponse = Http::withBasicAuth($secretKey, '')
-            ->timeout(10)
-            ->post(self::API_BASE . "/payment_intents/{$intentId}/attach", [
-                'data' => [
-                    'attributes' => [
-                        'payment_method' => $methodId,
-                        'client_key' => $clientKey,
+        $diagnostics['phase'] = 'attach';
+        $diagnostics['http_status'] = null;
+        $diagnostics['paymongo_error_code'] = null;
+        try {
+            $attachResponse = Http::withBasicAuth($secretKey, '')
+                ->timeout(10)
+                ->post(self::API_BASE . "/payment_intents/{$intentId}/attach", [
+                    'data' => [
+                        'attributes' => [
+                            'payment_method' => $methodId,
+                            'client_key' => $clientKey,
+                        ],
                     ],
-                ],
-            ]);
+                ]);
+        } catch (ConnectionException $exception) {
+            $this->logQrFailure('attach', $paymentReference, $purchase !== null, null, null, $exception);
+            $this->releaseClaim($paymentReference, $claimToken);
 
+            return response()->json([
+                'message' => 'Payment provider did not respond. Please try again.',
+            ], 502);
+        }
+
+        $this->setQrResponseDiagnostics($diagnostics, 'attach', $attachResponse);
         if ($attachResponse->failed()) {
-            Log::error('PayMongo attach failed', [
-                'status' => $attachResponse->status(),
-                'payment_reference_id' => $paymentReference->id,
-                'intent_id' => $intentId,
-            ]);
+            $this->logQrFailure(
+                'attach',
+                $paymentReference,
+                $purchase !== null,
+                $attachResponse->status(),
+                $this->paymongoErrorCode($attachResponse),
+            );
             $this->releaseClaim($paymentReference, $claimToken);
             return response()->json(['message' => 'Could not start payment. Please try again.'], 502);
         }
@@ -341,10 +449,14 @@ class PaymongoQrPhController extends Controller
         $testUrl = $attached['attributes']['next_action']['code']['test_url'] ?? null;
 
         if (!$qrImageUrl) {
-            Log::error('PayMongo attach succeeded but no QR image returned', [
-                'payment_reference_id' => $paymentReference->id,
-                'intent_id' => $intentId,
-            ]);
+            $diagnostics['phase'] = 'no-qr-image';
+            $this->logQrFailure(
+                'no-qr-image',
+                $paymentReference,
+                $purchase !== null,
+                $attachResponse->status(),
+                $this->paymongoErrorCode($attachResponse),
+            );
             $this->releaseClaim($paymentReference, $claimToken);
             return response()->json(['message' => 'Could not generate QR. Please try again.'], 502);
         }
@@ -389,6 +501,46 @@ class PaymongoQrPhController extends Controller
         }
 
         return response()->json($response);
+    }
+
+    private function setQrResponseDiagnostics(
+        array &$diagnostics,
+        string $phase,
+        PaymongoResponse $response,
+    ): void {
+        $diagnostics['phase'] = $phase;
+        $diagnostics['http_status'] = $response->status();
+        $diagnostics['paymongo_error_code'] = $this->paymongoErrorCode($response);
+    }
+
+    private function paymongoErrorCode(PaymongoResponse $response): ?string
+    {
+        $code = $response->json('errors.0.code');
+
+        return is_string($code) ? $code : null;
+    }
+
+    private function logQrFailure(
+        string $phase,
+        ?PaymentReference $paymentReference,
+        bool $isPurchase,
+        ?int $httpStatus,
+        ?string $errorCode,
+        ?Throwable $exception = null,
+    ): void {
+        $context = [
+            'phase' => $phase,
+            'http_status' => $httpStatus,
+            'paymongo_error_code' => $errorCode,
+            'payment_reference_id' => $paymentReference?->id,
+            'payment_type' => $isPurchase ? 'card_purchase' : 'booking',
+        ];
+
+        if ($exception !== null) {
+            $context['exception_class'] = $exception::class;
+        }
+
+        Log::error('PayMongo QR generation failed', $context);
     }
 
     private function cachedTestUrl(?Booking $booking, ?string $paymentIntentId, bool $isTestMode): ?string

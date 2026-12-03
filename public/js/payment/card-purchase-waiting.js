@@ -62,6 +62,7 @@
         qrError.hidden = true;
         qrLoading.hidden = false;
         qrImageWrap.hidden = true;
+        let responseFallbackMessage = 'Could not generate the payment QR. Please try again.';
 
         try {
             const response = await fetch(qrUrl, {
@@ -69,12 +70,17 @@
                 credentials: 'same-origin',
                 headers: { Accept: 'application/json', ...csrfHeaders() },
             });
-            const result = await response.json().catch(() => ({}));
-            const imageUrl = safeQrImageUrl(result.qr_image_url);
+            const contentType = response.headers.get('content-type') || '';
+            const isJsonResponse = /(?:application\/json|\+json)(?:\s*;|$)/i.test(contentType);
+            responseFallbackMessage = isJsonResponse
+                ? 'The payment QR could not be displayed. Please retry.'
+                : 'Could not generate the payment QR. Please try again.';
+            const result = isJsonResponse ? await response.json().catch(() => null) : null;
+            const imageUrl = safeQrImageUrl(result?.qr_image_url);
             if (!response.ok || !imageUrl) {
-                throw new Error(typeof result.message === 'string'
+                throw new Error(typeof result?.message === 'string'
                     ? result.message
-                    : 'Could not generate the payment QR. Please try again.');
+                    : responseFallbackMessage);
             }
 
             qrImage.onload = () => {
@@ -86,7 +92,7 @@
             qrImage.onerror = () => showQrError('The payment QR could not be displayed. Please retry.');
             qrImage.src = imageUrl;
         } catch (error) {
-            showQrError(error instanceof Error ? error.message : 'Could not generate the payment QR. Please try again.');
+            showQrError(error instanceof Error ? error.message : responseFallbackMessage);
         } finally {
             qrLoadingInFlight = false;
         }
