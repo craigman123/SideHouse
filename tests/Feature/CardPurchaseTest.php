@@ -15,10 +15,14 @@ use App\Models\MembershipProfile;
 use App\Models\PaymentReference;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger as MonologLogger;
 use Tests\TestCase;
 
 class CardPurchaseTest extends TestCase
@@ -86,6 +90,84 @@ class CardPurchaseTest extends TestCase
             'membership_plan_id' => $plan->id,
             'use_credits' => $useCredits,
         ];
+    }
+
+    private function createPendingPurchase(User $user, MembershipPlan $plan, bool $useCredits = false): CardPurchase
+    {
+        $this->createProfile($user);
+        $created = $this->signIn($user)
+            ->postJson(route('user.membership.card-purchases.store'), $this->purchasePayload($plan, $useCredits))
+            ->assertCreated();
+
+        return CardPurchase::query()->findOrFail($created->json('purchase_id'));
+    }
+
+    private function fakeSuccessfulCardQr(): void
+    {
+        Http::fake([
+            'https://api.paymongo.com/v1/payment_intents' => Http::response([
+                'data' => ['id' => 'pi_card_test', 'attributes' => ['client_key' => 'client_card_test']],
+            ]),
+            'https://api.paymongo.com/v1/payment_methods' => Http::response([
+                'data' => ['id' => 'pm_card_test'],
+            ]),
+            'https://api.paymongo.com/v1/payment_intents/*/attach' => Http::response([
+                'data' => [
+                    'id' => 'pi_card_test',
+                    'attributes' => [
+                        'next_action' => [
+                            'code' => [
+                                'image_url' => 'https://example.test/card-qr.svg',
+                                'expires_at' => now()->addMinutes(15)->toIso8601String(),
+                            ],
+                        ],
+                    ],
+                ],
+            ]),
+        ]);
+    }
+
+    private function captureQrLogs(): TestHandler
+    {
+        $handler = new TestHandler();
+        Log::swap(new MonologLogger('card-purchase-test', [$handler]));
+
+        return $handler;
+    }
+
+    private function assertQrFailureWasLogged(
+        TestHandler $handler,
+        string $phase,
+        PaymentReference $paymentReference,
+        ?int $httpStatus,
+        ?string $errorCode,
+        ?string $exceptionClass = null,
+    ): void {
+        $context = [
+            'phase' => $phase,
+            'http_status' => $httpStatus,
+            'paymongo_error_code' => $errorCode,
+            'payment_reference_id' => $paymentReference->id,
+            'payment_type' => 'card_purchase',
+        ];
+        if ($exceptionClass !== null) {
+            $context['exception_class'] = $exceptionClass;
+        }
+
+        $matchingRecords = array_values(array_filter(
+            $handler->getRecords(),
+            static fn ($record): bool => $record->message === 'PayMongo QR generation failed'
+                && $record->context === $context,
+        ));
+
+        $this->assertCount(
+            1,
+            $matchingRecords,
+            json_encode(array_map(
+                static fn ($record): array => ['message' => $record->message, 'context' => $record->context],
+                $handler->getRecords(),
+            )),
+        );
     }
 
     public function test_pending_purchase_holds_credits_and_double_submit_returns_the_same_purchase(): void
@@ -196,6 +278,238 @@ class CardPurchaseTest extends TestCase
                 && ($attributes['metadata']['card_purchase_id'] ?? null) === (string) $purchase->id;
         });
         Http::assertSentCount(3);
+    }
+
+    public function test_card_purchase_qr_provider_failures_log_only_safe_phase_and_error_fields(): void
+    {
+        $logHandler = $this->captureQrLogs();
+        config(['services.paymongo.secret' => 'sk_test_secret_marker']);
+
+        $intentSuccess = [
+            'data' => ['id' => 'pi_failure_test', 'attributes' => ['client_key' => 'client_failure_test']],
+        ];
+        $methodSuccess = ['data' => ['id' => 'pm_failure_test']];
+        $attachSuccess = [
+            'data' => [
+                'id' => 'pi_failure_test',
+                'attributes' => [
+                    'next_action' => [
+                        'code' => [
+                            'image_url' => 'https://example.test/unused-qr.svg',
+                            'expires_at' => now()->addMinutes(15)->toIso8601String(),
+                        ],
+                    ],
+                ],
+            ],
+        ];
+        $currentFailurePhase = null;
+        Http::fake(function (ClientRequest $request) use (
+            &$currentFailurePhase,
+            $intentSuccess,
+            $methodSuccess,
+            $attachSuccess,
+        ) {
+            $phase = str_ends_with($request->url(), '/payment_intents')
+                ? 'intent'
+                : (str_ends_with($request->url(), '/payment_methods')
+                    ? 'method'
+                    : (str_ends_with($request->url(), '/attach') ? 'attach' : null));
+
+            if ($phase === $currentFailurePhase) {
+                return Http::response([
+                    'errors' => [[
+                        'code' => $phase.'_rejected',
+                        'detail' => 'response-body-must-not-be-logged',
+                    ]],
+                ], 422);
+            }
+
+            return match ($phase) {
+                'intent' => Http::response($intentSuccess),
+                'method' => Http::response($methodSuccess),
+                'attach' => Http::response($attachSuccess),
+                default => Http::response([], 500),
+            };
+        });
+
+        foreach ([
+            'intent' => 'intent_rejected',
+            'method' => 'method_rejected',
+            'attach' => 'attach_rejected',
+        ] as $phase => $errorCode) {
+            $currentFailurePhase = $phase;
+            $user = $this->makeUser();
+            $plan = $this->createPlan();
+            $purchase = $this->createPendingPurchase($user, $plan);
+
+            $this->signIn($user)
+                ->postJson(route('user.membership.card-purchases.qrph', ['purchase' => $purchase->id]))
+                ->assertStatus(502)
+                ->assertJsonPath('message', 'Could not start payment. Please try again.');
+
+            $paymentReference = PaymentReference::query()->findOrFail($purchase->payment_reference_id);
+            $this->assertNull($paymentReference->payment_intent_id);
+            $this->assertQrFailureWasLogged($logHandler, $phase, $paymentReference, 422, $errorCode);
+        }
+    }
+
+    public function test_card_purchase_qr_connection_failure_releases_claim_and_retry_reuses_intent_key(): void
+    {
+        $logHandler = $this->captureQrLogs();
+        config(['services.paymongo.secret' => 'sk_test_secret_marker']);
+
+        $user = $this->makeUser();
+        $plan = $this->createPlan();
+        $purchase = $this->createPendingPurchase($user, $plan);
+        $paymentReference = PaymentReference::query()->findOrFail($purchase->payment_reference_id);
+        $intentAttempts = 0;
+        $idempotencyKeys = [];
+
+        Http::fake(function (ClientRequest $request) use (&$intentAttempts, &$idempotencyKeys) {
+            if ($request->url() === 'https://api.paymongo.com/v1/payment_intents') {
+                $intentAttempts++;
+                $idempotencyKeys[] = $request->header('Idempotency-Key')[0] ?? null;
+                if ($intentAttempts === 1) {
+                    throw new ConnectionException('sk_live_secret_marker must not be logged');
+                }
+
+                return Http::response([
+                    'data' => ['id' => 'pi_retry_test', 'attributes' => ['client_key' => 'client_retry_test']],
+                ]);
+            }
+
+            if ($request->url() === 'https://api.paymongo.com/v1/payment_methods') {
+                return Http::response(['data' => ['id' => 'pm_retry_test']]);
+            }
+
+            if (str_ends_with($request->url(), '/attach')) {
+                return Http::response([
+                    'data' => [
+                        'id' => 'pi_retry_test',
+                        'attributes' => [
+                            'next_action' => [
+                                'code' => [
+                                    'image_url' => 'https://example.test/retry-qr.svg',
+                                    'expires_at' => now()->addMinutes(15)->toIso8601String(),
+                                ],
+                            ],
+                        ],
+                    ],
+                ]);
+            }
+
+            return Http::response([], 500);
+        });
+
+        $this->signIn($user)
+            ->postJson(route('user.membership.card-purchases.qrph', ['purchase' => $purchase->id]))
+            ->assertStatus(502)
+            ->assertJsonPath('message', 'Payment provider did not respond. Please try again.');
+
+        $this->assertNull($paymentReference->fresh()->payment_intent_id);
+        $this->assertQrFailureWasLogged(
+            $logHandler,
+            'intent',
+            $paymentReference,
+            null,
+            null,
+            ConnectionException::class,
+        );
+
+        $this->postJson(route('user.membership.card-purchases.qrph', ['purchase' => $purchase->id]))
+            ->assertOk()
+            ->assertJsonPath('qr_image_url', 'https://example.test/retry-qr.svg');
+
+        $this->assertSame(2, $intentAttempts);
+        $this->assertSame([
+            'qrph-intent-'.$paymentReference->id,
+            'qrph-intent-'.$paymentReference->id,
+        ], $idempotencyKeys);
+        $this->assertSame('pi_retry_test', $paymentReference->fresh()->payment_intent_id);
+    }
+
+    public function test_card_purchase_qr_attach_without_an_image_is_logged_and_returns_json_message(): void
+    {
+        $logHandler = $this->captureQrLogs();
+        config(['services.paymongo.secret' => 'sk_test_fake']);
+
+        $user = $this->makeUser();
+        $plan = $this->createPlan();
+        $purchase = $this->createPendingPurchase($user, $plan);
+        $paymentReference = PaymentReference::query()->findOrFail($purchase->payment_reference_id);
+
+        Http::fake([
+            'https://api.paymongo.com/v1/payment_intents' => Http::response([
+                'data' => ['id' => 'pi_no_qr_test', 'attributes' => ['client_key' => 'client_no_qr_test']],
+            ]),
+            'https://api.paymongo.com/v1/payment_methods' => Http::response([
+                'data' => ['id' => 'pm_no_qr_test'],
+            ]),
+            'https://api.paymongo.com/v1/payment_intents/*/attach' => Http::response([
+                'data' => ['id' => 'pi_no_qr_test', 'attributes' => ['next_action' => []]],
+            ]),
+        ]);
+
+        $this->signIn($user)
+            ->postJson(route('user.membership.card-purchases.qrph', ['purchase' => $purchase->id]))
+            ->assertStatus(502)
+            ->assertJsonPath('message', 'Could not generate QR. Please try again.');
+
+        $this->assertNull($paymentReference->fresh()->payment_intent_id);
+        $this->assertQrFailureWasLogged($logHandler, 'no-qr-image', $paymentReference, 200, null);
+    }
+
+    public function test_unexpected_card_qr_error_returns_json_and_releases_claim(): void
+    {
+        $logHandler = $this->captureQrLogs();
+        config(['services.paymongo.secret' => 'sk_test_fake']);
+
+        $user = $this->makeUser();
+        $plan = $this->createPlan();
+        $purchase = $this->createPendingPurchase($user, $plan);
+        $paymentReference = PaymentReference::query()->findOrFail($purchase->payment_reference_id);
+
+        Http::fake([
+            'https://api.paymongo.com/v1/payment_intents' => Http::response([
+                'data' => ['id' => 'pi_malformed_test', 'attributes' => []],
+            ]),
+        ]);
+
+        $this->signIn($user)
+            ->postJson(route('user.membership.card-purchases.qrph', ['purchase' => $purchase->id]))
+            ->assertStatus(500)
+            ->assertJsonPath('message', 'Could not generate the payment QR. Please try again.');
+
+        $this->assertNull($paymentReference->fresh()->payment_intent_id);
+        $this->assertQrFailureWasLogged(
+            $logHandler,
+            'intent',
+            $paymentReference,
+            200,
+            null,
+            \ErrorException::class,
+        );
+    }
+
+    public function test_card_purchase_without_credits_sends_five_hundred_pesos_in_centavos(): void
+    {
+        config(['services.paymongo.secret' => 'sk_test_fake']);
+        $this->fakeSuccessfulCardQr();
+
+        $user = $this->makeUser();
+        $plan = $this->createPlan(['price' => 500]);
+        $purchase = $this->createPendingPurchase($user, $plan);
+
+        $this->postJson(route('user.membership.card-purchases.qrph', ['purchase' => $purchase->id]))
+            ->assertOk();
+
+        Http::assertSent(static function (ClientRequest $request): bool {
+            if (!str_ends_with($request->url(), '/payment_intents')) {
+                return false;
+            }
+
+            return ($request->data()['data']['attributes']['amount'] ?? null) === 50000;
+        });
     }
 
     public function test_zero_total_acquire_debits_once_and_creates_active_membership_without_qr(): void
