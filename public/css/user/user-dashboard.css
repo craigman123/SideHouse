@@ -331,9 +331,9 @@
     display: grid;
     flex: 0 0 10px;
     place-items: center;
-    width: 20px;
+    width: 10px;
     min-width: 0;
-    height: 20px;
+    height: 10px;
     min-height: 0;
     padding: 0;
     border: 0;
