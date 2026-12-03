@@ -452,6 +452,7 @@
 .system-integrity-section {
     display: grid;
     align-content: start;
+    height: 100%;
     gap: var(--s3);
 }
 
