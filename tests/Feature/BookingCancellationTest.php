@@ -85,11 +85,11 @@ class BookingCancellationTest extends TestCase
         }
     }
 
-    public function test_staff_admin_and_owner_cannot_cancel_pending_booking_with_active_shared_hold(): void
+    public function test_staff_admin_and_owner_are_locked_out_of_pending_bookings_until_the_payment_hold_expires(): void
     {
         Queue::fake();
         $customer = $this->user('user');
-        $staff = $this->user('staff', ['bookings.cancel']);
+        $staff = $this->user('staff', ['bookings.cancel', 'bookings.edit']);
         $admin = $this->user('admin');
         $owner = $this->user('owner');
         $wallet = CreditWallet::query()->create([
@@ -121,6 +121,7 @@ class BookingCancellationTest extends TestCase
             'amount' => 200,
             'given_used' => 100,
             'cash_due' => 100,
+            'expires_at' => now()->addMinutes(15),
         ]);
         $sibling = $this->booking([
             'user_id' => $customer->user_id,
@@ -133,15 +134,48 @@ class BookingCancellationTest extends TestCase
         $holdBefore = $hold->fresh()->getAttributes();
 
         foreach ([$staff, $admin, $owner] as $actor) {
+            $message = "Awaiting payment. This booking is locked until it's paid or the hold expires at May 15, 2030 10:15 AM.";
             $this->postAs($actor, $this->cancelUri($actor, $target))
                 ->assertUnprocessable()
-                ->assertJsonPath(
-                    'message',
-                    'This pending booking has an active credit hold and cannot be cancelled individually.',
-                );
+                ->assertJsonPath('message', $message);
+            $this->patchAs($actor, $this->bookingUri($actor, $target), [
+                'contact_number' => '09179998888',
+            ])->assertUnprocessable()->assertJsonPath('message', $message);
+            $this->patchAs($actor, $this->bookingUri($actor, $target), [
+                'amount' => 300,
+            ])->assertUnprocessable()->assertJsonPath('message', $message);
+            $this->patchAs($actor, $this->bookingUri($actor, $target), [
+                'status' => 'paid',
+            ])->assertUnprocessable()->assertJsonPath('message', $message);
+            $this->patchAs($actor, $this->bookingUri($actor, $target), [
+                'date' => '2030-05-16',
+                'start_time' => '13:00',
+                'end_time' => '14:00',
+                'dry_run' => true,
+            ])->assertUnprocessable()->assertJsonPath('message', $message);
+            $this->patchAs($actor, $this->bookingUri($actor, $target), [
+                'date' => '2030-05-16',
+                'start_time' => '13:00',
+                'end_time' => '14:00',
+            ])->assertUnprocessable()->assertJsonPath('message', $message);
+        }
+
+        $target->expires_at = now()->subSecond();
+        $target->save();
+        foreach ([$staff, $admin, $owner] as $index => $actor) {
+            $date = '2030-05-'.(18 + $index);
+            $this->patchAs($actor, $this->bookingUri($actor, $target), [
+                'contact_number' => '09179998888',
+            ])->assertOk();
+            $this->patchAs($actor, $this->bookingUri($actor, $target), [
+                'date' => $date,
+                'start_time' => '13:00',
+                'end_time' => '14:00',
+            ])->assertOk();
         }
 
         $this->assertSame('pending', $target->fresh()->status);
+        $this->assertSame('2030-05-20', $target->fresh()->date->toDateString());
         $this->assertSame('pending', $sibling->fresh()->status);
         $this->assertSame(0, $wallet->fresh()->given_balance);
         $this->assertSame(0, $wallet->fresh()->reserved_balance);
@@ -149,6 +183,77 @@ class BookingCancellationTest extends TestCase
         $this->assertSame('held', $reference->fresh()->credit_status);
         $this->assertSame(0, ActivityLog::query()->where('action', 'booking.cancelled')->count());
         Queue::assertNothingPushed();
+    }
+
+    public function test_expired_pending_holds_can_be_cancelled_by_staff_admin_and_owner(): void
+    {
+        Queue::fake();
+        $actors = [
+            $this->user('staff', ['bookings.cancel']),
+            $this->user('admin'),
+            $this->user('owner'),
+        ];
+
+        foreach ($actors as $actor) {
+            $customer = $this->user('user');
+            $wallet = CreditWallet::query()->create([
+                'user_id' => $customer->user_id,
+                'given_balance' => 0,
+                'reserved_balance' => 0,
+            ]);
+            $reference = $this->paymentReference($customer, [
+                'credit_status' => 'held',
+                'credit_held_at' => now()->subMinutes(20),
+            ]);
+            CreditPaymentHold::query()->create([
+                'payment_reference_id' => $reference->id,
+                'user_id' => $customer->user_id,
+                'given_held' => 0,
+                'reserved_held' => 0,
+                'status' => 'held',
+                'held_at' => now()->subMinutes(20),
+            ]);
+            $booking = $this->booking([
+                'payment_reference_id' => $reference->id,
+                'expires_at' => now()->subSecond(),
+            ]);
+
+            $this->postAs($actor, $this->cancelUri($actor, $booking))->assertOk();
+            $this->assertSame('cancelled', $booking->fresh()->status);
+            $this->assertSame('released', $reference->fresh()->credit_status);
+            $this->assertSame(0, $wallet->fresh()->given_balance);
+            $this->assertSame(0, $wallet->fresh()->reserved_balance);
+        }
+    }
+
+    public function test_customer_can_self_cancel_a_pending_booking_during_its_payment_hold(): void
+    {
+        Queue::fake();
+        $customer = $this->user('user');
+        $booking = $this->booking([
+            'user_id' => $customer->user_id,
+            'expires_at' => now()->addMinutes(15),
+        ]);
+
+        $this->postAs($customer, route('user.bookings.cancel', ['booking' => $booking->id]))->assertOk();
+
+        $this->assertSame('cancelled', $booking->fresh()->status);
+    }
+
+    public function test_paid_booking_is_not_locked_by_a_future_expiry_timestamp(): void
+    {
+        $admin = $this->user('admin');
+        $booking = $this->booking([
+            'status' => 'paid',
+            'expires_at' => now()->addMinutes(15),
+        ]);
+
+        $this->patchAs($admin, $this->bookingUri($admin, $booking), [
+            'contact_number' => '09179998888',
+        ])->assertOk();
+
+        $this->assertSame('paid', $booking->fresh()->status);
+        $this->assertSame('09179998888', $booking->fresh()->contact_number);
     }
 
     public function test_staff_cannot_cancel_ended_bookings_but_admin_and_owner_can(): void
@@ -398,11 +503,13 @@ class BookingCancellationTest extends TestCase
             'payment_reference_id' => $reference->id,
             'poll_token' => 'guest-cancel-token',
             'email' => 'guest-cancel@example.test',
+            'expires_at' => now()->addMinutes(15),
         ]);
         $second = $this->booking([
             'payment_reference_id' => $reference->id,
             'date' => '2030-05-17',
             'email' => 'guest-cancel@example.test',
+            'expires_at' => now()->addMinutes(15),
         ]);
         $url = '/guest/bookings/'.$first->id.'/cancel-all';
 
@@ -620,5 +727,30 @@ class BookingCancellationTest extends TestCase
             : '';
 
         return $prefix.'/admin/bookings/'.$booking->id.'/cancel';
+    }
+
+    private function bookingUri(User $actor, Booking $booking): string
+    {
+        $prefix = config('auth.multi_guard') && in_array($actor->role, ['owner', 'staff'], true)
+            ? '/'.$actor->role
+            : '';
+
+        return $prefix.'/admin/bookings/'.$booking->id;
+    }
+
+    private function patchAs(User $actor, string $url, array $payload = []): TestResponse
+    {
+        $guard = config('auth.multi_guard')
+            ? ($actor->role === 'user' ? 'customer' : $actor->role)
+            : null;
+        $sessionGuard = config('auth.multi_guard') ? $guard : null;
+        $this->actingAs($actor, $guard)->withSession([
+            GuardSessionState::key('mfa_passed_at', $sessionGuard) => now()->timestamp,
+            GuardSessionState::key('mfa_passed_user_id', $sessionGuard) => $actor->user_id,
+            GuardSessionState::key('access_version_user_id', $sessionGuard) => $actor->user_id,
+            GuardSessionState::key('access_version', $sessionGuard) => 1,
+        ]);
+
+        return $this->patchJson($url, $payload);
     }
 }

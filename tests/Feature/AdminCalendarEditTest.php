@@ -599,6 +599,63 @@ class AdminCalendarEditTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('block_date');
     }
 
+    public function test_closed_time_cannot_be_created_over_an_active_pending_payment_hold(): void
+    {
+        $this->freezeVenueTime('2030-05-15 08:00:00');
+        $holdExpiry = now()->addMinutes(15);
+        $this->booking([
+            'status' => 'pending',
+            'expires_at' => $holdExpiry,
+            'date' => '2030-05-15',
+            'start_time' => '09:00',
+            'end_time' => '11:00',
+        ]);
+
+        $this->postJson('/admin/blocks', [
+            'court_id' => $this->court->id,
+            'type' => 'closed',
+            'title' => 'Court unavailable',
+            'block_date' => '2030-05-15',
+            'start_time' => '09:00',
+            'end_time' => '10:00',
+        ])->assertUnprocessable()
+            ->assertJsonPath(
+                'message',
+                "Awaiting payment. This booking is locked until it's paid or the hold expires at "
+                    .$holdExpiry->timezone('Asia/Manila')->format('M j, Y g:i A').'.',
+            );
+
+        $this->assertDatabaseCount('court_blocks', 0);
+    }
+
+    public function test_move_quote_cannot_overlap_a_slot_based_active_pending_payment_hold(): void
+    {
+        $this->freezeVenueTime('2030-05-15 08:00:00');
+        $holdExpiry = now()->addMinutes(15);
+        $this->booking([
+            'status' => 'pending',
+            'expires_at' => $holdExpiry,
+            'date' => '2030-05-16',
+            'start_time' => '09:00',
+            'end_time' => '11:00',
+        ]);
+        $moving = $this->booking(['date' => '2030-05-15']);
+
+        $this->patchJson("/admin/bookings/{$moving->id}", [
+            'date' => '2030-05-16',
+            'start_time' => '09:00',
+            'end_time' => '11:00',
+            'dry_run' => true,
+        ])->assertUnprocessable()
+            ->assertJsonPath(
+                'message',
+                "Awaiting payment. This booking is locked until it's paid or the hold expires at "
+                    .$holdExpiry->timezone('Asia/Manila')->format('M j, Y g:i A').'.',
+            );
+
+        $this->assertSame('2030-05-15', $moving->fresh()->date->toDateString());
+    }
+
     public function test_block_date_boundary_uses_manila_when_utc_is_already_next_day(): void
     {
         $this->freezeVenueTime('2026-11-22 15:30:00', 'UTC');

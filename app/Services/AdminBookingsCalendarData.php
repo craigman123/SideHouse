@@ -42,6 +42,9 @@ class AdminBookingsCalendarData
                 'start' => substr((string) $booking->start_time, 0, 5),
                 'end' => substr((string) $booking->end_time, 0, 5),
                 'status' => $booking->status,
+                'hold_expires_at' => $booking->status === 'pending'
+                    ? $booking->expires_at?->toIso8601String()
+                    : null,
                 'source' => $booking->source,
                 'qr_paid' => $booking->payment_method === 'qrph' || $booking->payment_intent_id !== null || $booking->payment_reference_id !== null,
                 'payment_summary' => $booking->paymentSummaryForCalendar(),

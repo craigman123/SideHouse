@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\Booking;
 use App\Models\CourtBlock;
-use App\Models\CreditPaymentHold;
 use App\Models\PaymentReference;
 use App\Models\User;
 use App\Support\ActivityLogger;
@@ -40,16 +39,13 @@ class BookingCancellationService
             }
 
             $role = $this->normalizeRole($actorRole);
-            if ($locked->status === 'pending' && $paymentReference && in_array($role, ['staff', 'admin', 'owner'], true)) {
-                $activeHold = CreditPaymentHold::query()
-                    ->where('payment_reference_id', $paymentReference->id)
-                    ->where('status', 'held')
-                    ->lockForUpdate()
-                    ->first();
-
-                if ($activeHold) {
-                    return ['status' => 'active_payment_hold'];
-                }
+            $activePaymentHolds = app(ActivePaymentHoldService::class);
+            if (in_array($role, ['staff', 'admin', 'owner'], true)
+                && $activePaymentHolds->isActive($locked)) {
+                return [
+                    'status' => 'active_payment_hold',
+                    'message' => $activePaymentHolds->message($locked),
+                ];
             }
 
             if ($role === 'customer' && $locked->date->toDateString() < now('Asia/Manila')->toDateString()) {

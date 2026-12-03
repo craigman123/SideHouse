@@ -7,6 +7,7 @@ use App\Models\Court;
 use App\Models\WeeklyCourtClosure;
 use App\Services\UserAccessService;
 use App\Services\WeeklyCourtClosureService;
+use App\Services\ActivePaymentHoldService;
 use App\Support\ActivityLogger;
 use App\Support\BookingHours;
 use Carbon\CarbonImmutable;
@@ -44,7 +45,12 @@ class SpecificDateClosureController extends Controller
         ]);
     }
 
-    public function store(Request $request, UserAccessService $access, WeeklyCourtClosureService $closures): JsonResponse
+    public function store(
+        Request $request,
+        UserAccessService $access,
+        WeeklyCourtClosureService $closures,
+        ActivePaymentHoldService $activePaymentHolds,
+    ): JsonResponse
     {
         $this->authorizeManage($request, $access);
         $validated = $request->validate([
@@ -59,8 +65,16 @@ class SpecificDateClosureController extends Controller
         [$start, $end] = $closures->validateHoursForWeekdays($weekdays, $validated['start_time'], $validated['end_time']);
         $courtId = filled($validated['court_id'] ?? null) ? (int) $validated['court_id'] : null;
         $reason = trim((string) ($validated['reason'] ?? '')) ?: null;
-        $result = DB::transaction(function () use ($closures, $weekdays, $start, $end, $courtId, $validated, $reason, $request) {
+        $result = DB::transaction(function () use ($closures, $activePaymentHolds, $weekdays, $start, $end, $courtId, $validated, $reason, $request) {
             $closures->lockCourts($courtId);
+            if ($hold = $activePaymentHolds->firstForWeeklyWindow(
+                $weekdays,
+                $validated['start_time'],
+                $validated['end_time'],
+                $courtId,
+            )) {
+                return ['active_hold' => $hold];
+            }
             if ($conflict = $closures->overlappingRule($weekdays, $start, $end, $courtId)) {
                 throw ValidationException::withMessages(['weekdays' => 'This overlaps an active weekly closure for '.($conflict->court?->name ?? 'all courts').' on '.CarbonImmutable::parse('2024-01-07')->addDays($conflict->weekday)->format('l').'.']);
             }
@@ -83,10 +97,20 @@ class SpecificDateClosureController extends Controller
             ];
         });
 
+        if (isset($result['active_hold'])) {
+            return response()->json(['message' => $activePaymentHolds->message($result['active_hold'])], 422);
+        }
+
         return response()->json(['message' => 'Weekly closure added.', 'created' => count($result['records']), 'warnings' => $result['warnings'], 'closures' => $this->listRules($closures)], 201);
     }
 
-    public function update(Request $request, WeeklyCourtClosure $closure, UserAccessService $access, WeeklyCourtClosureService $closures): JsonResponse
+    public function update(
+        Request $request,
+        WeeklyCourtClosure $closure,
+        UserAccessService $access,
+        WeeklyCourtClosureService $closures,
+        ActivePaymentHoldService $activePaymentHolds,
+    ): JsonResponse
     {
         $this->authorizeManage($request, $access);
         $validated = $request->validate([
@@ -99,12 +123,24 @@ class SpecificDateClosureController extends Controller
         [$start, $end] = $closures->validateHoursForWeekdays($weekdays, $validated['start_time'], $validated['end_time']);
         $courtId = filled($validated['court_id'] ?? null) ? (int) $validated['court_id'] : null;
         $reason = trim((string) ($validated['reason'] ?? '')) ?: null;
-        $updated = DB::transaction(function () use ($request, $closure, $closures, $validated, $weekdays, $start, $end, $courtId, $reason) {
+        $updated = DB::transaction(function () use ($request, $closure, $closures, $activePaymentHolds, $validated, $weekdays, $start, $end, $courtId, $reason) {
             $locked = WeeklyCourtClosure::query()->whereKey($closure->id)->lockForUpdate()->firstOrFail();
             $ids = array_values(array_unique(array_filter([$locked->court_id, $courtId])));
             sort($ids);
             if ($locked->court_id === null || $courtId === null) $closures->lockCourts(null);
             elseif ($ids) Court::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id']);
+            $scheduleChanged = (int) $locked->weekday !== (int) $validated['weekday']
+                || $locked->court_id !== $courtId
+                || substr((string) $locked->start_time, 0, 5) !== $validated['start_time']
+                || substr((string) $locked->end_time, 0, 5) !== $validated['end_time'];
+            if ($scheduleChanged && ($hold = $activePaymentHolds->firstForWeeklyWindow(
+                $weekdays,
+                $validated['start_time'],
+                $validated['end_time'],
+                $courtId,
+            ))) {
+                return ['active_hold' => $hold];
+            }
             if ($conflict = $closures->overlappingRule($weekdays, $start, $end, $courtId, (int) $locked->id)) {
                 throw ValidationException::withMessages(['weekday' => 'This overlaps an active weekly closure for '.($conflict->court?->name ?? 'all courts').'.']);
             }
@@ -116,6 +152,9 @@ class SpecificDateClosureController extends Controller
             ]);
             return $locked;
         });
+        if (is_array($updated) && isset($updated['active_hold'])) {
+            return response()->json(['message' => $activePaymentHolds->message($updated['active_hold'])], 422);
+        }
         $warnings = $closures->upcomingBookingWarnings([(int) $updated->weekday], substr((string) $updated->start_time, 0, 5), substr((string) $updated->end_time, 0, 5), $updated->court_id ? (int) $updated->court_id : null);
         return response()->json(['message' => 'Weekly closure updated.', 'warnings' => $warnings, 'closures' => $this->listRules($closures)]);
     }

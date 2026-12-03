@@ -368,6 +368,7 @@
     const moveSequences = new Map();
     const etags = new Map();
     let pollTimer = null;
+    let holdExpiryTimer = null;
     let pollDelay = 45000;
     let authReloadPrompted = false;
     let activeDragKey = null;
@@ -492,6 +493,7 @@
             });
             if (response.status === 304) {
                 updateVenueClock(response.headers.get('X-Venue-Date'), response.headers.get('X-Venue-Time'));
+                scheduleHoldExpiryRefresh();
                 pollDelay = 45000;
                 setSyncState('');
                 return true;
@@ -514,6 +516,7 @@
                 incoming.businessSettings?.server_time || response.headers.get('X-Venue-Time') || incoming.server_time);
             const changedDates = mergeCalendarRange(incoming, from, to);
             affectedCalendarDates = changedDates.length ? changedDates : null;
+            scheduleHoldExpiryRefresh();
             const etag = response.headers.get('ETag');
             if (etag) etags.set(key, etag);
             rangeCache.push({ from, to });
@@ -754,9 +757,65 @@
     const samePosition = (a, b) => a && b && a.date === b.date && a.start === b.start && a.end === b.end
         && String(a.court_id ?? '') === String(b.court_id ?? '');
     const moveList = (kind) => kind === 'block' ? blocks : bookings;
+    const venueNow = () => Number.isFinite(venueTimeBase)
+        ? venueTimeBase + (performance.now() - venuePerfBase)
+        : Date.now();
+    const holdExpiryMs = (booking) => {
+        const value = Date.parse(booking?.hold_expires_at || '');
+        return Number.isFinite(value) ? value : null;
+    };
+    const isPendingPaymentLocked = (booking) => booking?.status === 'pending'
+        && holdExpiryMs(booking) !== null
+        && holdExpiryMs(booking) > venueNow();
+    const holdTimeLeft = (booking) => {
+        const expiresAt = holdExpiryMs(booking);
+        if (expiresAt === null) return '';
+        const remaining = expiresAt - venueNow();
+        return remaining > 0 ? `${Math.ceil(remaining / 60000)} min left` : '';
+    };
+    const holdExpiresLabel = (booking) => {
+        const expiresAt = holdExpiryMs(booking);
+        if (expiresAt === null) return '';
+        return new Intl.DateTimeFormat('en-PH', {
+            timeZone: 'Asia/Manila',
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+        }).format(new Date(expiresAt));
+    };
+    const paymentHoldMessage = (booking) => {
+        const expiresAt = holdExpiresLabel(booking);
+        return `Awaiting payment. This booking is locked until it's paid or the hold expires at ${expiresAt}.`;
+    };
     const isMovableCalendarItem = (kind, item) => kind === 'booking'
-        ? !['cancelled', 'expired'].includes(item?.status)
+        ? !['cancelled', 'expired'].includes(item?.status) && !isPendingPaymentLocked(item)
         : Boolean(item && item.source !== 'weekly_closure' && item.type === 'open_play');
+    const refreshHoldDisplay = () => {
+        if (document.visibilityState === 'visible') {
+            renderCalendar();
+            if (selectedBooking && !blockModal.hidden && !bookingDetailsPanel.hidden) {
+                selectedBooking = bookings.find((item) => String(item.id) === String(selectedBooking.id)) || selectedBooking;
+                updateBookingHoldControls(selectedBooking);
+            }
+        }
+        scheduleHoldExpiryRefresh();
+    };
+    const scheduleHoldExpiryRefresh = () => {
+        if (holdExpiryTimer) window.clearTimeout(holdExpiryTimer);
+        const nextExpiry = bookings.map(holdExpiryMs)
+            .filter((expiry) => expiry !== null && expiry > venueNow())
+            .sort((left, right) => left - right)[0];
+        if (nextExpiry === undefined) return;
+        holdExpiryTimer = window.setTimeout(refreshHoldDisplay, Math.max(0, nextExpiry - venueNow() + 50));
+    };
+    window.setInterval(() => {
+        if (document.visibilityState === 'visible'
+            && bookings.some(isPendingPaymentLocked)) {
+            refreshHoldDisplay();
+        }
+    }, 30000);
     const applyMovedBookings = (movedBookings = []) => {
         const changedDates = [];
         movedBookings.forEach((moved) => {
@@ -1455,6 +1514,28 @@
         form.elements.type.focus();
     };
 
+    const updateBookingHoldControls = (booking) => {
+        const holdLocked = isPendingPaymentLocked(booking);
+        const statusLabel = holdLocked
+            ? `Awaiting payment · ${holdTimeLeft(booking)}`
+            : booking.status;
+        const courtLabel = courts.find((court) => Number(court.id) === Number(booking.court_id))?.name || booking.court || 'Court';
+        document.getElementById('courtBookingDetailsMeta').textContent =
+            `${booking.source === 'walk_in' ? 'Walk-in · ' : ''}${courtLabel} · ${formatDate(booking.date)} · ${booking.start}–${booking.end} · ${statusLabel}`;
+        const message = document.getElementById('courtBookingDetailsMessage');
+        if (message) message.textContent = holdLocked ? paymentHoldMessage(booking) : '';
+
+        const editButton = document.getElementById('courtBookingEditOpen');
+        const canEdit = hasPermission('bookings.edit') && !holdLocked;
+        editButton.hidden = !canEdit;
+        editButton.disabled = !canEdit;
+
+        const cancelButton = document.getElementById('courtBookingCancelOpen');
+        const canCancel = hasPermission('bookings.cancel') && !holdLocked;
+        cancelButton.hidden = !canCancel;
+        cancelButton.disabled = !canCancel;
+    };
+
     const openBookingDetails = (booking) => {
         booking = bookings.find((item) => String(item.id) === String(booking.id)) || booking;
         if (selectedBlock) protectedItems.delete(`block:${selectedBlock.id}`);
@@ -1465,19 +1546,10 @@
         document.getElementById('courtBookingDetailsTitle').textContent = booking.customer || 'Booking details';
         const bookingPast = itemIsPast('booking', booking);
         document.getElementById('courtBookingPastNote').hidden = !bookingPast;
-        const courtLabel = courts.find((court) => Number(court.id) === Number(booking.court_id))?.name || booking.court || 'Court';
-        document.getElementById('courtBookingDetailsMeta').textContent =
-            `${booking.source === 'walk_in' ? 'Walk-in · ' : ''}${courtLabel} · ${formatDate(booking.date)} · ${booking.start}–${booking.end} · ${booking.status}`;
         const notes = document.getElementById('courtBookingDetailsNotes');
         notes.textContent = booking.notes || '';
         notes.hidden = !booking.notes;
-        document.getElementById('courtBookingDetailsMessage').textContent = '';
-        const editBookingButton = document.getElementById('courtBookingEditOpen');
-        editBookingButton.hidden = !hasPermission('bookings.edit');
-        editBookingButton.disabled = !hasPermission('bookings.edit');
-        const cancelBookingButton = document.getElementById('courtBookingCancelOpen');
-        cancelBookingButton.hidden = !hasPermission('bookings.cancel');
-        cancelBookingButton.disabled = !hasPermission('bookings.cancel');
+        updateBookingHoldControls(booking);
         showModalPanel(panel, 'courtBookingDetailsTitle');
         blockModal.hidden = false;
         document.getElementById('courtBookingDetailsClose').focus();
@@ -1486,6 +1558,11 @@
     const openBookingEdit = () => {
         if (!selectedBooking || !hasPermission('bookings.edit')) return;
         const booking = bookings.find((item) => String(item.id) === String(selectedBooking.id)) || selectedBooking;
+        if (isPendingPaymentLocked(booking)) {
+            notify(paymentHoldMessage(booking), 'error');
+            updateBookingHoldControls(booking);
+            return;
+        }
         selectedBooking = booking;
         const form = document.getElementById('courtBookingEditForm');
         fillCourtOptions(form.elements.court_id);
@@ -1536,6 +1613,11 @@
 
     const openBookingCancelConfirmation = () => {
         if (!selectedBooking || !hasPermission('bookings.cancel') || savingBlock) return;
+        if (isPendingPaymentLocked(selectedBooking)) {
+            notify(paymentHoldMessage(selectedBooking), 'error');
+            updateBookingHoldControls(selectedBooking);
+            return;
+        }
         const court = courts.find((item) => Number(item.id) === Number(selectedBooking.court_id));
         bookingCancelOpener = document.getElementById('courtBookingCancelOpen');
         bookingCancelDetails.textContent =
@@ -2426,7 +2508,8 @@
 
     const makeEvent = (booking, window) => {
         const event = document.createElement('article');
-        event.className = `court-board-event status-${booking.status}`;
+        const awaitingPayment = isPendingPaymentLocked(booking);
+        event.className = `court-board-event status-${booking.status}${awaitingPayment ? ' is-awaiting-payment' : ''}`;
 
         const time = document.createElement('span');
         time.className = 'court-board-event-time';
@@ -2440,7 +2523,9 @@
         meta.className = 'court-board-event-meta';
         const status = document.createElement('span');
         status.className = 'court-board-event-status';
-        status.textContent = booking.status;
+        status.textContent = awaitingPayment
+            ? `Awaiting payment · ${holdTimeLeft(booking)}`
+            : booking.status;
         meta.append(status);
 
         const equipment = (booking.equipment || [])
@@ -3586,13 +3671,18 @@
 
                 const colors = STATUS_COLORS[booking.status] || STATUS_COLORS.paid;
                 const accentColor = LANE_ACCENTS[index % LANE_ACCENTS.length];
+                const awaitingPayment = isPendingPaymentLocked(booking);
+                const holdLabel = awaitingPayment
+                    ? `Awaiting payment · ${holdTimeLeft(booking)}`
+                    : booking.status;
 
                 const bar = document.createElement('button');
                 bar.type = 'button';
-                bar.className = `court-month-bar status-${booking.status}${booking._saving ? ' is-saving' : ''}`;
+                bar.className = `court-month-bar status-${booking.status}${awaitingPayment ? ' is-awaiting-payment' : ''}${booking._saving ? ' is-saving' : ''}`;
                 if (isMovableCalendarItem('booking', booking)) bar.classList.add('is-calendar-movable');
                 bar.dataset.calendarKind = 'booking';
                 bar.dataset.calendarId = String(booking.id);
+                if (awaitingPayment) bar.setAttribute('aria-disabled', 'true');
                 bar.style.cssText = `
                     position: absolute;
                     top: ${topPx}px;
@@ -3623,8 +3713,10 @@
                 );
                 const court = courtNameFor(booking);
                 const walkIn = booking.source === 'walk_in';
-                const fullInfo = [walkIn ? 'Walk-in' : 'Booking', customer, formatDate(booking.date), time, court, booking.status, booking.payment_method || ''].filter(Boolean).join(' · ');
-                const content = appendCalendarContent(bar, { title: customer, time, lines: [customer, time, court, booking.status], fullInfo });
+                const fullInfo = [walkIn ? 'Walk-in' : 'Booking', customer, formatDate(booking.date), time, court, holdLabel, booking.payment_method || ''].filter(Boolean).join(' · ');
+                const content = appendCalendarContent(bar, { title: customer, time, lines: [customer, time, court, holdLabel], fullInfo });
+                bar.title = fullInfo;
+                bar.setAttribute('aria-label', fullInfo);
                 const payment = document.createElement('span');
                 payment.className = `calendar-payment-marker payment-${String(booking.status || '').replace(/[^a-z0-9_-]/gi, '')}`;
                 payment.setAttribute('aria-hidden', 'true');
@@ -4218,7 +4310,11 @@
             void loadVisibleRangeThenRender('board', { from: dateInput.value, to: dateInput.value }, renderBoard).then(schedulePoll);
         });
     });
-    document.addEventListener('visibilitychange', schedulePoll);
+    document.addEventListener('visibilitychange', () => {
+        schedulePoll();
+        if (document.visibilityState === 'visible') refreshHoldDisplay();
+        else scheduleHoldExpiryRefresh();
+    });
     blockModal.addEventListener('transitionend', schedulePoll);
 
     const initialToday = venueToday;
@@ -4226,6 +4322,7 @@
     initialEnd.setMonth(initialEnd.getMonth() + 6);
     rangeCache.push({ from: addDays(initialToday, -1), to: toDateValue(initialEnd) });
     calendarInitializationComplete = true;
+    scheduleHoldExpiryRefresh();
     if (initialView === 'week') {
         void loadVisibleRangeThenRender('week', currentVisibleRange(), renderWeek).then(() => {
             openPlayHighlightReady = true;
