@@ -67,9 +67,13 @@
                 <svg class="sidebar-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>
                 <span>Profile</span>
             </a>
-            <a href="notifications" class="{{ request()->is('notifications') ? 'active' : '' }}" @if (request()->is('notifications')) aria-current="page" @endif aria-label="Notifications" title="Notifications">
+            <a href="{{ route('user.notifications.index') }}" class="{{ request()->routeIs('user.notifications.index') ? 'active' : '' }}" @if (request()->routeIs('user.notifications.index')) aria-current="page" @endif aria-label="Notifications" title="Notifications">
                 <svg class="sidebar-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
                 <span>Notifications</span>
+            </a>
+            <a href="{{ route('user.announcements.index') }}" class="{{ request()->routeIs('user.announcements.*') ? 'active' : '' }}" @if (request()->routeIs('user.announcements.*')) aria-current="page" @endif aria-label="Announcements" title="Announcements">
+                <svg class="sidebar-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11v2a2 2 0 0 0 2 2h2l9 5V4l-9 5H5a2 2 0 0 0-2 2Z"/><path d="M7 15l2 6M19 9a4 4 0 0 1 0 6"/></svg>
+                <span>Announcements</span>
             </a>
 
             <label class="nav-label">Memberships</label>

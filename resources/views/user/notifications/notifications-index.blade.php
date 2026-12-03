@@ -1,7 +1,8 @@
 @extends('layouts.user')
 
-@section('title', 'Notifications | Side House')
-@section('page-title', 'Notifications')
+@php($isAnnouncementsPage = $isAnnouncementsPage ?? false)
+@section('title', $isAnnouncementsPage ? 'Announcements | Side House' : 'Notifications | Side House')
+@section('page-title', $isAnnouncementsPage ? 'Announcements' : 'Notifications')
 @section('page-class', 'user-notifications-page')
 
 @push('styles')
@@ -20,11 +21,16 @@
     <div class="notifications-page">
         <div class="notifications-header">
             <div class="notifications-heading">
-                <h2 class="notifications-title">Stay <span>informed</span></h2>
-                <p class="notifications-subtitle">Updates about your bookings and account.</p>
+                @if ($isAnnouncementsPage)
+                    <h2 class="notifications-title"><span>Announcements</span></h2>
+                    <p class="notifications-subtitle">News and updates from Side House.</p>
+                @else
+                    <h2 class="notifications-title">Stay <span>informed</span></h2>
+                    <p class="notifications-subtitle">Updates about your bookings and account.</p>
+                @endif
             </div>
             @if ($notifications->total() > 0)
-                <form method="POST" action="{{ route('user.notifications.mark-all-read') }}" class="notifications-mark-all-form">
+                <form method="POST" action="{{ $isAnnouncementsPage ? route('user.announcements.mark-all-read') : route('user.notifications.mark-all-read') }}" class="notifications-mark-all-form">
                     @csrf
                     <button type="submit" class="btn btn-secondary btn-sm">Mark all as read</button>
                 </form>
@@ -41,17 +47,22 @@
         @if ($notifications->isEmpty())
             <div class="notifications-empty">
                 <svg class="notifications-empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
-                <h3>You're all caught up</h3>
-                <p>There are no notifications to show right now.</p>
-                <a href="{{ route('book.index') }}" class="notifications-book-link">Book a court</a>
+                @if ($isAnnouncementsPage)
+                    <h3>No announcements yet</h3>
+                    <p>There are no venue announcements to show right now.</p>
+                @else
+                    <h3>You're all caught up</h3>
+                    <p>There are no notifications to show right now.</p>
+                    <a href="{{ route('book.index') }}" class="notifications-book-link">Book a court</a>
+                @endif
             </div>
         @else
-            <div class="notifications-filters" role="group" aria-label="Filter notifications">
+            <div class="notifications-filters" role="group" aria-label="{{ $isAnnouncementsPage ? 'Filter announcements' : 'Filter notifications' }}">
                 <button type="button" class="notifications-filter is-active" data-notification-filter="all" aria-pressed="true">All</button>
                 <button type="button" class="notifications-filter" data-notification-filter="unread" aria-pressed="false">Unread</button>
             </div>
 
-            <p class="notifications-filter-empty" hidden>No unread notifications on this page.</p>
+            <p class="notifications-filter-empty" hidden>No unread {{ $isAnnouncementsPage ? 'announcements' : 'notifications' }} on this page.</p>
 
             <div class="notifications-loading" aria-live="polite" hidden>
                 <span class="visually-hidden">Loading notifications</span>

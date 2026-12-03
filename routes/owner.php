@@ -1,8 +1,9 @@
 <?php
 
-use App\Http\Controllers\Owner\OwnerPageController;
-use App\Http\Controllers\Admin\PrivilegedMfaController;
+use App\Http\Controllers\Admin\AnnouncementController;
 use App\Http\Controllers\Admin\MembershipPlanController;
+use App\Http\Controllers\Admin\PrivilegedMfaController;
+use App\Http\Controllers\Owner\OwnerPageController;
 use App\Http\Controllers\ProfilePasswordController;
 use Illuminate\Support\Facades\Route;
 
@@ -39,6 +40,15 @@ Route::middleware(['auth', 'owner.only', 'admin.mfa', 'throttle.admin-management
         Route::get('/customers', 'customers')->name('customers');
         Route::get('/user-access', 'userAccess')->middleware('can.access:user_access.manage')->name('user-access');
         Route::get('/announcements', 'announcements')->name('announcements');
+        Route::post('/announcements', [AnnouncementController::class, 'store'])
+            ->middleware('throttle:5,1,owner-announcements-store')
+            ->name('announcements.store');
+        Route::patch('/announcements/{announcement}/active', [AnnouncementController::class, 'setActive'])
+            ->middleware('throttle:20,1,owner-announcements-active')
+            ->name('announcements.active');
+        Route::delete('/announcements/{announcement}', [AnnouncementController::class, 'destroy'])
+            ->middleware('throttle:20,1,owner-announcements-delete')
+            ->name('announcements.destroy');
         Route::get('/reports', 'reports')->name('reports');
         Route::get('/activity-logs', 'activityLogs')->name('activity-logs');
     });

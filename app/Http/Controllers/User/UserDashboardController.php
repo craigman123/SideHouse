@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers\User;
 
+use App\Http\Controllers\Controller;
+use App\Models\Announcement;
 use App\Models\Booking;
 use App\Models\Court;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
-use App\Http\Controllers\Controller;
 
 class UserDashboardController extends Controller
 {
@@ -62,6 +63,17 @@ class UserDashboardController extends Controller
             ->orderBy('name')
             ->get();
 
+        $today = now('Asia/Manila')->toDateString();
+        $dashboardAnnouncements = Announcement::query()
+            ->where('type', 'absolute')
+            ->where('is_active', true)
+            ->whereIn('icon', Announcement::ICON_KEYS)
+            ->whereDate('start_date', '<=', $today)
+            ->whereDate('end_date', '>=', $today)
+            ->orderBy('start_date')
+            ->orderBy('id')
+            ->get();
+
         return view('user.user-dashboard', compact(
             'userName',
             'upcomingBookings',
@@ -70,6 +82,7 @@ class UserDashboardController extends Controller
             'nextBookingIso',
             'nextBookingEndIso',
             'courts',
+            'dashboardAnnouncements',
         ));
     }
 }

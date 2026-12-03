@@ -48,7 +48,33 @@ html.admin-layout-shell .announcements-page .announcement-field {
 }
 
 html.admin-layout-shell .announcements-page .announcement-field-error {
+    margin: 0;
+    color: var(--danger);
+    font-size: var(--font-size-small);
+}
+
+html.admin-layout-shell .announcements-page .announcement-field-error[hidden] {
     display: none;
+}
+
+html.admin-layout-shell .announcements-page .announcement-absolute-fields {
+    display: grid;
+    gap: var(--s2);
+    margin-bottom: var(--s5);
+    padding: var(--s4);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+}
+
+html.admin-layout-shell .announcements-page .announcement-absolute-fields[hidden] {
+    display: none;
+}
+
+html.admin-layout-shell .announcements-page .announcement-date-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s3);
 }
 
 html.admin-layout-shell .announcements-page .modal-box-sm {
@@ -141,7 +167,8 @@ html.admin-layout-shell .announcements-page .row-delete-btn:not(.btn-ghost-dange
 html.admin-layout-shell .announcements-page .btn:disabled,
 html.admin-layout-shell .announcements-page .btn-filter:disabled,
 html.admin-layout-shell .announcements-page .btn-danger:disabled,
-html.admin-layout-shell .announcements-page .row-delete-btn:not(.btn-ghost-danger):disabled {
+html.admin-layout-shell .announcements-page .row-delete-btn:not(.btn-ghost-danger):disabled,
+html.admin-layout-shell .announcements-page .announcement-active-toggle:disabled {
     opacity: 0.6;
     cursor: not-allowed;
 }
@@ -159,6 +186,8 @@ html.admin-layout-shell .announcements-page .filter-group label {
 }
 
 html.admin-layout-shell .announcements-page .filter-group input[type="text"],
+html.admin-layout-shell .announcements-page .filter-group input[type="date"],
+html.admin-layout-shell .announcements-page .filter-group select,
 html.admin-layout-shell .announcements-page .filter-group textarea {
     width: 100%;
     min-height: 48px;
@@ -176,19 +205,13 @@ html.admin-layout-shell .announcements-page .filter-group textarea {
 }
 
 html.admin-layout-shell .announcements-page .filter-group input:focus,
+html.admin-layout-shell .announcements-page .filter-group select:focus,
 html.admin-layout-shell .announcements-page .filter-group textarea:focus {
     border-color: var(--brand);
 }
 
 html.admin-layout-shell .announcements-page .field-invalid {
     border-color: var(--danger);
-}
-
-html.admin-layout-shell .announcements-page #titleError,
-html.admin-layout-shell .announcements-page #bodyError {
-    margin: 0;
-    color: var(--danger);
-    font-size: var(--font-size-small);
 }
 
 html.admin-layout-shell .announcements-page .modal-header h2 {
@@ -245,7 +268,7 @@ html.admin-layout-shell .announcements-page #noAnnouncementsMsg {
 
 html.admin-layout-shell .announcements-page .data-table {
     width: 100%;
-    min-width: 560px;
+    min-width: 900px;
     border-collapse: collapse;
     color: var(--text);
 }
@@ -273,18 +296,27 @@ html.admin-layout-shell .announcements-page .data-table tbody tr:hover {
     background: var(--surface-2);
 }
 
-html.admin-layout-shell .announcements-page .row-delete-btn {
+html.admin-layout-shell .announcements-page .row-delete-btn,
+html.admin-layout-shell .announcements-page .announcement-active-toggle {
     min-width: 44px;
     min-height: 44px;
     padding: var(--s2) var(--s3);
+    border: 1px solid var(--border);
     border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--text);
     font: inherit;
     font-weight: var(--font-weight-button);
     cursor: pointer;
 }
 
-html.admin-layout-shell .announcements-page :is(.btn, .btn-filter, .row-delete-btn, .modal-close):focus-visible,
-html.admin-layout-shell .announcements-page .filter-group :is(input, textarea):focus-visible,
+html.admin-layout-shell .announcements-page .announcement-active-toggle:hover {
+    border-color: var(--brand);
+    color: var(--brand-hover);
+}
+
+html.admin-layout-shell .announcements-page :is(.btn, .btn-filter, .row-delete-btn, .announcement-active-toggle, .modal-close):focus-visible,
+html.admin-layout-shell .announcements-page .filter-group :is(input, select, textarea):focus-visible,
 html.admin-layout-shell .announcements-page .announcement-pagination a:focus-visible {
     outline: 2px solid var(--brand-hover);
     outline-offset: 2px;
@@ -313,6 +345,10 @@ html.admin-layout-shell .announcements-page .toast-out {
     html.admin-layout-shell .announcements-page .announcement-form-actions > button,
     html.admin-layout-shell .announcements-page .announcement-confirm-actions > button {
         width: 100%;
+    }
+
+    html.admin-layout-shell .announcements-page .announcement-date-fields {
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 

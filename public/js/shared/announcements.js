@@ -1,31 +1,31 @@
 document.addEventListener('DOMContentLoaded', () => {
     const flash = document.getElementById('flash-data');
     const toastContainer = document.getElementById('toastContainer');
-
     const modal = document.getElementById('announcementModal');
     const openBtn = document.getElementById('openAnnouncementModal');
     const closeBtn = document.getElementById('closeAnnouncementModal');
     const cancelBtn = document.getElementById('cancelAnnouncementModal');
-
     const confirmModal = document.getElementById('confirmSendModal');
     const confirmSendBtn = document.getElementById('confirmSendBtn');
     const cancelSendConfirm = document.getElementById('cancelSendConfirm');
-
     const deleteModal = document.getElementById('confirmDeleteModal');
     const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
     const cancelDeleteConfirm = document.getElementById('cancelDeleteConfirm');
-
     const form = document.getElementById('announcementForm');
     const sendBtn = document.getElementById('sendAnnouncementBtn');
-    const titleInput = document.getElementById('title');
-    const bodyInput = document.getElementById('body');
-    const titleError = document.getElementById('titleError');
-    const bodyError = document.getElementById('bodyError');
+    const typeInput = document.getElementById('announcementType');
+    const absoluteFields = document.getElementById('absoluteAnnouncementFields');
     const storeUrl = form?.dataset.storeUrl;
+    const fieldErrors = {
+        title: document.getElementById('titleError'),
+        body: document.getElementById('bodyError'),
+        type: document.getElementById('typeError'),
+        icon: document.getElementById('iconError'),
+        start_date: document.getElementById('startDateError'),
+        end_date: document.getElementById('endDateError'),
+        is_active: document.getElementById('activeError'),
+    };
 
-    // Set by openDeleteConfirm() right before the modal opens, read by
-    // confirmDeleteBtn's click handler — simplest way to pass "which row"
-    // through a modal that's shared by every delete button in the table.
     let pendingDeleteUrl = null;
     let pendingDeleteRow = null;
 
@@ -39,7 +39,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!toastContainer) return;
         const toast = document.createElement('div');
         toast.className = `toast toast-${type}`;
-        toast.innerHTML = `<span class="toast-message"></span><button type="button" class="toast-close btn-ghost-danger" aria-label="Dismiss">&times;</button>`;
+        toast.innerHTML = '<span class="toast-message"></span><button type="button" class="toast-close btn-ghost-danger" aria-label="Dismiss">&times;</button>';
         toast.querySelector('.toast-message').textContent = message;
         toastContainer.appendChild(toast);
         const remove = () => { toast.classList.add('toast-out'); setTimeout(() => toast.remove(), 300); };
@@ -50,17 +50,29 @@ document.addEventListener('DOMContentLoaded', () => {
     if (flash?.dataset.success) showToast(flash.dataset.success, 'success');
 
     function clearErrors() {
-        [titleInput, bodyInput].forEach((el) => el.classList.remove('field-invalid'));
-        [titleError, bodyError].forEach((el) => { el.style.display = 'none'; el.textContent = ''; });
+        form?.querySelectorAll('.field-invalid').forEach((element) => element.classList.remove('field-invalid'));
+        Object.values(fieldErrors).forEach((element) => {
+            if (!element) return;
+            element.hidden = true;
+            element.textContent = '';
+        });
     }
 
-    // ---------- Compose modal ----------
+    function updateTypeFields() {
+        const absolute = typeInput.value === 'absolute';
+        absoluteFields.hidden = !absolute;
+        absoluteFields.querySelectorAll('[data-required-for-absolute]').forEach((element) => {
+            element.required = absolute;
+            element.disabled = !absolute;
+        });
+    }
 
     function openModal(reset = true) {
         clearErrors();
         if (reset) form.reset();
+        updateTypeFields();
         modal.classList.add('open');
-        titleInput.focus();
+        document.getElementById('title').focus();
     }
 
     function closeModal() {
@@ -70,28 +82,20 @@ document.addEventListener('DOMContentLoaded', () => {
     openBtn?.addEventListener('click', () => openModal(true));
     closeBtn?.addEventListener('click', closeModal);
     cancelBtn?.addEventListener('click', closeModal);
-    modal?.addEventListener('click', (e) => {
-        if (e.target === modal) closeModal();
+    typeInput?.addEventListener('change', updateTypeFields);
+    modal?.addEventListener('click', (event) => {
+        if (event.target === modal) closeModal();
     });
-
-    // ---------- Confirm-send modal ----------
-    // Stacked on top of the compose modal instead of a native confirm() —
-    // same overlay/box styling so it doesn't feel like a browser popup.
-
-    function openConfirm() {
-        confirmModal.classList.add('open');
-    }
+    updateTypeFields();
 
     function closeConfirm() {
         confirmModal.classList.remove('open');
     }
 
     cancelSendConfirm?.addEventListener('click', closeConfirm);
-    confirmModal?.addEventListener('click', (e) => {
-        if (e.target === confirmModal) closeConfirm();
+    confirmModal?.addEventListener('click', (event) => {
+        if (event.target === confirmModal) closeConfirm();
     });
-
-    // ---------- Confirm-delete modal ----------
 
     function openDeleteConfirm(url, row) {
         pendingDeleteUrl = url;
@@ -106,19 +110,49 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     cancelDeleteConfirm?.addEventListener('click', closeDeleteConfirm);
-    deleteModal?.addEventListener('click', (e) => {
-        if (e.target === deleteModal) closeDeleteConfirm();
+    deleteModal?.addEventListener('click', (event) => {
+        if (event.target === deleteModal) closeDeleteConfirm();
     });
 
-    // Delegated on the table body rather than bound per-button, so this
-    // keeps working for rows prependAnnouncement() adds later without
-    // needing to re-wire anything after a successful send.
-    document.getElementById('announcementsTableBody')?.addEventListener('click', (e) => {
-        const btn = e.target.closest('.row-delete-btn');
-        if (!btn) return;
+    const tableBody = document.getElementById('announcementsTableBody');
+    tableBody?.addEventListener('click', async (event) => {
+        const deleteButton = event.target.closest('.row-delete-btn');
+        if (deleteButton) {
+            openDeleteConfirm(deleteButton.dataset.deleteUrl, deleteButton.closest('tr'));
+            return;
+        }
 
-        const row = btn.closest('tr');
-        openDeleteConfirm(btn.dataset.deleteUrl, row);
+        const activeButton = event.target.closest('.announcement-active-toggle');
+        if (!activeButton) return;
+
+        const nextActive = activeButton.dataset.isActive !== '1';
+        activeButton.disabled = true;
+        try {
+            const response = await fetch(activeButton.dataset.toggleUrl, {
+                method: 'PATCH',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken(),
+                },
+                body: JSON.stringify({ is_active: nextActive }),
+            });
+            const data = await response.json();
+            if (!response.ok) {
+                showToast(data.message || 'Could not update this announcement.', 'error');
+                return;
+            }
+
+            activeButton.dataset.isActive = data.is_active ? '1' : '0';
+            activeButton.setAttribute('aria-pressed', data.is_active ? 'true' : 'false');
+            activeButton.textContent = data.is_active ? 'On' : 'Off';
+            showToast(data.message, 'success');
+        } catch (error) {
+            console.error(error);
+            showToast('Could not update this announcement. Please try again.', 'error');
+        } finally {
+            activeButton.disabled = false;
+        }
     });
 
     confirmDeleteBtn?.addEventListener('click', async () => {
@@ -126,111 +160,126 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const url = pendingDeleteUrl;
         const row = pendingDeleteRow;
-        const rowDeleteBtn = row.querySelector('.row-delete-btn');
-
+        const rowDeleteButton = row.querySelector('.row-delete-btn');
         closeDeleteConfirm();
         confirmDeleteBtn.disabled = true;
-        if (rowDeleteBtn) rowDeleteBtn.disabled = true;
+        if (rowDeleteButton) rowDeleteButton.disabled = true;
 
         try {
-            const res = await fetch(url, {
+            const response = await fetch(url, {
                 method: 'DELETE',
                 headers: {
                     Accept: 'application/json',
                     'X-CSRF-TOKEN': csrfToken(),
                 },
             });
+            const data = await response.json();
 
-            const data = await res.json().catch(() => ({}));
-
-            if (!res.ok) {
+            if (!response.ok) {
                 showToast(data.message || 'Could not delete this announcement.', 'error');
-                if (rowDeleteBtn) rowDeleteBtn.disabled = false;
+                if (rowDeleteButton) rowDeleteButton.disabled = false;
                 return;
             }
 
             row.remove();
             showToast(data.message || 'Announcement deleted.', 'success');
-
-            const tbody = document.getElementById('announcementsTableBody');
-            if (tbody && tbody.children.length === 0) {
-                document.getElementById('announcementsListWrap').innerHTML =
-                    '<p class="modal-text" id="noAnnouncementsMsg">No announcements have been sent yet.</p>';
+            if (tableBody && tableBody.children.length === 0) {
+                document.getElementById('announcementsListWrap').replaceChildren(
+                    Object.assign(document.createElement('p'), {
+                        className: 'modal-text',
+                        id: 'noAnnouncementsMsg',
+                        textContent: 'No announcements have been sent yet.',
+                    }),
+                );
             }
-        } catch (err) {
-            console.error(err);
-            showToast('Something went wrong. Please try again.', 'error');
-            if (rowDeleteBtn) rowDeleteBtn.disabled = false;
+        } catch (error) {
+            console.error(error);
+            showToast('Could not delete this announcement. Please try again.', 'error');
+            if (rowDeleteButton) rowDeleteButton.disabled = false;
         } finally {
             confirmDeleteBtn.disabled = false;
         }
     });
 
-    document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape') return;
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
         if (deleteModal?.classList.contains('open')) { closeDeleteConfirm(); return; }
         if (confirmModal?.classList.contains('open')) { closeConfirm(); return; }
         if (modal?.classList.contains('open')) closeModal();
     });
 
-    function prependAnnouncement(item) {
-        let table = document.getElementById('announcementsTable');
-
-        if (!table) {
-            document.getElementById('announcementsListWrap').innerHTML = `
-                <table class="data-table" style="width: 100%;" id="announcementsTable">
-                    <thead>
-                        <tr><th>Title</th><th>Message</th><th>Sent</th><th></th></tr>
-                    </thead>
-                    <tbody id="announcementsTableBody"></tbody>
-                </table>
-            `;
-            table = document.getElementById('announcementsTable');
-        }
-
-        const tbody = document.getElementById('announcementsTableBody');
-        const tr = document.createElement('tr');
-        tr.dataset.announcementId = item.id;
-
-        const titleTd = document.createElement('td');
-        const bodyTd = document.createElement('td');
-        const sentTd = document.createElement('td');
-        const actionsTd = document.createElement('td');
-
-        titleTd.textContent = item.title;
-        bodyTd.textContent = item.body.length > 80 ? `${item.body.slice(0, 80)}…` : item.body;
-        sentTd.textContent = item.created_at;
-
-        const deleteBtn = document.createElement('button');
-        deleteBtn.type = 'button';
-        deleteBtn.className = 'row-delete-btn btn-ghost-danger';
-        deleteBtn.dataset.deleteUrl = item.delete_url;
-        deleteBtn.setAttribute('aria-label', 'Delete announcement');
-        deleteBtn.textContent = 'Delete';
-        actionsTd.appendChild(deleteBtn);
-
-        tr.append(titleTd, bodyTd, sentTd, actionsTd);
-        tbody.prepend(tr);
+    function appendCell(row, value) {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        row.appendChild(cell);
+        return cell;
     }
 
-    // Submitting the form no longer sends anything directly — it just
-    // runs native validation, then opens the confirm modal. The actual
-    // POST happens when "Send to All Users" is clicked on that modal.
-    form?.addEventListener('submit', (e) => {
-        e.preventDefault();
+    function prependAnnouncement(item) {
+        let currentTableBody = document.getElementById('announcementsTableBody');
+        if (!currentTableBody) {
+            const table = document.createElement('table');
+            table.className = 'data-table';
+            table.id = 'announcementsTable';
+            const head = table.createTHead().insertRow();
+            ['Type', 'Title', 'Message', 'Dashboard schedule', 'Status', 'Sent', ''].forEach((label) => {
+                const heading = document.createElement('th');
+                heading.textContent = label;
+                head.appendChild(heading);
+            });
+            currentTableBody = table.createTBody();
+            currentTableBody.id = 'announcementsTableBody';
+            document.getElementById('announcementsListWrap').replaceChildren(table);
+        }
+
+        const row = currentTableBody.insertRow(0);
+        row.dataset.announcementId = item.id;
+        appendCell(row, item.type === 'absolute' ? 'Absolute' : 'Minimal');
+        appendCell(row, item.title);
+        appendCell(row, item.body.length > 80 ? `${item.body.slice(0, 80)}…` : item.body);
+        appendCell(row, item.type === 'absolute' ? `${item.start_date} – ${item.end_date}` : '—');
+
+        const statusCell = row.insertCell();
+        if (item.type === 'absolute') {
+            const toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.className = 'announcement-active-toggle';
+            toggle.dataset.toggleUrl = item.active_url;
+            toggle.dataset.isActive = item.is_active ? '1' : '0';
+            toggle.setAttribute('aria-pressed', item.is_active ? 'true' : 'false');
+            toggle.textContent = item.is_active ? 'On' : 'Off';
+            statusCell.appendChild(toggle);
+        } else {
+            statusCell.textContent = 'Sent';
+        }
+
+        appendCell(row, item.created_at);
+        const actionsCell = row.insertCell();
+        const deleteButton = document.createElement('button');
+        deleteButton.type = 'button';
+        deleteButton.className = 'row-delete-btn';
+        deleteButton.dataset.deleteUrl = item.delete_url;
+        deleteButton.setAttribute('aria-label', 'Delete announcement');
+        deleteButton.textContent = 'Delete';
+        actionsCell.appendChild(deleteButton);
+    }
+
+    form?.addEventListener('submit', (event) => {
+        event.preventDefault();
         if (!form.reportValidity()) return;
-        openConfirm();
+        confirmModal.classList.add('open');
     });
 
     confirmSendBtn?.addEventListener('click', async () => {
         closeConfirm();
         clearErrors();
+        confirmSendBtn.disabled = true;
         sendBtn.disabled = true;
         const originalLabel = sendBtn.textContent;
         sendBtn.textContent = 'Sending…';
 
         try {
-            const res = await fetch(storeUrl, {
+            const response = await fetch(storeUrl, {
                 method: 'POST',
                 headers: {
                     Accept: 'application/json',
@@ -238,28 +287,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 },
                 body: new FormData(form),
             });
+            const data = await response.json();
 
-            const data = await res.json().catch(() => ({}));
-
-            if (res.status === 422 && data.errors) {
-                // Reopen the compose modal (without wiping what was typed)
-                // so the user can see and fix what's wrong.
+            if (response.status === 422 && data.errors) {
                 openModal(false);
-                if (data.errors.title) {
-                    titleInput.classList.add('field-invalid');
-                    titleError.textContent = data.errors.title[0];
-                    titleError.style.display = 'block';
-                }
-                if (data.errors.body) {
-                    bodyInput.classList.add('field-invalid');
-                    bodyError.textContent = data.errors.body[0];
-                    bodyError.style.display = 'block';
-                }
+                Object.entries(fieldErrors).forEach(([name, errorElement]) => {
+                    const input = form.elements.namedItem(name);
+                    if (!data.errors[name] || !errorElement) return;
+                    input?.classList.add('field-invalid');
+                    errorElement.textContent = data.errors[name][0];
+                    errorElement.hidden = false;
+                });
                 return;
             }
 
-            if (!res.ok) {
-                showToast(data.message || 'Something went wrong. Please try again.', 'error');
+            if (!response.ok) {
+                showToast(data.message || 'Could not send this announcement.', 'error');
                 return;
             }
 
@@ -267,10 +310,11 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('noAnnouncementsMsg')?.remove();
             prependAnnouncement(data.announcement);
             showToast(data.message, 'success');
-        } catch (err) {
-            console.error(err);
-            showToast('Something went wrong. Please try again.', 'error');
+        } catch (error) {
+            console.error(error);
+            showToast('Could not send this announcement. Please try again.', 'error');
         } finally {
+            confirmSendBtn.disabled = false;
             sendBtn.disabled = false;
             sendBtn.textContent = originalLabel;
         }

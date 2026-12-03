@@ -17,6 +17,21 @@ class NotificationController extends Controller
         return view('user.notifications.notifications-index', [
             'notifications' => $notifications,
             'userName'      => auth()->user()->name,
+            'isAnnouncementsPage' => false,
+        ]);
+    }
+
+    public function announcements()
+    {
+        $notifications = Notification::forUser(auth()->id())
+            ->where('type', Notification::TYPE_ANNOUNCEMENT)
+            ->orderByDesc('created_at')
+            ->paginate(20);
+
+        return view('user.notifications.notifications-index', [
+            'notifications' => $notifications,
+            'userName' => auth()->user()->name,
+            'isAnnouncementsPage' => true,
         ]);
     }
 
@@ -51,5 +66,15 @@ class NotificationController extends Controller
         }
 
         return redirect()->route('user.notifications.index');
+    }
+
+    public function markAllAnnouncementsRead()
+    {
+        Notification::forUser(auth()->id())
+            ->where('type', Notification::TYPE_ANNOUNCEMENT)
+            ->unread()
+            ->update(['read_at' => now()]);
+
+        return redirect()->route('user.announcements.index');
     }
 }

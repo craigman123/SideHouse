@@ -334,6 +334,8 @@ Route::middleware(['auth', 'admin', 'admin.mfa', 'throttle.admin-management:120,
         ->middleware('throttle.admin-management:5,1')
         ->name('admin.announcements.store');
     Route::delete('/announcements/{announcement}', [AnnouncementController::class, 'destroy'])->name('admin.announcements.destroy');
+    Route::patch('/announcements/{announcement}/active', [AnnouncementController::class, 'setActive'])
+        ->name('admin.announcements.active');
 
     // Customers
     Route::get('/customers', [CustomerController::class, 'index'])->middleware('owner.page.redirect')->name('admin.customers.index');
@@ -504,6 +506,9 @@ Route::middleware(['auth', 'admin.mfa', 'customer.only', 'customer.mfa', 'thrott
 
     // Notifications
     Route::get('/notifications', [NotificationController::class, 'index'])->name('user.notifications.index');
+    Route::get('/notifications/announcements', [NotificationController::class, 'announcements'])->name('user.announcements.index');
+    Route::post('/notifications/announcements/mark-all-read', [NotificationController::class, 'markAllAnnouncementsRead'])
+        ->name('user.announcements.mark-all-read');
     Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount'])->name('user.notifications.unread-count');
     Route::post('/notifications/{notification}/mark-read', [NotificationController::class, 'markRead'])->name('user.notifications.mark-read');
     Route::post('/notifications/mark-all-read', [NotificationController::class, 'markAllRead'])->name('user.notifications.mark-all-read');
