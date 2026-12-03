@@ -104,7 +104,7 @@ Tests: one per case above, plus double-cancel does nothing, plus every cancel pa
 Don't change: how bookings are paid, prices, receipts, existing credit balances.
 Open question for Craig: for old bookings with no stored split, what should happen? (Copilot: report what data exists first.)
 
-## B2. Moving a booking fails (confirm dialog blocks the move) -----
+## B2. Moving a booking fails (confirm dialog blocks the move) ----- ✅
 Screenshot facts (admin, Bookings calendar, drag a booking to a new slot): "Confirm booking move" dialog for a booking moving from 2026-12-02 17:00-18:00 to 2026-12-03 16:00-17:00.
 - Current amount P200.00, new amount P200.00, with the text "Price check failed" and a "Retry price check" link.
 - Message "Paid by QR. The amount can't change."
