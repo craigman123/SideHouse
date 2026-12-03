@@ -10,12 +10,18 @@ use Illuminate\Support\Facades\Cache;
 
 class LogRequestTraffic
 {
+    private const INTEGRITY_TTL_MINUTES = 120;
+
     public function handle(Request $request, Closure $next): Response
     {
         $startedAt = microtime(true);
         $response = $next($request);
 
         try {
+            if (! $this->isIntegrityTrafficExcluded($request)) {
+                $this->recordIntegrityTraffic($request, $response);
+            }
+
             if (! $request->routeIs('admin.reports.system', 'admin.widgets.metrics')) {
                 $minute = (int) floor(microtime(true) / 60);
                 $status = $response->getStatusCode();
@@ -39,5 +45,48 @@ class LogRequestTraffic
         }
 
         return $response;
+    }
+
+    private function isIntegrityTrafficExcluded(Request $request): bool
+    {
+        if ($request->ip() === '127.0.0.1') {
+            return true;
+        }
+
+        if ($request->isMethod('HEAD') && $request->path() === 'index.php') {
+            return true;
+        }
+
+        if ($request->is('up', 'dashboard', 'admin/dashboard', 'reports/system', 'admin/widgets/metrics')) {
+            return true;
+        }
+
+        return $request->routeIs('admin.dashboard', 'admin.dashboard.view-as', 'admin.reports.system', 'admin.widgets.metrics');
+    }
+
+    private function recordIntegrityTraffic(Request $request, Response $response): void
+    {
+        $minute = (int) floor(microtime(true) / 60);
+        $ttl = now()->addMinutes(self::INTEGRITY_TTL_MINUTES);
+        $method = strtoupper($request->method());
+        $method = in_array($method, ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], true)
+            ? $method
+            : 'OTHER';
+        $statusClass = (int) floor($response->getStatusCode() / 100);
+
+        Cache::add('system-integrity:traffic:since', now()->toIso8601String(), $ttl);
+        $this->incrementCounter("system-integrity:traffic:{$minute}:method:{$method}", $ttl);
+        $this->incrementCounter("system-integrity:traffic:{$minute}:total", $ttl);
+        if (in_array($statusClass, [2, 3, 4, 5], true)) {
+            $this->incrementCounter("system-integrity:traffic:{$minute}:status:{$statusClass}xx", $ttl);
+        }
+
+    }
+
+    private function incrementCounter(string $key, \DateTimeInterface $expiresAt): void
+    {
+        if (! Cache::add($key, 1, $expiresAt)) {
+            Cache::increment($key);
+        }
     }
 }
