@@ -221,6 +221,8 @@ html:not(.admin-layout-shell) body .content {
     letter-spacing: 0.3px;
     cursor: pointer;
     margin-top: 8px;
+    text-decoration: none;
+    text-align: center;
 }
 
 .btn-primary:hover {

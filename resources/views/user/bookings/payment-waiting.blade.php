@@ -129,7 +129,7 @@
                 </div>
                 <div class="wt-cancel-actions modal-actions" id="waitDoneActions" @if ($booking->status === 'pending') style="display:none;" @endif>
                     <a href="{{ route('user.bookings.index') }}" class="btn btn-primary">View My Bookings</a>
-                    <a href="{{ $bookUrl }}?openBooking=1&amp;court_id={{ $booking->court_id }}" class="btn btn-secondary">Book Another</a>
+                    <a href="{{ $bookUrl }}?openBooking=1&amp;court_id={{ $booking->court_id }}" class="btn btn-primary ">Book Another</a>
                 </div>
             </div>
         </div>
