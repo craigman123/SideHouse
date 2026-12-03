@@ -12,6 +12,8 @@ class LogRequestTraffic
 {
     private const INTEGRITY_TTL_MINUTES = 120;
 
+    private const HOURLY_TTL_HOURS = 26;
+
     public function handle(Request $request, Closure $next): Response
     {
         $startedAt = microtime(true);
@@ -67,7 +69,9 @@ class LogRequestTraffic
     private function recordIntegrityTraffic(Request $request, Response $response): void
     {
         $minute = (int) floor(microtime(true) / 60);
+        $hour = (int) floor(microtime(true) / 3600);
         $ttl = now()->addMinutes(self::INTEGRITY_TTL_MINUTES);
+        $hourlyTtl = now()->addHours(self::HOURLY_TTL_HOURS);
         $method = strtoupper($request->method());
         $method = in_array($method, ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], true)
             ? $method
@@ -75,12 +79,21 @@ class LogRequestTraffic
         $statusClass = (int) floor($response->getStatusCode() / 100);
 
         Cache::add('system-integrity:traffic:since', now()->toIso8601String(), $ttl);
+        $hourlySinceKey = 'system-integrity:traffic:hourly-since';
+        $hourlySince = Cache::get($hourlySinceKey);
+        Cache::put(
+            $hourlySinceKey,
+            is_string($hourlySince) ? $hourlySince : now()->toIso8601String(),
+            $hourlyTtl
+        );
         $this->incrementCounter("system-integrity:traffic:{$minute}:method:{$method}", $ttl);
         $this->incrementCounter("system-integrity:traffic:{$minute}:total", $ttl);
         if (in_array($statusClass, [2, 3, 4, 5], true)) {
             $this->incrementCounter("system-integrity:traffic:{$minute}:status:{$statusClass}xx", $ttl);
+            $this->incrementCounter("system-integrity:traffic:hour:{$hour}:status:{$statusClass}xx", $hourlyTtl);
         }
 
+        $this->incrementCounter("system-integrity:traffic:hour:{$hour}:method:{$method}", $hourlyTtl);
     }
 
     private function incrementCounter(string $key, \DateTimeInterface $expiresAt): void

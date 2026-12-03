@@ -30,7 +30,13 @@
                 </tr></thead>
                 <tbody data-activity-rows>
                     @forelse ($logs as $log)
-                        <tr>
+                        <tr
+                            @unless ($isStaff)
+                                id="activity-log-{{ $log->id }}"
+                                tabindex="-1"
+                                @if ((string) request('focus') === (string) $log->id) class="activity-log-row--highlight" @endif
+                            @endunless
+                        >
                             <td class="cell-muted" data-activity-when>{{ $log->created_at?->format('d M Y, g:i A') ?? '—' }}</td>
                             <td class="cell-name" data-activity-user>{{ $log->user_name ?? 'Guest' }}</td>
                             <td><code data-activity-action>{{ $log->action }}</code></td>

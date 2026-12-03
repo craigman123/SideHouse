@@ -35,9 +35,14 @@ class ActivityLogQuery
 
     public function forAdmin(Request $request): LengthAwarePaginator
     {
+        $focusId = filter_var($request->query('focus'), FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1],
+        ]);
+
         return ActivityLog::query()
             ->when($request->filled('user'), fn ($query) => $query->where('user_name', 'like', '%'.$request->user.'%'))
             ->when($request->filled('action'), fn ($query) => $query->where('action', 'like', '%'.$request->action.'%'))
+            ->when($focusId !== false, fn ($query) => $query->whereKey($focusId))
             ->orderByDesc('created_at')
             ->paginate(25)
             ->withQueryString();
