@@ -166,10 +166,10 @@ class MembershipManagementTest extends TestCase
             ->assertSee('15% off')
             ->assertSee($adminPlan->expiry_date->format('M j, Y'));
         $adminCard = $this->membershipCardMarkup($adminCards, 'Admin Plan');
-        $this->assertStringContainsString('role="button"', $adminCard);
-        $this->assertStringContainsString('tabindex="0"', $adminCard);
+        $this->assertStringNotContainsString('role="button"', $adminCard);
+        $this->assertStringNotContainsString('tabindex="0"', $adminCard);
         $this->assertStringNotContainsString('₱1,250.00', $adminCard);
-        $this->assertStringNotContainsString('membership-card-details', $adminCard);
+        $this->assertStringContainsString('membership-card-details-trigger', $adminCard);
         $this->assertStringNotContainsString('membership-card-members', $adminCard);
         $this->assertStringNotContainsString('membership-status-badge', $adminCard);
         $this->assertStringNotContainsString('membership-type-badge', $adminCard);

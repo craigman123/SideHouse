@@ -70,11 +70,6 @@
                         'membership-card--expiring-soon' => $membershipPlan->expiry_status === 'expiring-soon',
                         'membership-card--expired' => $membershipPlan->expiry_status === 'expired',
                     ])
-                        role="button"
-                        tabindex="0"
-                        aria-haspopup="dialog"
-                        aria-controls="membershipDetailsModal"
-                        aria-label="View details for {{ $membershipPlan->name }}"
                         data-plan-id="{{ $planData['id'] }}"
                         data-type="{{ $planData['type'] }}"
                         data-title="{{ $planData['title'] }}"
@@ -95,6 +90,7 @@
                         data-update-url="{{ route($membershipUpdateRoute, ['membershipPlan' => $membershipPlan->id]) }}"
                         data-deactivate-url="{{ route($membershipDeactivateRoute, ['membershipPlan' => $membershipPlan->id]) }}"
                     >
+                        <button class="membership-card-details-trigger" type="button" aria-label="View details for {{ $membershipPlan->name }}" aria-haspopup="dialog" aria-controls="membershipDetailsModal"></button>
                         <span
                             class="membership-status-dot membership-card-status-dot membership-status-dot--{{ $membershipPlan->expiry_status }}"
                             role="img"
@@ -162,6 +158,18 @@
                                 </div>
                             @endif
                         </div>
+                        @if ($membershipPlan->type === 'card')
+                            <button
+                                class="memberships-button memberships-button-secondary membership-card-giveaway-trigger"
+                                type="button"
+                                data-giveaway-preview-url="{{ route($membershipGiveawayPreviewRoute, ['membershipPlan' => $membershipPlan->id]) }}"
+                                data-giveaway-url="{{ route($membershipGiveawayRoute, ['membershipPlan' => $membershipPlan->id]) }}"
+                                data-card-name="{{ $membershipPlan->name }}"
+                                aria-haspopup="dialog"
+                                aria-controls="membershipGiveawayModal"
+                                aria-label="Give {{ $membershipPlan->name }} membership card"
+                            >Give card</button>
+                        @endif
                         @if ($membershipPlan->expiry_status === 'expired')
                             <span class="membership-card-expired-overlay" aria-hidden="true"><span>EXPIRED</span></span>
                         @endif
@@ -215,6 +223,51 @@
                     </form>
                     <button type="button" class="memberships-button memberships-button-primary" id="membershipDetailsReactivate" hidden>Reactivate</button>
                 </div>
+            </section>
+        </div>
+
+        <div class="modal-overlay memberships-modal" id="membershipGiveawayModal" role="presentation" aria-hidden="true" hidden>
+            <section class="modal-box memberships-modal-box memberships-giveaway-box" role="dialog" aria-modal="true" aria-labelledby="membershipGiveawayTitle" tabindex="-1">
+                <header class="modal-header">
+                    <h2 id="membershipGiveawayTitle">Give membership card</h2>
+                    <button type="button" class="modal-close" id="membershipGiveawayClose" aria-label="Close give membership card dialog">&times;</button>
+                </header>
+
+                <form id="membershipGiveawayForm">
+                    @csrf
+                    <div class="memberships-form-grid" data-giveaway-inputs>
+                        <div class="memberships-field">
+                            <label for="membershipGiveawayMode">Recipients</label>
+                            <select id="membershipGiveawayMode" name="mode">
+                                <option value="selected">Selected customers by email</option>
+                                <option value="all">All customers</option>
+                            </select>
+                        </div>
+                        <div class="memberships-field" data-giveaway-emails-field>
+                            <label for="membershipGiveawayEmails">Customer email addresses</label>
+                            <textarea id="membershipGiveawayEmails" name="emails" rows="4" maxlength="26000" placeholder="Separate emails with commas or new lines"></textarea>
+                        </div>
+                        <div class="memberships-field">
+                            <label for="membershipGiveawayExpiry">Optional expiry date</label>
+                            <input id="membershipGiveawayExpiry" name="expires_at" type="date">
+                            <span class="memberships-field-hint">The card keeps its normal term unless you choose an earlier date.</span>
+                        </div>
+                    </div>
+
+                    <p class="memberships-giveaway-error" id="membershipGiveawayError" role="alert" hidden></p>
+                    <section class="memberships-giveaway-confirmation" id="membershipGiveawayConfirmation" aria-live="polite" hidden>
+                        <p id="membershipGiveawaySummary"></p>
+                        <p id="membershipGiveawayPreflight" class="memberships-field-hint"></p>
+                    </section>
+                    <p class="memberships-giveaway-result" id="membershipGiveawayResult" role="status" aria-live="polite" hidden></p>
+
+                    <div class="memberships-form-actions">
+                        <button type="button" class="memberships-button memberships-button-secondary" id="membershipGiveawayCancel">Cancel</button>
+                        <button type="button" class="memberships-button memberships-button-secondary" id="membershipGiveawayEdit" hidden>Change details</button>
+                        <button type="button" class="memberships-button memberships-button-primary" id="membershipGiveawayReview">Review giveaway</button>
+                        <button type="button" class="memberships-button memberships-button-primary" id="membershipGiveawayConfirm" hidden>Confirm</button>
+                    </div>
+                </form>
             </section>
         </div>
 
