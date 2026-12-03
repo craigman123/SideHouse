@@ -4,10 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\SystemIntegrityData;
+use App\Services\SystemIntegrityOnlineUsers;
+use App\Support\GuardSessionState;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class AdminSystemIntegrityTest extends TestCase
@@ -51,8 +54,12 @@ class AdminSystemIntegrityTest extends TestCase
             ->assertSee('data-icon="pie"', false)
             ->assertSee('data-icon="shield"', false)
             ->assertSee('data-icon="database"', false)
-            ->assertSee('data-icon="hourglass"', false)
             ->assertSee('Mean response · 5 min')
+            ->assertSee('aria-label="Open Reports: Requests per minute"', false)
+            ->assertSee('aria-label="Open Customers: users online"', false)
+            ->assertSee('aria-label="Open Reports: Traffic panel"', false)
+            ->assertSee('aria-label="Open Activity Logs"', false)
+            ->assertSee('aria-label="Open Activity Logs: 5xx responses in the last 24 hours"', false)
             ->assertDontSee('>Refresh</a>', false)
             ->assertDontSee('<script src="https://', false)
             ->assertDontSee('<link rel="stylesheet" href="https://', false)
@@ -77,6 +84,44 @@ class AdminSystemIntegrityTest extends TestCase
         $ownerHome->assertSee('Total Income')
             ->assertSee('Upcoming Bookings')
             ->assertDontSee('System health');
+    }
+
+    public function test_problem_cards_and_metrics_link_only_to_existing_admin_pages(): void
+    {
+        $staff = $this->user('staff', ['locked_at' => now()]);
+        foreach (range(1, 11) as $index) {
+            $this->loginFailure($index);
+        }
+        $this->bookingWithExpiry(now()->subMinutes(3));
+        DB::table('failed_jobs')->insert([
+            'uuid' => 'integrity-link-failed-job',
+            'connection' => 'database',
+            'queue' => 'default',
+            'payload' => 'private',
+            'exception' => 'private',
+            'failed_at' => now(),
+        ]);
+        $this->webhookMismatch('integrity-link-mismatch', now(), []);
+        $this->enableSharedCacheMetadata();
+        $minute = (int) floor(microtime(true) / 60);
+        Cache::put('system-integrity:traffic:since', now()->toIso8601String(), now()->addDays(2));
+        Cache::put("system-integrity:traffic:{$minute}:method:GET", 2, now()->addHours(2));
+        Cache::put("system-integrity:traffic:{$minute}:total", 2, now()->addHours(2));
+        Cache::put("system-integrity:traffic:{$minute}:status:4xx", 1, now()->addHours(2));
+        Cache::put("system-integrity:traffic:{$minute}:status:5xx", 1, now()->addHours(2));
+        $admin = $this->user('admin', ['mfa_enabled' => true, 'mfa_secret' => 'encrypted-test-secret']);
+
+        $html = $this->signIn($admin)->get('/dashboard?refresh=1')->assertOk()->getContent();
+        $this->assertStringContainsString('href="'.route('admin.reports.index').'"', $html);
+        $this->assertStringContainsString('href="'.route('admin.customers.index').'"', $html);
+        $this->assertStringContainsString('href="'.route('admin.user-access.page').'"', $html);
+        $this->assertStringContainsString('href="'.route('bookings.index').'"', $html);
+        $this->assertStringContainsString('href="'.route('activity_logs.index', ['action' => 'user.login_failed']).'"', $html);
+        $this->assertStringContainsString('aria-label="Open Reports: GET traffic"', $html);
+        $this->assertStringContainsString('aria-label="Open Activity Logs: 4xx responses in the last 15 minutes"', $html);
+        $this->assertStringNotContainsString('href="/failed-jobs"', $html);
+        $this->assertStringNotContainsString('href="/payment_webhook_events"', $html);
+        $this->assertStringNotContainsString('private', $html);
     }
 
     public function test_mfa_check_counts_privileged_roles_and_reports_temporary_disables_separately(): void
@@ -242,6 +287,7 @@ class AdminSystemIntegrityTest extends TestCase
         $this->assertSame(33.3, $traffic['status_classes']['4xx']['share']);
         $this->assertSame(33.3, $traffic['error_rate']);
         $this->assertSame(3, collect($traffic['trend'])->last()['count']);
+        $this->assertFalse($traffic['errors_24h']['available']);
 
         Cache::flush();
         Cache::put("system-integrity:traffic:{$minute}:method:GET", 1, now()->addHours(2));
@@ -253,6 +299,44 @@ class AdminSystemIntegrityTest extends TestCase
         $this->assertSame(100.0, $single['status_classes']['2xx']['share']);
         $this->assertSame(0.0, $single['error_rate']);
         $this->assertFalse($single['errors_24h']['available']);
+    }
+
+    public function test_hourly_response_rollups_include_the_24th_bucket_and_show_partial_since(): void
+    {
+        $this->enableSharedCacheMetadata();
+        $now = time();
+        $currentHour = (int) floor($now / 3600);
+        Cache::put('system-integrity:traffic:hourly-since', Carbon::createFromTimestamp($now)->subHours(23)->toIso8601String(), now()->addHours(26));
+        Cache::put("system-integrity:traffic:hour:{$currentHour}:status:4xx", 1, now()->addHours(26));
+        Cache::put("system-integrity:traffic:hour:".($currentHour - 23).":status:5xx", 2, now()->addHours(26));
+        Cache::put("system-integrity:traffic:hour:".($currentHour - 24).":status:5xx", 100, now()->addHours(26));
+
+        $partial = app(SystemIntegrityData::class)->get(true)['traffic']['errors_24h'];
+        $this->assertTrue($partial['available']);
+        $this->assertSame(24, $partial['hours']);
+        $this->assertSame(1, $partial['4xx']);
+        $this->assertSame(2, $partial['5xx']);
+        $this->assertNotNull($partial['since']);
+
+        Cache::flush();
+        $boundarySince = ($currentHour * 3600) - 60;
+        Cache::put('system-integrity:traffic:hourly-since', Carbon::createFromTimestamp($boundarySince)->toIso8601String(), now()->addHours(26));
+        Cache::put("system-integrity:traffic:hour:{$currentHour}:status:4xx", 1, now()->addHours(26));
+        Cache::put("system-integrity:traffic:hour:".($currentHour - 1).":status:5xx", 3, now()->addHours(26));
+        $boundary = app(SystemIntegrityData::class)->get(true)['traffic']['errors_24h'];
+        $this->assertSame(2, $boundary['hours']);
+        $this->assertSame(1, $boundary['4xx']);
+        $this->assertSame(3, $boundary['5xx']);
+
+        Cache::flush();
+        Cache::put('system-integrity:traffic:hourly-since', Carbon::createFromTimestamp($now)->subHours(25)->toIso8601String(), now()->addHours(26));
+        Cache::put("system-integrity:traffic:hour:{$currentHour}:status:4xx", 1, now()->addHours(26));
+        Cache::put("system-integrity:traffic:hour:".($currentHour - 23).":status:5xx", 2, now()->addHours(26));
+        Cache::put("system-integrity:traffic:hour:".($currentHour - 24).":status:5xx", 100, now()->addHours(26));
+        $complete = app(SystemIntegrityData::class)->get(true)['traffic']['errors_24h'];
+        $this->assertSame(24, $complete['hours']);
+        $this->assertNull($complete['since']);
+        $this->assertSame(2, $complete['5xx']);
     }
 
     public function test_traffic_zero_counts_have_zero_shares_and_array_cache_is_unavailable(): void
@@ -272,47 +356,58 @@ class AdminSystemIntegrityTest extends TestCase
         $this->assertNotSame('all_good', $unavailable['summary']['state']);
     }
 
-    public function test_users_online_is_counted_by_role_from_recent_database_sessions(): void
+    public function test_users_online_is_counted_once_by_real_role_in_both_guard_modes(): void
     {
-        config(['session.driver' => 'database']);
-        $now = now()->timestamp;
         $customer = $this->user('user');
         $staff = $this->user('staff');
         $admin = $this->user('admin');
         $owner = $this->user('owner');
-        $oldCustomer = $this->user('user');
+        Route::get('/_test/system-integrity-online', fn () => response('', 204))->middleware('web');
 
-        foreach ([$customer, $staff, $admin, $owner] as $user) {
-            DB::table('sessions')->insert([
-                'id' => 'session-'.$user->user_id,
-                'user_id' => $user->user_id,
-                'ip_address' => '198.51.100.10',
-                'user_agent' => 'private-agent',
-                'payload' => 'private-session-payload',
-                'last_activity' => $now - 30,
-            ]);
+        foreach ([false, true] as $multiGuard) {
+            config(['auth.multi_guard' => $multiGuard, 'cache.default' => 'database']);
+            Cache::flush();
+
+            foreach ([
+                [$customer, $multiGuard ? 'customer' : 'web'],
+                [$staff, $multiGuard ? 'staff' : 'web'],
+                [$admin, $multiGuard ? 'admin' : 'web'],
+                [$owner, $multiGuard ? 'owner' : 'web'],
+            ] as [$user, $guard]) {
+                $guardState = $multiGuard ? $guard : null;
+                $this->actingAs($user, $guard)
+                    ->withSession([
+                        GuardSessionState::key('access_version_user_id', $guardState) => $user->user_id,
+                        GuardSessionState::key('access_version', $guardState) => 1,
+                    ])
+                    ->get('/_test/system-integrity-online')
+                    ->assertNoContent();
+            }
+
+            $this->actingAs($admin, $multiGuard ? 'admin' : 'web')
+                ->withSession([
+                    GuardSessionState::key('access_version_user_id', $multiGuard ? 'admin' : null) => $admin->user_id,
+                    GuardSessionState::key('access_version', $multiGuard ? 'admin' : null) => 1,
+                    GuardSessionState::key('view_as', $multiGuard ? 'admin' : null) => 'customer',
+                ])
+                ->get('/_test/system-integrity-online')
+                ->assertNoContent();
+
+            $online = app(SystemIntegrityOnlineUsers::class)->counts();
+            $this->assertTrue($online['available']);
+            $this->assertSame(4, $online['total']);
+            $this->assertSame([
+                'customer' => 1,
+                'staff' => 1,
+                'admin' => 1,
+                'owner' => 1,
+            ], $online['roles']);
         }
-        DB::table('sessions')->insert([
-            'id' => 'old-session-'.$oldCustomer->user_id,
-            'user_id' => $oldCustomer->user_id,
-            'last_activity' => $now - 301,
-            'payload' => 'private-session-payload',
-        ]);
-
-        $online = app(SystemIntegrityData::class)->get(true)['users_online'];
-        $this->assertTrue($online['available']);
-        $this->assertSame(4, $online['total']);
-        $this->assertSame([
-            'customer' => 1,
-            'staff' => 1,
-            'admin' => 1,
-            'owner' => 1,
-        ], $online['roles']);
     }
 
     public function test_recent_fails_are_bounded_and_render_only_safe_summaries(): void
     {
-        DB::table('activity_logs')->insert([
+        $loginLogId = DB::table('activity_logs')->insertGetId([
             'action' => 'user.login_failed',
             'description' => 'secret@example.test 203.0.113.44',
             'ip_address' => '203.0.113.44',
@@ -337,11 +432,72 @@ class AdminSystemIntegrityTest extends TestCase
         $response->assertSee('Failed login')
             ->assertSee('Queue job failed')
             ->assertSee('A failed login attempt was recorded.')
+            ->assertSee('class="system-integrity-event-scroll"', false)
+            ->assertSee('href="'.e(route('activity_logs.index', [
+                'focus' => $loginLogId,
+                'action' => 'user.login_failed',
+            ]).'#activity-log-'.$loginLogId).'"', false)
+            ->assertSee('Source: failed_jobs; no Activity Log entry exists.', false)
             ->assertDontSee('secret@example.test')
             ->assertDontSee('203.0.113.44')
             ->assertDontSee('private-agent-value')
             ->assertDontSee('serialized-private-payload')
             ->assertDontSee('exception-private-text');
+    }
+
+    public function test_recent_event_feed_is_limited_to_twenty_newest_items(): void
+    {
+        foreach (range(1, 25) as $index) {
+            DB::table('activity_logs')->insert([
+                'action' => 'user.login_failed',
+                'description' => "Failed login {$index}",
+                'created_at' => now()->subMinutes($index),
+                'updated_at' => now()->subMinutes($index),
+            ]);
+        }
+
+        $events = app(SystemIntegrityData::class)->get(true)['recent_fails']['items'];
+        $this->assertCount(20, $events);
+        $loginEvents = array_values(array_filter($events, fn ($event) => $event['type'] === 'Failed login'));
+        $timestamps = array_column($loginEvents, 'timestamp');
+        $sorted = $timestamps;
+        rsort($sorted);
+        $this->assertSame($sorted, $timestamps);
+        $this->assertNotEmpty($loginEvents);
+        $this->assertSame('user.login_failed', $loginEvents[0]['activity_log_action']);
+        $this->assertNotNull($loginEvents[0]['activity_log_id']);
+    }
+
+    public function test_activity_log_focus_selects_and_highlights_one_admin_row_only(): void
+    {
+        $targetId = DB::table('activity_logs')->insertGetId([
+            'action' => 'user.login_failed',
+            'description' => 'Focused event detail',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('activity_logs')->insert([
+            'action' => 'user.login_failed',
+            'description' => 'Unfocused event detail',
+            'created_at' => now()->subMinute(),
+            'updated_at' => now()->subMinute(),
+        ]);
+
+        $admin = $this->user('admin', ['mfa_enabled' => true, 'mfa_secret' => 'encrypted-test-secret']);
+        $this->signIn($admin)->get(route('activity_logs.index', [
+            'action' => 'user.login_failed',
+            'focus' => $targetId,
+        ]))->assertOk()
+            ->assertSee('id="activity-log-'.$targetId.'"', false)
+            ->assertSee('activity-log-row--highlight', false)
+            ->assertSee('Focused event detail')
+            ->assertDontSee('Unfocused event detail');
+
+        foreach (['staff', 'user'] as $role) {
+            $denied = $this->signIn($this->user($role))->get(route('activity_logs.index', ['focus' => $targetId]));
+            $this->assertNotSame(200, $denied->getStatusCode());
+        }
+        $this->assertNotSame(200, $this->get(route('activity_logs.index', ['focus' => $targetId]))->getStatusCode());
     }
 
     public function test_paymongo_mismatch_check_extracts_only_payment_and_booking_ids(): void

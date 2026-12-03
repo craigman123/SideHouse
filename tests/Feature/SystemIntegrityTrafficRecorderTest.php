@@ -21,6 +21,7 @@ class SystemIntegrityTrafficRecorderTest extends TestCase
     {
         $middleware = new LogRequestTraffic();
         $nowMinute = (int) floor(microtime(true) / 60);
+        $nowHour = (int) floor(microtime(true) / 3600);
         $cases = [
             ['GET', 200, 'GET', '2xx'],
             ['POST', 302, 'POST', '3xx'],
@@ -52,6 +53,13 @@ class SystemIntegrityTrafficRecorderTest extends TestCase
 
         $this->assertSame(7, Cache::get("system-integrity:traffic:{$nowMinute}:total"));
         $this->assertNotNull(Cache::get('system-integrity:traffic:since'));
+        $this->assertNotNull(Cache::get('system-integrity:traffic:hourly-since'));
+        foreach (['GET' => 1, 'POST' => 1, 'PUT' => 1, 'PATCH' => 1, 'DELETE' => 1, 'OTHER' => 2] as $method => $count) {
+            $this->assertSame($count, Cache::get("system-integrity:traffic:hour:{$nowHour}:method:{$method}"));
+        }
+        foreach (['2xx' => 4, '3xx' => 1, '4xx' => 1, '5xx' => 1] as $class => $count) {
+            $this->assertSame($count, Cache::get("system-integrity:traffic:hour:{$nowHour}:status:{$class}"));
+        }
     }
 
     public function test_recorder_skips_health_and_dashboard_requests(): void
