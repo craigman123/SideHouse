@@ -9,7 +9,8 @@
 
 .user-membership-page .membership-summary,
 .user-membership-page .open-plays,
-.user-membership-page .membership-empty-state {
+.user-membership-page .membership-empty-state,
+.user-membership-page .membership-gifted-cards {
     box-sizing: border-box;
     border: 1px solid transparent;
     border-radius: var(--r-lg);
@@ -23,8 +24,34 @@
 }
 
 .user-membership-page .membership-summary,
-.user-membership-page .open-plays {
+.user-membership-page .open-plays,
+.user-membership-page .membership-gifted-cards {
     padding: clamp(var(--s4), 3vw, var(--s6));
+}
+
+.user-membership-page .membership-gifted-cards-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s3);
+}
+
+.user-membership-page .membership-gifted-cards-heading h2 {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--font-size-h2);
+    font-weight: var(--font-weight-h2);
+}
+
+.user-membership-page .membership-gifted-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: var(--s3);
+}
+
+.user-membership-page .membership-gifted-card {
+    height: 100%;
+    box-sizing: border-box;
 }
 
 .user-membership-page .membership-perks-row {

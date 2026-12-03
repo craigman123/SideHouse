@@ -10,6 +10,39 @@
 
 @section('content')
     <div class="membership-page">
+        @if (! $profile && $activeCards->isNotEmpty())
+            <section class="membership-gifted-cards" aria-labelledby="membership-gifted-cards-title">
+                <div class="membership-gifted-cards-heading">
+                    <div>
+                        <p class="membership-eyebrow">Card received</p>
+                        <h2 id="membership-gifted-cards-title">Your gifted membership card</h2>
+                    </div>
+                </div>
+                <p class="membership-modal-description">Your card is active and will discount standard court bookings. Complete your member profile to access community features.</p>
+                <div class="membership-gifted-card-grid">
+                    @foreach ($activeCards as $activeCard)
+                        <article class="membership-card-preview membership-gifted-card" aria-label="Gifted {{ $activeCard->plan->name }} membership card">
+                            <div class="membership-card-preview-heading">
+                                <span class="membership-card-chip" aria-hidden="true">
+                                    <svg viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                                        <rect x="1" y="1" width="22" height="18" rx="4"/>
+                                        <path d="M7 6a5 5 0 0 1 0 8M10 4a8 8 0 0 1 0 12"/>
+                                    </svg>
+                                </span>
+                                <span class="membership-card-tile-type">Gifted card</span>
+                            </div>
+                            <h4>{{ $activeCard->plan->name }}</h4>
+                            <p class="membership-card-preview-discount">{{ $activeCard->discount_label }}</p>
+                            <p class="membership-card-tile-validity">{{ $activeCard->expiry_label }}</p>
+                            <p class="membership-card-tile-wordmark">Side House</p>
+                            <img class="membership-card-preview-qr" src="data:image/svg+xml;base64,{{ $activeCard->qr_svg_base64 }}" alt="QR code containing Card plan information only" width="220" height="220">
+                            <p class="membership-card-qr-note">Plan information only; this is not a payment code.</p>
+                        </article>
+                    @endforeach
+                </div>
+            </section>
+        @endif
+
         @if ($profile)
             <div class="membership-perks-row">
                 <p class="membership-eyebrow">Your membership</p>
@@ -512,8 +545,13 @@
                     </svg>
                 </span>
                 <h2 id="membership-empty-title">Not a member yet</h2>
-                <p>Join Side House to see other members and competitions.</p>
-                <button class="membership-button" type="button" data-membership-open>Be a member</button>
+                @if ($activeCards->isNotEmpty())
+                    <p>Your gifted card is active. Complete your member profile to see other members and competitions.</p>
+                    <button class="membership-button" type="button" data-membership-open>Complete member profile</button>
+                @else
+                    <p>Join Side House to see other members and competitions.</p>
+                    <button class="membership-button" type="button" data-membership-open>Be a member</button>
+                @endif
             </section>
 
             <div class="membership-modal-overlay" id="membershipJoinModal" role="presentation" aria-hidden="true" aria-busy="false" hidden>

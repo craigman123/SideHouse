@@ -38,6 +38,11 @@ class Membership extends Model
         return $this->hasOne(CardPurchase::class, 'membership_id');
     }
 
+    public function giveaway()
+    {
+        return $this->hasOne(MembershipGiveaway::class, 'membership_id');
+    }
+
     /**
      * True if this membership is currently in force — status is 'active'
      * AND today hasn't passed its expiry date yet. A row can be marked

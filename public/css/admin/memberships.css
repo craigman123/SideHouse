@@ -121,13 +121,41 @@
     transform: translateY(-2px);
 }
 
-.membership-card:focus-visible {
+.membership-card-details-trigger:focus-visible {
+    z-index: 4;
     outline: 2px solid var(--brand-hover);
     outline-offset: 3px;
 }
 
-.membership-card--coupon:focus-visible {
-    outline: none;
+.membership-card > .membership-card-details-trigger {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    cursor: pointer;
+}
+
+.membership-card > :not(.membership-card-details-trigger):not(.membership-card-giveaway-trigger) {
+    pointer-events: none;
+}
+
+.membership-card > .membership-card-giveaway-trigger {
+    position: absolute;
+    z-index: 5;
+    right: var(--s3);
+    bottom: var(--s3);
+    min-height: 34px;
+    padding: var(--s1) var(--s3);
+}
+
+.membership-card--coupon .membership-card-details-trigger:focus-visible {
+    outline-offset: 2px;
 }
 
 .membership-card--inactive {
@@ -217,9 +245,9 @@
     filter: drop-shadow(0 0 2px var(--brand-hover));
 }
 
-.membership-card--coupon > :not(.membership-type-icon-box):not(.membership-card-expired-overlay):not(.membership-card-status-dot) {
+.membership-card--coupon > :not(.membership-card-details-trigger):not(.membership-type-icon-box):not(.membership-card-expired-overlay):not(.membership-card-status-dot) {
     position: relative;
-    z-index: 1;
+    z-index: 2;
 }
 
 .membership-card--coupon > .membership-type-icon-box {
@@ -245,9 +273,9 @@
     pointer-events: none;
 }
 
-.membership-card--card > :not(.membership-type-icon-box):not(.membership-card-expired-overlay):not(.membership-card-status-dot) {
+.membership-card--card > :not(.membership-card-details-trigger):not(.membership-card-giveaway-trigger):not(.membership-type-icon-box):not(.membership-card-expired-overlay):not(.membership-card-status-dot) {
     position: relative;
-    z-index: 1;
+    z-index: 2;
 }
 
 .membership-card--expiring-soon.membership-card--card {
@@ -423,7 +451,7 @@
 }
 
 .membership-card--card .membership-card-content {
-    padding-right: 52px;
+    padding: 0 52px 40px 0;
 }
 
 .membership-card-title-row {
@@ -994,4 +1022,34 @@ html.owner-layout-shell .memberships-summary-box {
     .memberships-button {
         transition: none;
     }
+}
+
+.memberships-giveaway-box {
+    max-width: 680px;
+}
+
+.memberships-giveaway-confirmation,
+.memberships-giveaway-result {
+    margin: var(--s4) 0 0;
+    padding: var(--s3);
+    border: 1px solid color-mix(in srgb, var(--brand) 45%, var(--border));
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--brand) 8%, var(--surface-2));
+    color: var(--text);
+    line-height: var(--line-height-body);
+}
+
+.memberships-giveaway-confirmation p {
+    margin: 0;
+}
+
+.memberships-giveaway-confirmation p + p {
+    margin-top: var(--s2);
+}
+
+.memberships-giveaway-error {
+    margin: var(--s3) 0 0;
+    color: var(--danger);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-body);
 }

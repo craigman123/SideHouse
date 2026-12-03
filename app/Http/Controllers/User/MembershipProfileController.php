@@ -48,48 +48,50 @@ class MembershipProfileController extends Controller
 
         $cardPlans = collect();
         $activeCards = collect();
+        if (! $isAdminViewingAsCustomer) {
+            $activeCards = Membership::query()
+                ->with(['plan', 'cardPurchase', 'giveaway'])
+                ->where('user_id', auth()->id())
+                ->where('status', 'active')
+                ->whereDate('expiry_date', '>=', CarbonImmutable::now('Asia/Manila')->toDateString())
+                ->whereHas('plan', fn ($query) => $query->where('type', 'card'))
+                ->orderByDesc('expiry_date')
+                ->get()
+                ->map(function (Membership $membership): Membership {
+                    $plan = $membership->plan;
+                    $paidPrice = $membership->cardPurchase?->plan_price;
+                    $membership->setAttribute('discount_label', MembershipPlanDiscountLabel::format($plan));
+                    $membership->setAttribute(
+                        'expiry_label',
+                        MembershipPlanExpiry::resolve($membership->expiry_date)['status'] === 'expired'
+                            ? 'Expired '.$membership->expiry_date->format('M j, Y')
+                            : 'Valid through '.$membership->expiry_date->format('M j, Y')
+                    );
+                    $membership->setAttribute(
+                        'paid_price_label',
+                        $membership->giveaway
+                            ? 'Gifted'
+                            : ($paidPrice === null ? 'No purchase recorded' : '₱'.number_format((float) $paidPrice, 2))
+                    );
+                    $membership->setAttribute('qr_svg_base64', base64_encode(QrCodeGenerator::svg(
+                        MembershipPlanQrPayload::encode([
+                            'type' => 'card',
+                            'title' => $plan->name,
+                            'description' => $plan->description ?? '',
+                            'price' => $paidPrice ?? $plan->price,
+                            'discount_type' => $plan->discount_type,
+                            'discount_value' => $plan->discount_value,
+                            'players' => $plan->players,
+                            'expiry_date' => $membership->expiry_date->toDateString(),
+                        ]),
+                        220
+                    )));
+
+                    return $membership;
+                });
+        }
+
         if ($profile) {
-            if (! $isAdminViewingAsCustomer) {
-                $activeCards = Membership::query()
-                    ->with(['plan', 'cardPurchase'])
-                    ->where('user_id', auth()->id())
-                    ->where('status', 'active')
-                    ->whereDate('expiry_date', '>=', CarbonImmutable::now('Asia/Manila')->toDateString())
-                    ->whereHas('plan', fn ($query) => $query->where('type', 'card'))
-                    ->orderByDesc('expiry_date')
-                    ->get()
-                    ->map(function (Membership $membership): Membership {
-                        $plan = $membership->plan;
-                        $paidPrice = $membership->cardPurchase?->plan_price;
-                        $membership->setAttribute('discount_label', MembershipPlanDiscountLabel::format($plan));
-                        $membership->setAttribute(
-                            'expiry_label',
-                            MembershipPlanExpiry::resolve($membership->expiry_date)['status'] === 'expired'
-                                ? 'Expired '.$membership->expiry_date->format('M j, Y')
-                                : 'Valid through '.$membership->expiry_date->format('M j, Y')
-                        );
-                        $membership->setAttribute(
-                            'paid_price_label',
-                            $paidPrice === null ? 'No purchase recorded' : '₱'.number_format((float) $paidPrice, 2)
-                        );
-                        $membership->setAttribute('qr_svg_base64', base64_encode(QrCodeGenerator::svg(
-                            MembershipPlanQrPayload::encode([
-                                'type' => 'card',
-                                'title' => $plan->name,
-                                'description' => $plan->description ?? '',
-                                'price' => $paidPrice ?? $plan->price,
-                                'discount_type' => $plan->discount_type,
-                                'discount_value' => $plan->discount_value,
-                                'players' => $plan->players,
-                                'expiry_date' => $membership->expiry_date->toDateString(),
-                            ]),
-                            220
-                        )));
-
-                        return $membership;
-                    });
-            }
-
             $ownedPlanIds = $activeCards->pluck('membership_plan_id')->map(fn ($id) => (int) $id)->all();
             $cardPlans = MembershipPlan::query()
                 ->where('type', 'card')
