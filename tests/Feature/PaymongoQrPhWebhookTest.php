@@ -5,9 +5,12 @@ namespace Tests\Feature;
 use App\Models\Booking;
 use App\Models\Court;
 use App\Models\PaymentReference;
+use App\Models\Receipt;
+use Illuminate\Foundation\Testing\DatabaseTransactionsManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -15,19 +18,55 @@ class PaymongoQrPhWebhookTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_signed_payment_paid_event_confirms_matching_pending_booking(): void
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Treat each request transaction as the root so after-commit observers run inside the test.
+        $transactionsManager = new DatabaseTransactionsManager([]);
+        $this->app->instance('db.transactions', $transactionsManager);
+        DB::connection()->setTransactionManager($transactionsManager);
+    }
+
+    public function test_signed_payment_paid_webhook_creates_one_receipt_and_replay_changes_nothing(): void
     {
         $paymentReference = $this->paymentReference('pi_webhook_match');
         $booking = $this->pendingBooking($paymentReference);
-
-        $this->postPaymentPaidWebhook('evt_webhook_match', [
-            'payment_intent_id' => 'pi_webhook_match',
-            'amount' => 10000,
+        $paymentIntentId = $paymentReference->payment_intent_id;
+        $attributes = [
+            'payment_intent_id' => $paymentIntentId,
+            'amount' => (int) round($paymentReference->amount * 100),
             'currency' => 'PHP',
-        ])->assertOk()->assertJsonPath('message', 'OK');
+        ];
+        Queue::fake();
+
+        $this->postPaymentPaidWebhook('evt_webhook_match', $attributes)
+            ->assertOk()
+            ->assertJsonPath('message', 'OK');
 
         $this->assertSame('paid', $booking->fresh()->status);
         $this->assertNotNull($paymentReference->fresh()->confirmed_at);
+        $this->assertSame(1, Receipt::query()->count());
+
+        $bookingState = $booking->fresh()->getAttributes();
+        $paymentReferenceState = $paymentReference->fresh()->getAttributes();
+        $receiptState = Receipt::query()->sole()->getAttributes();
+        $webhookEventState = DB::table('payment_webhook_events')
+            ->where('event_id', 'evt_webhook_match')
+            ->sole();
+
+        $this->postPaymentPaidWebhook('evt_webhook_match', $attributes)
+            ->assertOk()
+            ->assertJsonPath('message', 'Already processed');
+
+        $this->assertSame($bookingState, $booking->fresh()->getAttributes());
+        $this->assertSame($paymentReferenceState, $paymentReference->fresh()->getAttributes());
+        $this->assertSame($receiptState, Receipt::query()->sole()->getAttributes());
+        $this->assertSame(1, Receipt::query()->count());
+        $this->assertEquals(
+            (array) $webhookEventState,
+            (array) DB::table('payment_webhook_events')->where('event_id', 'evt_webhook_match')->sole(),
+        );
     }
 
     public function test_signed_payment_paid_event_without_intent_id_is_acknowledged_and_logged(): void
@@ -85,7 +124,7 @@ class PaymongoQrPhWebhookTest extends TestCase
         $booking = $this->pendingBooking($paymentReference);
 
         $this->postPaymentPaidWebhook('evt_amount_mismatch', [
-            'payment_intent_id' => 'pi_amount_mismatch',
+            'payment_intent_id' => $paymentReference->payment_intent_id,
             'amount' => 5000,
             'currency' => 'PHP',
         ])->assertOk()->assertJsonPath('message', 'Ignored');
@@ -99,32 +138,6 @@ class PaymongoQrPhWebhookTest extends TestCase
             ->once()
             ->withArgs(static fn ($message, $context): bool => $message === 'PayMongo webhook payment.paid ignored: amount or currency mismatch'
                 && ($context['reason'] ?? null) === 'amount_or_currency_mismatch');
-    }
-
-    public function test_replaying_signed_payment_paid_event_is_idempotent(): void
-    {
-        $paymentReference = $this->paymentReference('pi_webhook_replay');
-        $booking = $this->pendingBooking($paymentReference);
-        $attributes = [
-            'payment_intent_id' => 'pi_webhook_replay',
-            'amount' => 10000,
-            'currency' => 'PHP',
-        ];
-
-        $this->postPaymentPaidWebhook('evt_webhook_replay', $attributes)
-            ->assertOk()
-            ->assertJsonPath('message', 'OK');
-        $this->postPaymentPaidWebhook('evt_webhook_replay', $attributes)
-            ->assertOk()
-            ->assertJsonPath('message', 'Already processed');
-
-        $this->assertSame('paid', $booking->fresh()->status);
-        $this->assertSame(
-            1,
-            DB::table('payment_webhook_events')
-                ->where('event_id', 'evt_webhook_replay')
-                ->count(),
-        );
     }
 
     public function test_signature_is_rejected_before_missing_intent_id_validation(): void

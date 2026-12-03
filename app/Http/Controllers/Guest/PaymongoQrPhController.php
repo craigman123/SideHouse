@@ -602,8 +602,8 @@ class PaymongoQrPhController extends Controller
                     ]);
 
                 if ($updatedCount > 0 && !$paymentReference->isConfirmed()) {
-                    $paymentReference->update(['confirmed_at' => now()]);
                     $paymentReference->update([
+                        'confirmed_at' => now(),
                         'cash_paid' => (int) $paymentReference->cash_due,
                         'credit_status' => ($paymentReference->given_used + $paymentReference->reserved_used) > 0
                             ? 'paid'
