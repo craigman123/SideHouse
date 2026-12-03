@@ -26,6 +26,7 @@ class MembershipPlanController extends Controller
             'admin.memberships.deactivate',
             'admin.memberships.giveaway.preview',
             'admin.memberships.giveaway',
+            'admin.memberships.giveaway.suggestions',
             'css/shared/dashboard-base.css'
         );
     }
@@ -41,6 +42,7 @@ class MembershipPlanController extends Controller
             'owner.memberships.deactivate',
             'owner.memberships.giveaway.preview',
             'owner.memberships.giveaway',
+            'owner.memberships.giveaway.suggestions',
             'css/owner/owner-base.css'
         );
     }
@@ -98,6 +100,7 @@ class MembershipPlanController extends Controller
         string $deactivateRoute,
         string $giveawayPreviewRoute,
         string $giveawayRoute,
+        string $giveawaySuggestionsRoute,
         string $membershipModalStylesheet
     ): View
     {
@@ -112,6 +115,7 @@ class MembershipPlanController extends Controller
             'membershipDeactivateRoute' => $deactivateRoute,
             'membershipGiveawayPreviewRoute' => $giveawayPreviewRoute,
             'membershipGiveawayRoute' => $giveawayRoute,
+            'membershipGiveawaySuggestionsRoute' => $giveawaySuggestionsRoute,
             'membershipModalStylesheet' => $membershipModalStylesheet,
             'membershipPlans' => $membershipPlans,
             'editingPlan' => $membershipPlans->firstWhere('id', old('editing_plan_id')),

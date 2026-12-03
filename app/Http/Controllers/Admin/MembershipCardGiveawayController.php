@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\MembershipPlan;
+use App\Models\User;
 use App\Services\MembershipCardGiveawayService;
+use App\Support\LikePattern;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -14,7 +16,8 @@ class MembershipCardGiveawayController extends Controller
     {
         $validated = $request->validate([
             'mode' => ['required', 'in:selected,all'],
-            'emails' => ['nullable', 'string', 'max:26000'],
+            'emails' => ['nullable', 'array', 'max:100'],
+            'emails.*' => ['nullable', 'string', 'max:255'],
             'expires_at' => ['nullable', 'date_format:Y-m-d'],
         ]);
 
@@ -22,9 +25,41 @@ class MembershipCardGiveawayController extends Controller
             $request->user(),
             $membershipPlan,
             $validated['mode'],
-            $validated['emails'] ?? null,
+            $validated['emails'] ?? [],
             $validated['expires_at'] ?? null,
         ));
+    }
+
+    public function suggestions(Request $request): JsonResponse
+    {
+        $term = $request->input('term');
+        if (! is_string($term) || mb_strlen(trim($term)) > 100) {
+            return response()->json(['suggestions' => []], 422, ['Cache-Control' => 'no-store']);
+        }
+
+        $term = trim($term);
+        if (mb_strlen($term) < 2) {
+            return response()->json(['suggestions' => []], 200, ['Cache-Control' => 'no-store']);
+        }
+
+        $pattern = LikePattern::contains($term);
+        $suggestions = User::query()
+            ->where('role', 'user')
+            ->where(function ($query) use ($pattern) {
+                $query->whereRaw("LOWER(email) LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$pattern]);
+            })
+            ->orderBy('name')
+            ->orderBy('email')
+            ->limit(8)
+            ->get(['name', 'email'])
+            ->map(static fn (User $user): array => [
+                'name' => $user->name,
+                'email' => $user->email,
+            ])
+            ->values();
+
+        return response()->json(['suggestions' => $suggestions], 200, ['Cache-Control' => 'no-store']);
     }
 
     public function give(Request $request, MembershipPlan $membershipPlan, MembershipCardGiveawayService $giveaways): JsonResponse

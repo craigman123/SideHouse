@@ -35,7 +35,7 @@ class MembershipCardGiveawayService
         User $actor,
         MembershipPlan $plan,
         string $mode,
-        ?string $emails,
+        array $emails,
         ?string $requestedExpiry
     ): array {
         abort_unless(in_array($actor->role, ['admin', 'owner'], true), 403);
@@ -333,10 +333,10 @@ class MembershipCardGiveawayService
         return $result;
     }
 
-    private function emailEntries(?string $emails): array
+    private function emailEntries(array $emails): array
     {
-        $addresses = preg_split('/[,\\r\\n]+/u', (string) $emails, -1, PREG_SPLIT_NO_EMPTY) ?: [];
-        $addresses = collect($addresses)
+        $addresses = collect($emails)
+            ->flatMap(static fn ($email): array => preg_split('/[,\\r\\n]+/u', (string) $email, -1, PREG_SPLIT_NO_EMPTY) ?: [])
             ->map(static fn (string $email): string => mb_strtolower(trim($email)))
             ->filter()
             ->unique()
@@ -470,6 +470,15 @@ class MembershipCardGiveawayService
     private function assertCardPlan(MembershipPlan $plan): void
     {
         abort_unless($plan->type === 'card', 404);
+
+        if (
+            $plan->expiry_date
+            && $plan->expiry_date->toDateString() < CarbonImmutable::now(self::TIMEZONE)->toDateString()
+        ) {
+            throw ValidationException::withMessages([
+                'expires_at' => 'This card plan has already expired and cannot be given.',
+            ]);
+        }
     }
 
     private function termExpiry(MembershipPlan $plan, CarbonImmutable $startDate): CarbonImmutable
