@@ -150,6 +150,42 @@
             </div>
             <a href="{{ route('book.index') }}" class="card-credits-link">Use credits →</a>
         </div>
+        @if ($dashboardAnnouncements->isNotEmpty())
+            <section class="card absolute-announcement-card" data-announcement-carousel aria-label="Announcements">
+                <div class="announcement-ad-slides">
+                    @foreach ($dashboardAnnouncements as $index => $announcement)
+                        <article
+                            class="announcement-ad-slide"
+                            role="group"
+                            aria-roledescription="slide"
+                            data-announcement-slide
+                            aria-label="Announcement {{ $index + 1 }} of {{ $dashboardAnnouncements->count() }}"
+                            aria-hidden="{{ $index === 0 ? 'false' : 'true' }}"
+                            @if ($index > 0) hidden @endif
+                        >
+                            <x-card-icon :name="$announcement->icon" class="announcement-ad-icon" />
+                            <div class="announcement-ad-copy">
+                                <h2>{{ $announcement->title }}</h2>
+                                <p>{{ $announcement->body }}</p>
+                            </div>
+                        </article>
+                    @endforeach
+                </div>
+
+                @if ($dashboardAnnouncements->count() > 1)
+                    <div class="announcement-ad-controls">
+                        <span data-announcement-count aria-live="off">1 / {{ $dashboardAnnouncements->count() }}</span>
+                        <button type="button" data-announcement-previous aria-label="Previous announcement">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                        </button>
+                        <button type="button" data-announcement-pause aria-pressed="false">Pause</button>
+                        <button type="button" data-announcement-next aria-label="Next announcement">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                        </button>
+                    </div>
+                @endif
+            </section>
+        @endif
     </div>
 
     <div class="panel has-card-icon">
@@ -274,4 +310,5 @@
 @push('scripts')
     <script src="{{ asset('js/config/cancel-booking.js') }}" defer></script>
     <script src="{{ asset('js/user/user-dashboard.js') }}" defer></script>
+    <script src="{{ asset('js/user/announcement-carousel.js') }}" defer></script>
 @endpush
