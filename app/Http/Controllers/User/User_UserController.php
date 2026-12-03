@@ -215,84 +215,12 @@ class User_UserController extends Controller
         abort_unless($booking->user_id === auth()->id(), 403);
 
         $user = auth()->user();
+        $result = app(\App\Services\BookingCancellationService::class)
+            ->cancelOne($booking, $user, 'customer');
 
-        $result = DB::transaction(function () use ($booking, $user) {
-            $locked = Booking::where('id', $booking->id)->lockForUpdate()->first();
-
-            // Idempotency: already cancelled → 422, never refund twice.
-            if ($locked->status === 'cancelled') {
-                return ['ok' => false, 'status' => 'cancelled'];
-            }
-
-            // Past bookings cannot be self-cancelled.
-            if ($locked->date < today()) {
-                return ['ok' => false, 'status' => 'past'];
-            }
-
-            // Only pending and paid bookings are cancellable. Any other
-            // status (expired, etc.) is rejected.
-            if (! in_array($locked->status, ['pending', 'paid'], true)) {
-                return ['ok' => false, 'status' => $locked->status];
-            }
-
-            $refundAmount = 0;
-            $refundGiven = 0;
-            $refundReserved = 0;
-
-            if ($locked->status === 'pending') {
-                // Pending: release the credit hold (given → given, reserved →
-                // reserved) if one exists, as before. No new refund is issued
-                // because the user was never charged cash.
-                if ($locked->payment_reference_id) {
-                    $lockedRef = \App\Models\PaymentReference::where('id', $locked->payment_reference_id)
-                        ->lockForUpdate()
-                        ->first();
-                    if ($lockedRef) {
-                        app(CreditService::class)->releasePaymentHold($lockedRef);
-                    }
-                }
-            } else {
-                $refund = app(CreditService::class)->refundForCancellation($locked, $user);
-                $refundAmount = (int) ($refund['given'] + $refund['reserved']);
-                $refundGiven = (int) $refund['given'];
-                $refundReserved = (int) $refund['reserved'];
-
-                // If every booking under this PaymentReference is now
-                // cancelled, mark the reference cancelled too.
-                if ($locked->payment_reference_id) {
-                    $lockedRef = \App\Models\PaymentReference::where('id', $locked->payment_reference_id)
-                        ->lockForUpdate()
-                        ->first();
-
-                    if ($lockedRef) {
-                        $siblingStatuses = Booking::where('payment_reference_id', $lockedRef->id)
-                            ->where('id', '!=', $locked->id)
-                            ->pluck('status');
-
-                        $allCancelled = $siblingStatuses->every(fn ($s) => $s === 'cancelled');
-                        if ($allCancelled) {
-                            $lockedRef->update(['status' => 'cancelled']);
-                        }
-                    }
-                }
-            }
-
-            $locked->update(['status' => 'cancelled']);
-            // Free the booked slots so the court is available again.
-            $locked->slots()->update(['is_active' => false]);
-
-            return [
-                'ok' => true,
-                'booking' => $locked,
-                'refundAmount' => $refundAmount,
-                'refundGiven' => $refundGiven ?? 0,
-                'refundReserved' => $refundReserved ?? 0,
-            ];
-        });
-
-        if (! $result['ok']) {
+        if ($result['status'] !== 'cancelled') {
             $message = match ($result['status']) {
-                'cancelled' => 'This booking is already cancelled.',
+                'already_cancelled' => 'This booking is already cancelled.',
                 'past'      => 'Past bookings cannot be cancelled.',
                 default     => 'This booking can no longer be cancelled.',
             };
@@ -300,26 +228,12 @@ class User_UserController extends Controller
             return response()->json(['message' => $message], 422);
         }
 
-        $booking      = $result['booking'];
-        $refundAmount = $result['refundAmount'];
-        $refundGiven = $result['refundGiven'];
-        $refundReserved = $result['refundReserved'];
+        $bookingDetails = $result['bookings'][0];
+        $refundGiven = $bookingDetails['refund_given'];
+        $refundReserved = $bookingDetails['refund_reserved'];
+        $refundAmount = $refundGiven + $refundReserved;
         app(LumiSuggestionService::class)->forgetForUser((int) $user->user_id);
         session()->forget(GuardSessionState::key('lumi_suggestions_seen'));
-
-        ActivityLogger::log(
-            'booking.cancelled',
-            $user->name . " cancelled a booking for Court {$booking->court_id} on " . Carbon::parse($booking->date)->format('M j, Y') . ".",
-            subject: $booking,
-            properties: [
-                'court_id'     => $booking->court_id,
-                'date'         => (string) $booking->date,
-                'start_time'   => $booking->start_time,
-                'refund_amount' => $refundAmount,
-                'given_refunded' => $refundGiven,
-                'reserved_refunded' => $refundReserved,
-            ],
-        );
 
         $message = $refundAmount > 0
             ? 'Booking cancelled. ₱' . number_format($refundGiven) . ' returned as given credit and ₱' . number_format($refundReserved) . ' returned as reserved credit.'

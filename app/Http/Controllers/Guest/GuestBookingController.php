@@ -1168,41 +1168,9 @@ class GuestBookingController extends Controller
             abort(403);
         }
 
-        $cancelled = 0;
-        DB::transaction(function () use ($booking, &$cancelled) {
-            // Lock the PaymentReference first — this is the same row
-            // createQr() locks before claiming. Locking it here forces a
-            // concurrent createQr() call to wait until this cancellation
-            // commits or rolls back, instead of interleaving and handing out
-            // a QR for a booking we're about to cancel.
-            $lockedPaymentReference = PaymentReferenceModel::where('id', $booking->payment_reference_id)
-                ->lockForUpdate()
-                ->first();
+        $result = app(\App\Services\BookingCancellationService::class)->cancelGuestCheckout($booking);
 
-            $siblings = Booking::where('payment_reference_id', $booking->payment_reference_id)
-                ->where('status', 'pending')->lockForUpdate()->get();
-
-            if ($siblings->isNotEmpty() && $lockedPaymentReference) {
-                app(\App\Services\CreditService::class)->releasePaymentHold($lockedPaymentReference);
-            }
-
-            foreach ($siblings as $sibling) {
-                $sibling->update(['status' => 'cancelled']);
-                $sibling->slots()->update(['is_active' => false]);
-                $cancelled++;
-            }
-        });
-
-        if ($cancelled > 0) {
-            ActivityLogger::log(
-                'booking.cancelled_all',
-                sprintf('%s cancelled %d pending booking date(s) from one checkout.', $booking->customer_name, $cancelled),
-                actor: null,
-                subject: $booking,
-            );
-        }
-
-        return response()->json(['status' => 'cancelled', 'cancelled' => $cancelled]);
+        return response()->json($result);
     }
 
     /**

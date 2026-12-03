@@ -33,6 +33,7 @@
          data-walk-in-url="{{ $canStoreWalkIn ? role_route('admin.bookings.walk-in.store') : '' }}"
          data-block-store-url="{{ role_route('admin.blocks.store') }}"
          data-booking-update-url-template="{{ role_route('admin.bookings.update', ['booking' => '__ID__']) }}"
+         data-booking-cancel-url-template="{{ role_route('admin.bookings.cancel', ['booking' => '__ID__']) }}"
          data-block-update-url-template="{{ role_route('admin.blocks.update', ['block' => '__ID__']) }}"
          data-block-delete-url-template="{{ role_route('admin.blocks.destroy', ['block' => '__ID__']) }}"
          data-open-play-results-store-url-template="{{ role_route('admin.open-play-results.store', ['courtBlock' => '__BLOCK__']) }}"
@@ -419,6 +420,7 @@
                 <p class="court-past-edit-note" id="courtBookingPastNote" hidden>Past bookings can't be edited.</p>
                 <div class="court-block-modal-actions">
                     <button type="button" class="court-block-secondary btn-ghost-danger" id="courtBookingDetailsClose">Close</button>
+                    <button type="button" class="court-block-danger" id="courtBookingCancelOpen" data-permission="bookings.cancel">Cancel booking</button>
                     <button type="button" class="court-block-primary" id="courtBookingEditOpen" data-permission="bookings.edit">Edit booking</button>
                 </div>
             </div>
@@ -449,6 +451,28 @@
             </div>
         </section>
     </div>
+    </div>
+
+    <div class="court-block-delete-confirm-overlay" id="bookingCancelConfirmOverlay" hidden>
+        <section class="court-block-delete-confirm-dialog" id="bookingCancelConfirmDialog" role="alertdialog" aria-modal="true"
+                 aria-labelledby="bookingCancelConfirmTitle"
+                 aria-describedby="bookingCancelConfirmDetails bookingCancelConfirmWarning"
+                 aria-busy="false" tabindex="-1">
+            <h2 id="bookingCancelConfirmTitle">Cancel booking?</h2>
+            <p id="bookingCancelConfirmDetails"></p>
+            <p id="bookingCancelConfirmWarning" class="court-block-delete-confirm-warning">
+                The booking will be cancelled and any eligible credit will be returned.
+            </p>
+            <label class="court-booking-cancel-reason" for="bookingCancelReason">
+                Reason (optional)
+                <textarea id="bookingCancelReason" maxlength="255" rows="3"></textarea>
+            </label>
+            <p class="court-block-modal-message" id="bookingCancelConfirmMessage" role="status" aria-live="polite"></p>
+            <div class="court-block-modal-actions court-block-delete-confirm-actions">
+                <button type="button" class="court-block-secondary" id="bookingCancelConfirmBack">Keep booking</button>
+                <button type="button" class="court-block-danger court-block-delete-confirm-danger" id="bookingCancelConfirmSubmit">Cancel booking</button>
+            </div>
+        </section>
     </div>
 
     <div class="court-block-delete-confirm-overlay" id="courtBlockDeleteConfirmOverlay" hidden>

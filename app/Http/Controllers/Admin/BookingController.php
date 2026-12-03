@@ -493,6 +493,35 @@ class BookingController extends Controller
         ]);
     }
 
+    public function cancel(
+        Request $request,
+        Booking $booking,
+        \App\Services\BookingCancellationService $cancellations,
+        UserAccessService $access,
+    ): JsonResponse {
+        $validated = $request->validate([
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+        $actor = \App\Models\User::query()->whereKey($request->user()->user_id)->firstOrFail();
+        $role = $access->effectiveRole($actor, $request);
+        abort_unless(in_array($role, ['staff', 'admin', 'owner'], true), 403);
+
+        $result = $cancellations->cancelOne($booking, $actor, $role, $validated['reason'] ?? null);
+        if ($result['status'] !== 'cancelled') {
+            $message = match ($result['status']) {
+                'already_cancelled' => 'This booking is already cancelled.',
+                'active_payment_hold' => 'This pending booking has an active credit hold and cannot be cancelled individually.',
+                'past' => 'Staff can only cancel bookings that have not ended.',
+                'open_play' => 'Staff cannot cancel bookings linked to open play. An owner or admin must cancel this booking.',
+                default => 'This booking can no longer be cancelled.',
+            };
+
+            return response()->json(['message' => $message], 422);
+        }
+
+        return response()->json(['message' => 'Booking cancelled.']);
+    }
+
     private function equipmentStockWarnings(Booking $booking, CarbonImmutable $start, CarbonImmutable $end, int $step): array
     {
         $booking->loadMissing(['equipment.equipment', 'slots']);

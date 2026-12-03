@@ -1380,6 +1380,29 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
     color: var(--text-muted);
     cursor: wait;
 }
+.court-booking-cancel-reason {
+    display: grid;
+    gap: var(--s2);
+    margin: var(--s4) 0;
+    color: var(--text);
+    font: var(--font-weight-body) var(--font-size-body)/var(--line-height-body) var(--font-family);
+}
+.court-booking-cancel-reason textarea {
+    width: 100%;
+    min-height: 84px;
+    box-sizing: border-box;
+    padding: var(--s2) var(--s3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    resize: vertical;
+}
+.court-booking-cancel-reason textarea:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
 .court-block-players {
     margin-top: var(--s4);
     min-width: 0;
