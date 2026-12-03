@@ -117,6 +117,9 @@ class MembershipProfileController extends Controller
 
                     return $plan;
                 })
+                ->filter(static fn (MembershipPlan $plan): bool => $isAdminViewingAsCustomer
+                    || $plan->is_owned
+                    || $plan->online_purchase_available)
                 ->values();
         }
 

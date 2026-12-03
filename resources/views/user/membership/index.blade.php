@@ -107,12 +107,12 @@
                             </svg>
                         </button>
                     </header>
-                    <p class="membership-modal-description" id="membership-perks-description">Explore Card plans, their benefits, and online purchase availability.</p>
+                    <p class="membership-modal-description" id="membership-perks-description">Explore Card plans and their benefits.</p>
                     <p class="membership-perks-error" id="membershipPerksError" role="alert" aria-live="assertive" hidden></p>
 
                     <div class="membership-perks-view" data-perks-view="list">
                         @if ($cardPlans->isEmpty())
-                            <p class="membership-perks-empty">No card perks available right now.</p>
+                            <p class="membership-perks-empty">No perks are available to buy right now.</p>
                         @else
                             <div class="membership-card-grid">
                                 @foreach ($cardPlans as $cardPlan)

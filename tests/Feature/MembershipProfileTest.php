@@ -415,7 +415,7 @@ class MembershipProfileTest extends TestCase
         ]);
     }
 
-    public function test_buy_perks_modal_lists_cards_with_sale_eligibility_and_shared_labels(): void
+    public function test_buy_perks_modal_lists_only_purchasable_cards_with_shared_labels(): void
     {
         $user = $this->makeUser();
         $this->createProfile($user);
@@ -464,18 +464,16 @@ class MembershipProfileTest extends TestCase
             ->assertSee(e($unsafeName), false)
             ->assertDontSee($unsafeName, false)
             ->assertSee('15% off')
-            ->assertSee('₱35.50 off')
             ->assertSee('Valid through')
             ->assertSee($expiryDate->format('M j, Y'))
-            ->assertSee('30 days from payment')
             ->assertSee('Applies to')
             ->assertSee('Standard court bookings')
             ->assertSee('₱500.00')
-            ->assertSee('Not available for online purchase yet.')
-            ->assertSee('Fixed amount card')
-            ->assertSee('Free card')
-            ->assertSee('Inactive card')
-            ->assertSee('Expired card')
+            ->assertDontSee('Not available for online purchase yet.')
+            ->assertDontSee('Fixed amount card')
+            ->assertDontSee('Free card')
+            ->assertDontSee('Inactive card')
+            ->assertDontSee('Expired card')
             ->assertDontSee('Coupon plan')
             ->assertDontSee('data-plan-qr', false);
 
@@ -664,17 +662,73 @@ class MembershipProfileTest extends TestCase
         }
     }
 
-    public function test_member_perks_modal_shows_empty_state_when_no_card_plans_exist(): void
+    public function test_buy_perks_lists_purchasable_cards_and_hides_unavailable_cards(): void
+    {
+        $user = $this->makeUser();
+        $this->createProfile($user);
+        $this->createPlan(['name' => 'Purchasable card']);
+        $this->createPlan(['name' => 'Inactive card', 'status' => 'inactive']);
+        $this->createPlan([
+            'name' => 'Expired card',
+            'expiry_date' => now('Asia/Manila')->subDay()->toDateString(),
+        ]);
+        $this->createPlan(['name' => 'Coupon plan', 'type' => 'coupon']);
+
+        $this->signIn($user)->get(route('user.membership'))
+            ->assertOk()
+            ->assertSee('Explore Card plans and their benefits.')
+            ->assertSee('Purchasable card')
+            ->assertSee('data-card-plan-acquire', false)
+            ->assertDontSee('Inactive card')
+            ->assertDontSee('Expired card')
+            ->assertDontSee('Coupon plan')
+            ->assertDontSee('online purchase availability');
+    }
+
+    public function test_buy_perks_keeps_owned_card_even_when_plan_is_no_longer_purchasable(): void
+    {
+        $user = $this->makeUser();
+        $this->createProfile($user);
+        $plan = $this->createPlan([
+            'name' => 'Owned inactive card',
+            'status' => 'inactive',
+        ]);
+        Membership::query()->create([
+            'user_id' => $user->user_id,
+            'membership_plan_id' => $plan->id,
+            'start_date' => now('Asia/Manila')->subDay()->toDateString(),
+            'expiry_date' => now('Asia/Manila')->addDays(10)->toDateString(),
+            'status' => 'active',
+        ]);
+
+        $content = $this->signIn($user)->get(route('user.membership'))
+            ->assertOk()
+            ->assertSee('Owned inactive card')
+            ->assertSee('Owned')
+            ->assertDontSee('Not available for online purchase yet.')
+            ->getContent();
+
+        $this->assertStringContainsString('class="membership-card-owned-badge">Owned</span>', $content);
+    }
+
+    public function test_member_perks_modal_shows_empty_state_when_no_purchasable_cards_remain(): void
     {
         $user = $this->makeUser();
         $this->createProfile($user);
         $this->createPlan(['name' => 'Coupon only', 'type' => 'coupon']);
+        $this->createPlan(['name' => 'Inactive only', 'status' => 'inactive']);
+        $this->createPlan([
+            'name' => 'Expired only',
+            'expiry_date' => now('Asia/Manila')->subDay()->toDateString(),
+        ]);
 
         $this->signIn($user)->get(route('user.membership'))
             ->assertOk()
             ->assertSee('Buy perks')
-            ->assertSee('No card perks available right now.')
-            ->assertDontSee('Coupon only');
+            ->assertSee('No perks are available to buy right now.')
+            ->assertDontSee('Coupon only')
+            ->assertDontSee('Inactive only')
+            ->assertDontSee('Expired only');
     }
 
     public function test_profile_validation_rejects_invalid_days_and_contacts(): void
