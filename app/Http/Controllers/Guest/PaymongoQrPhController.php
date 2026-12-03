@@ -468,12 +468,11 @@ class PaymongoQrPhController extends Controller
         $intentId = $paymentAttrs['payment_intent_id'] ?? null;
         if (!$intentId || !is_string($intentId)) {
             Log::warning('PayMongo webhook payment.paid missing or invalid payment_intent_id', [
-                'intent_id' => $intentId,
+                'reason' => 'missing_or_invalid_payment_intent_id',
                 'event_id' => $eventId,
                 'ip' => $request->ip()
             ]);
-            // We still want to ack it because we cannot process it further
-            return response()->json(['message' => 'Missing intent ID'], 400);
+            return response()->json(['message' => 'Ignored'], 200);
         }
 
         // 9. Amount validation (ensure it exists and is numeric)
@@ -615,6 +614,10 @@ class PaymongoQrPhController extends Controller
 
             if ($result === 'no_reference') {
                 $this->markWebhookEvent($eventRowId, 'completed');
+                Log::warning('PayMongo webhook payment.paid has no matching payment reference', [
+                    'reason' => 'no_matching_payment_reference',
+                    'event_id' => $eventId,
+                ]);
                 return response()->json(['message' => 'No matching payment reference'], 200);
             }
 
