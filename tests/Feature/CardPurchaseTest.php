@@ -745,6 +745,24 @@ class CardPurchaseTest extends TestCase
         $this->assertDatabaseCount('credit_transactions', 0);
     }
 
+    public function test_crafted_purchase_request_is_refused_when_card_plan_is_inactive(): void
+    {
+        $user = $this->makeUser();
+        $this->createProfile($user);
+        $plan = $this->createPlan(['status' => 'inactive']);
+
+        $this->signIn($user)
+            ->postJson(
+                route('user.membership.card-purchases.store'),
+                $this->purchasePayload($plan, false),
+            )
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'This Card plan is not available for online purchase.');
+
+        $this->assertDatabaseCount('card_purchases', 0);
+        $this->assertDatabaseCount('payment_reference', 0);
+    }
+
     public function test_guests_nonmembers_and_admin_view_as_cannot_purchase_cards(): void
     {
         $plan = $this->createPlan();
