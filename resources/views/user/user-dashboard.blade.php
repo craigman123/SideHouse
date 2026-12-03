@@ -151,17 +151,29 @@
             <a href="{{ route('book.index') }}" class="card-credits-link">Use credits →</a>
         </div>
         @if ($dashboardAnnouncements->isNotEmpty())
-            <section class="card absolute-announcement-card" data-announcement-carousel aria-label="Announcements">
-                <div class="announcement-ad-slides">
+            <section
+                class="card absolute-announcement-card"
+                role="region"
+                aria-label="Announcements"
+                @if ($dashboardAnnouncements->count() > 1)
+                    aria-roledescription="carousel"
+                    data-announcement-carousel
+                    data-announcement-autoplay="5000"
+                    tabindex="0"
+                @endif
+            >
+                <div class="announcement-ad-viewport" @if ($dashboardAnnouncements->count() > 1) data-announcement-viewport @endif>
+                    <div class="announcement-ad-track" @if ($dashboardAnnouncements->count() > 1) data-announcement-track @endif>
                     @foreach ($dashboardAnnouncements as $index => $announcement)
                         <article
                             class="announcement-ad-slide"
-                            role="group"
-                            aria-roledescription="slide"
-                            data-announcement-slide
-                            aria-label="Announcement {{ $index + 1 }} of {{ $dashboardAnnouncements->count() }}"
+                            @if ($dashboardAnnouncements->count() > 1)
+                                role="group"
+                                aria-roledescription="slide"
+                                data-announcement-slide
+                            @endif
+                            aria-label="{{ $dashboardAnnouncements->count() > 1 ? 'Announcement '.($index + 1).' of '.$dashboardAnnouncements->count() : 'Announcement' }}"
                             aria-hidden="{{ $index === 0 ? 'false' : 'true' }}"
-                            @if ($index > 0) hidden @endif
                         >
                             <x-card-icon :name="$announcement->icon" class="announcement-ad-icon" />
                             <div class="announcement-ad-copy">
@@ -170,18 +182,23 @@
                             </div>
                         </article>
                     @endforeach
+                    </div>
                 </div>
 
                 @if ($dashboardAnnouncements->count() > 1)
-                    <div class="announcement-ad-controls">
-                        <span data-announcement-count aria-live="off">1 / {{ $dashboardAnnouncements->count() }}</span>
-                        <button type="button" data-announcement-previous aria-label="Previous announcement">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
-                        </button>
-                        <button type="button" data-announcement-pause aria-pressed="false">Pause</button>
-                        <button type="button" data-announcement-next aria-label="Next announcement">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-                        </button>
+                    <div class="announcement-ad-dots" role="group" aria-label="Choose announcement">
+                        @foreach ($dashboardAnnouncements as $index => $announcement)
+                            <button
+                                type="button"
+                                class="announcement-ad-dot"
+                                data-announcement-dot
+                                data-announcement-index="{{ $index }}"
+                                aria-label="Show announcement {{ $index + 1 }} of {{ $dashboardAnnouncements->count() }}"
+                                @if ($index === 0) aria-current="true" @endif
+                            >
+                                <span aria-hidden="true"></span>
+                            </button>
+                        @endforeach
                     </div>
                 @endif
             </section>

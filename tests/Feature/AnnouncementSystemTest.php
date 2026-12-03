@@ -315,10 +315,19 @@ class AnnouncementSystemTest extends TestCase
             ->assertDontSee('Minimal announcement')
             ->assertDontSee('Invalid icon ad')
             ->assertSee('absolute-announcement-card', false)
-            ->assertSee('data-announcement-previous', false)
-            ->assertSee('data-announcement-pause', false)
-            ->assertSee('data-announcement-next', false)
+            ->assertSee('aria-roledescription="carousel"', false)
+            ->assertSee('data-announcement-autoplay="5000"', false)
+            ->assertSee('data-announcement-dot', false)
+            ->assertSee('aria-label="Show announcement 1 of 2"', false)
+            ->assertSee('aria-current="true"', false)
+            ->assertDontSee('Pause')
+            ->assertDontSee('data-announcement-previous', false)
+            ->assertDontSee('data-announcement-next', false)
+            ->assertDontSee('data-announcement-pause', false)
+            ->assertDontSee('data-announcement-count', false)
+            ->assertDontSee('data-announcement-close', false)
             ->assertSee('Second current ad');
+        self::assertSame(2, substr_count($dashboard->getContent(), 'data-announcement-dot'));
     }
 
     public function test_dashboard_has_no_announcement_placeholder_when_no_absolute_is_active(): void
@@ -334,6 +343,27 @@ class AnnouncementSystemTest extends TestCase
         $dashboard->assertSee('My Credits')
             ->assertDontSee('absolute-announcement-card')
             ->assertDontSee('Not active yet');
+    }
+
+    public function test_single_dashboard_announcement_has_no_carousel_controls_or_behavior(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-03 16:00:00', 'Asia/Manila'));
+        $customer = $this->user('user');
+        Announcement::create($this->absolutePayload(['title' => 'Only current ad']));
+
+        $dashboard = $this->signInAsRole($customer)->get(route('user.dashboard'))->assertOk();
+        $dashboard->assertSee('Only current ad')
+            ->assertSee('absolute-announcement-card', false)
+            ->assertDontSee('data-announcement-carousel', false)
+            ->assertDontSee('data-announcement-slide', false)
+            ->assertDontSee('data-announcement-dot', false)
+            ->assertDontSee('data-announcement-autoplay', false)
+            ->assertDontSee('data-announcement-previous', false)
+            ->assertDontSee('data-announcement-next', false)
+            ->assertDontSee('data-announcement-pause', false)
+            ->assertDontSee('data-announcement-count', false)
+            ->assertDontSee('data-announcement-close', false)
+            ->assertDontSee('Pause');
     }
 
     public function test_customer_announcements_page_lists_announcement_notifications_only(): void
