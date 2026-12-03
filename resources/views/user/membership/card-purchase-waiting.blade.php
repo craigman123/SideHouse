@@ -104,7 +104,7 @@
                     </div>
                 @endif
                 <div class="wt-cancel-actions modal-actions">
-                    <a href="{{ $membershipUrl }}" class="btn btn-primary">Return to Memberships</a>
+                    <a href="{{ $membershipUrl }}" class="btn btn-secondary">Return to Memberships</a>
                 </div>
             </section>
         </section>

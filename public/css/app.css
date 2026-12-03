@@ -229,6 +229,27 @@ html:not(.admin-layout-shell) body .content {
     background-color: #2ea043;
 }
 
+.btn-secondary {
+    width: 100%;
+    padding: 13px;
+    background-color: transparent;
+    color: var(--text);
+    border: none;
+    border-radius: 8px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    cursor: pointer;
+    margin-top: 8px;
+    text-decoration: none;
+    text-align: center;
+}
+
+.btn-secondary:hover {
+    color: var(--danger);
+    border: 1px solid var(--danger);
+}
+
 .btn-ghost-cancel {
     border: 1px solid transparent;
     background: transparent;
