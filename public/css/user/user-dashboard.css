@@ -313,7 +313,7 @@
 .user-dashboard-page .announcement-ad-dots {
     display: flex;
     grid-row: 2;
-    align-items: center;
+    align-items: flex-end;
     justify-content: center;
     gap: var(--s1);
     width: 100%;
