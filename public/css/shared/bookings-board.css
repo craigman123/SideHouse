@@ -1365,8 +1365,9 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
     outline-offset: 2px;
 }
 .court-block-delete-confirm-actions .court-block-delete-confirm-danger {
-    border-color: var(--danger);
-    color: var(--danger);
+    border-color: transparent;
+    color: var(--text);
+    transition: all .3s ease-in-out;
 }
 .court-block-delete-confirm-actions .court-block-delete-confirm-danger:hover:not(:disabled),
 .court-block-delete-confirm-actions .court-block-delete-confirm-danger:focus-visible:not(:disabled) {
