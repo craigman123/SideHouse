@@ -12,6 +12,7 @@ class Notification extends Model
     public const TYPE_BOOKING_STATUS = 'booking_status';
     public const TYPE_BOOKING_REMINDER = 'booking_reminder';
     public const TYPE_ANNOUNCEMENT = 'announcement';
+    public const TYPE_MEMBERSHIP_GIVEAWAY = 'membership_giveaway';
 
     protected $fillable = [
         'user_id',

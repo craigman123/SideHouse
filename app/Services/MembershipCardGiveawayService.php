@@ -2,21 +2,26 @@
 
 namespace App\Services;
 
+use App\Jobs\SendMembershipCardGiveawayEmail;
 use App\Models\ActivityLog;
 use App\Models\CardPurchase;
 use App\Models\Membership;
 use App\Models\MembershipGiveaway;
 use App\Models\MembershipGiveawayBatch;
 use App\Models\MembershipPlan;
+use App\Models\Notification;
 use App\Models\User;
 use App\Support\ActivityLogger;
+use App\Support\NotificationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use JsonException;
+use Throwable;
 
 class MembershipCardGiveawayService
 {
@@ -177,6 +182,7 @@ class MembershipCardGiveawayService
 
             $skipCounts = [];
             $givenCount = 0;
+            $mailRecipients = [];
             foreach ($payload['entries'] as $entry) {
                 if ($entry['reason'] !== null) {
                     $this->incrementReason($skipCounts, $entry['reason']);
@@ -232,6 +238,13 @@ class MembershipCardGiveawayService
                     ],
                 );
 
+                $mailRecipients[] = [
+                    'user_id' => $recipientId,
+                    'email' => $recipient->email,
+                    'name' => $recipient->name,
+                    'membership_id' => $membership->id,
+                    'giveaway_id' => $giveaway->id,
+                ];
                 $givenCount++;
             }
 
@@ -264,8 +277,58 @@ class MembershipCardGiveawayService
                 'given' => $givenCount,
                 'skipped' => $skippedCount,
                 'skip_reasons' => $skipCounts,
+                'mail_recipients' => $mailRecipients,
+                'plan_name' => $lockedPlan->name,
+                'expires_at' => $payload['expires_at'],
             ];
         });
+
+        if ($result['idempotent']) {
+            return $result;
+        }
+
+        foreach ($result['mail_recipients'] as $recipient) {
+            $body = sprintf(
+                'You received the %s membership card, valid through %s. View it in My membership.',
+                $result['plan_name'],
+                CarbonImmutable::parse($result['expires_at'], self::TIMEZONE)->format('M j, Y'),
+            );
+
+            try {
+                NotificationService::notify(
+                    $recipient['user_id'],
+                    Notification::TYPE_MEMBERSHIP_GIVEAWAY,
+                    'You received a membership card',
+                    $body,
+                    [
+                        'membership_id' => $recipient['membership_id'],
+                        'membership_giveaway_id' => $recipient['giveaway_id'],
+                    ],
+                );
+            } catch (Throwable $exception) {
+                Log::error('Membership card giveaway notification failed.', [
+                    'giveaway_id' => $recipient['giveaway_id'],
+                    'exception' => $exception::class,
+                ]);
+            }
+
+            try {
+                SendMembershipCardGiveawayEmail::dispatch(
+                    $recipient['email'],
+                    $recipient['name'],
+                    $result['plan_name'],
+                    $result['expires_at'],
+                    $recipient['giveaway_id'],
+                );
+            } catch (Throwable $exception) {
+                Log::error('Membership card giveaway email dispatch failed.', [
+                    'giveaway_id' => $recipient['giveaway_id'],
+                    'exception' => $exception::class,
+                ]);
+            }
+        }
+
+        unset($result['mail_recipients'], $result['plan_name'], $result['expires_at']);
 
         return $result;
     }
