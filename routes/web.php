@@ -32,6 +32,7 @@ use App\Http\Controllers\Maintenance\MaintenanceController;
 use App\Http\Controllers\Guest\GuestBookingLookupController;
 use App\Http\Controllers\Admin\MetricsController;
 use App\Http\Controllers\Admin\MembershipPlanController;
+use App\Http\Controllers\Admin\MembershipCardGiveawayController;
 use App\Http\Controllers\Admin\PrivilegedMfaController;
 use App\Http\Controllers\Guest\GuestCreditController;
 use App\Http\Controllers\ProfilePasswordController;
@@ -344,6 +345,12 @@ Route::middleware(['auth', 'admin', 'admin.mfa', 'throttle.admin-management:120,
     Route::post('/memberships/summary', [MembershipPlanController::class, 'adminSummary'])
         ->middleware('throttle:5,1,membership-plan-summary')
         ->name('admin.memberships.summary');
+    Route::post('/memberships/{membershipPlan}/giveaway/preview', [MembershipCardGiveawayController::class, 'preview'])
+        ->middleware('throttle:5,1,membership-card-giveaway')
+        ->name('admin.memberships.giveaway.preview');
+    Route::post('/memberships/{membershipPlan}/giveaway', [MembershipCardGiveawayController::class, 'give'])
+        ->middleware('throttle:5,1,membership-card-giveaway')
+        ->name('admin.memberships.giveaway');
     Route::post('/memberships', [MembershipPlanController::class, 'adminStore'])
         ->middleware('throttle:5,1,membership-plan-store')
         ->name('admin.memberships.store');

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AnnouncementController;
 use App\Http\Controllers\Admin\MembershipPlanController;
+use App\Http\Controllers\Admin\MembershipCardGiveawayController;
 use App\Http\Controllers\Admin\PrivilegedMfaController;
 use App\Http\Controllers\Owner\OwnerPageController;
 use App\Http\Controllers\ProfilePasswordController;
@@ -20,6 +21,12 @@ Route::middleware(['auth', 'owner.only', 'admin.mfa', 'throttle.admin-management
         Route::post('/memberships/summary', [MembershipPlanController::class, 'ownerSummary'])
             ->middleware('throttle:5,1,membership-plan-summary')
             ->name('memberships.summary');
+        Route::post('/memberships/{membershipPlan}/giveaway/preview', [MembershipCardGiveawayController::class, 'preview'])
+            ->middleware('throttle:5,1,membership-card-giveaway')
+            ->name('memberships.giveaway.preview');
+        Route::post('/memberships/{membershipPlan}/giveaway', [MembershipCardGiveawayController::class, 'give'])
+            ->middleware('throttle:5,1,membership-card-giveaway')
+            ->name('memberships.giveaway');
         Route::post('/memberships', [MembershipPlanController::class, 'ownerStore'])
             ->middleware('throttle:5,1,membership-plan-store')
             ->name('memberships.store');
