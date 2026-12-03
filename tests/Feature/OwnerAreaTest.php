@@ -231,7 +231,11 @@ class OwnerAreaTest extends TestCase
         $ownerHome->assertSee('shared/dashboard-shell.css')->assertSee('Overview')->assertSee('Upcoming Customer')->assertDontSee('Cancelled Customer');
 
         $adminHome = $this->signIn($admin)->get('/dashboard')->assertOk();
-        $adminHome->assertSee('shared/dashboard-shell.css')->assertSee('Total Income')->assertSee('Upcoming Customer')->assertDontSee('Cancelled Customer');
+        $adminHome->assertSee('shared/dashboard-shell.css')
+            ->assertSee('Security')
+            ->assertSee('System health')
+            ->assertDontSee('Upcoming Customer')
+            ->assertDontSee('Cancelled Customer');
     }
 
     public function test_staff_admin_and_owner_overview_counts_exclude_cancelled_and_expired_bookings(): void
@@ -268,8 +272,9 @@ class OwnerAreaTest extends TestCase
         $this->assertSame(['Pending Customer'], array_column($staffData->json('needs_attention'), 'customer'));
 
         $adminPage = $this->signIn($admin)->get('/dashboard')->assertOk();
-        $adminPage->assertViewHas('todayBookings', 2);
-        $adminPage->assertViewHas('upcomingBookings', fn ($rows) => $rows->pluck('customer_name')->all() === ['Active Customer', 'Pending Customer']);
+        $adminPage->assertSee('System health')
+            ->assertDontSee('Active Customer')
+            ->assertDontSee('Pending Customer');
 
         $ownerPage = $this->signIn($owner)->get('/owner/dashboard')->assertOk();
         $ownerPage->assertViewHas('todayBookings', 2);
