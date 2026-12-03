@@ -8,6 +8,7 @@ use App\Models\CardPurchase;
 use App\Models\PaymentReference;
 use App\Models\PaymongoMaintenanceWindow;
 use App\Services\UserAccessService;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -603,75 +604,65 @@ class PaymongoQrPhController extends Controller
                     return 'no_reference';
                 }
 
+                $expectedAmount = (int) round($paymentReference->amount * 100);
+                if ((int) $paidAmount !== $expectedAmount || $paidCurrency !== 'PHP') {
+                    return 'amount_mismatch';
+                }
+
                 // Re-check all bookings under this payment reference while locked
                 $bookings = Booking::where('payment_reference_id', $paymentReference->id)
                     ->where('status', 'pending')
                     ->lockForUpdate()
                     ->get();
+                $cancelledBookings = Booking::query()
+                    ->where('payment_reference_id', $paymentReference->id)
+                    ->where('status', 'cancelled')
+                    ->lockForUpdate()
+                    ->get();
+                $hasCancelledBookings = $cancelledBookings->isNotEmpty();
+                $hasPaidBookings = Booking::query()
+                    ->where('payment_reference_id', $paymentReference->id)
+                    ->where('status', 'paid')
+                    ->exists();
+                $latePaymentForCancelledBooking = $hasCancelledBookings
+                    && ! $hasPaidBookings
+                    && $paymentReference->confirmed_at === null;
 
                 if ($bookings->isEmpty()) {
+                    $creditStatusCanRecover = $paymentReference->credit_status === 'released'
+                        || ($latePaymentForCancelledBooking && $paymentReference->credit_status === 'none');
+
                     if ((int) $paymentReference->cash_due > 0
-                        && $paymentReference->credit_status === 'released'
+                        && $creditStatusCanRecover
                         && $paymentReference->late_payment_processed_at === null) {
-                        $cashPhp = (int) $paymentReference->cash_due;
-                        if ($paymentReference->matched_credit_user_id) {
-                            $wallet = \App\Models\CreditWallet::query()
-                                ->where('user_id', $paymentReference->matched_credit_user_id)
-                                ->lockForUpdate()
-                                ->firstOrCreate([
-                                    'user_id' => $paymentReference->matched_credit_user_id,
-                                ], [
-                                    'given_balance' => 0,
-                                    'reserved_balance' => 0,
-                                ]);
-                            $wallet->reserved_balance += $cashPhp;
-                            $wallet->save();
-                            \App\Models\CreditTransaction::create([
-                                'user_id' => $paymentReference->matched_credit_user_id,
-                                'type' => \App\Enums\CreditType::Reserved->value,
-                                'direction' => \App\Enums\CreditDirection::Credit->value,
-                                'amount' => $cashPhp,
-                                'reason' => 'late_cash_reserved',
-                                'note' => null,
-                                'booking_id' => null,
-                                'created_by' => $paymentReference->matched_credit_user_id,
-                                'balance_after' => (int) $wallet->reserved_balance,
-                                'created_at' => now(),
-                                'payment_reference_id' => $paymentReference->id,
-                                'late_payment_key' => 'late-payment:'.$paymentReference->id,
-                            ]);
-                        } else {
-                            \App\Models\ManualCreditRefund::firstOrCreate(
-                                ['payment_reference_id' => $paymentReference->id],
-                                ['cash_amount' => $cashPhp]
-                            );
-                        }
-                        $paymentReference->update([
-                            'late_payment_processed_at' => now(),
-                            'cash_paid' => $cashPhp,
-                            'credit_status' => 'late_reserved',
-                        ]);
-                        \App\Support\ActivityLogger::log(
-                            'payment.late_after_release',
-                            $paymentReference->matched_credit_user_id
-                                ? "Late QR cash of ₱{$cashPhp} was converted to Reserved Credit."
-                                : "Late QR cash of ₱{$cashPhp} needs manual refund handling.",
-                            actor: null,
-                            subject: $paymentReference,
-                            properties: [
-                                'payment_reference_id' => $paymentReference->id,
-                                'cash_amount' => $cashPhp,
-                                'matched_user_id' => $paymentReference->matched_credit_user_id,
-                            ]
+                        $this->recoverLatePayment(
+                            $paymentReference,
+                            $cancelledBookings,
+                            (int) $paymentReference->cash_due,
+                            $latePaymentForCancelledBooking,
                         );
                     }
-                    return 'no_pending';
+                    return $hasCancelledBookings && ! $hasPaidBookings
+                        ? 'cancelled_no_pending'
+                        : 'no_pending';
                 }
 
-                // Validate amount
-                $expectedAmount = (int) round($paymentReference->amount * 100);
-                if ((int)$paidAmount !== $expectedAmount || $paidCurrency !== 'PHP') {
-                    return 'amount_mismatch';
+                if ($latePaymentForCancelledBooking && $paymentReference->credit_status === 'none') {
+                    $cancelledCashDue = (int) $cancelledBookings->sum('cash_due');
+                    $allocatedCashDue = $cancelledCashDue + (int) $bookings->sum('cash_due');
+                    if ($allocatedCashDue !== (int) $paymentReference->cash_due) {
+                        return 'cancelled_allocation_mismatch';
+                    }
+
+                    if ($cancelledCashDue > 0 && $paymentReference->late_payment_processed_at === null) {
+                        $this->recoverLatePayment(
+                            $paymentReference,
+                            $cancelledBookings,
+                            $cancelledCashDue,
+                            true,
+                            true,
+                        );
+                    }
                 }
 
                 // Update all pending bookings
@@ -701,7 +692,7 @@ class PaymongoQrPhController extends Controller
                         ]);
                 }
 
-                return 'success';
+                return $latePaymentForCancelledBooking ? 'cancelled_with_pending' : 'success';
             });
 
             if ($result === 'no_reference') {
@@ -716,6 +707,41 @@ class PaymongoQrPhController extends Controller
             if ($result === 'no_pending') {
                 $this->markWebhookEvent($eventRowId, 'completed');
                 return response()->json(['message' => 'No pending bookings'], 200);
+            }
+
+            if ($result === 'cancelled_no_pending') {
+                $this->markWebhookEvent($eventRowId, 'completed');
+                Log::warning('PayMongo payment.paid received for a cancelled booking', [
+                    'reason' => 'booking_already_cancelled',
+                    'event_id' => $eventId,
+                    'payment_reference_id' => PaymentReference::query()
+                        ->where('payment_intent_id', $intentId)
+                        ->value('id'),
+                ]);
+                return response()->json(['message' => 'Booking already cancelled'], 200);
+            }
+
+            if ($result === 'cancelled_allocation_mismatch') {
+                $this->markWebhookEvent($eventRowId, 'completed', 'Cancelled booking cash allocation mismatch');
+                Log::warning('PayMongo payment.paid ignored: cancelled booking cash allocation mismatch', [
+                    'reason' => 'cancelled_booking_allocation_mismatch',
+                    'event_id' => $eventId,
+                    'payment_reference_id' => PaymentReference::query()
+                        ->where('payment_intent_id', $intentId)
+                        ->value('id'),
+                ]);
+                return response()->json(['message' => 'Ignored'], 200);
+            }
+
+            if ($result === 'cancelled_with_pending') {
+                Log::warning('PayMongo payment.paid received for a cancelled booking', [
+                    'reason' => 'booking_already_cancelled',
+                    'event_id' => $eventId,
+                    'payment_reference_id' => PaymentReference::query()
+                        ->where('payment_intent_id', $intentId)
+                        ->value('id'),
+                ]);
+                $result = 'success';
             }
 
             if ($result === 'amount_mismatch') {
@@ -738,6 +764,96 @@ class PaymongoQrPhController extends Controller
                 'error' => $e->getMessage(),
             ]);
             throw $e;
+        }
+    }
+
+    private function recoverLatePayment(
+        PaymentReference $paymentReference,
+        EloquentCollection $cancelledBookings,
+        int $refundAmount,
+        bool $forCancelledBooking,
+        bool $confirmReference = false,
+    ): void {
+        $cancelledBooking = $cancelledBookings->first();
+        $refundUserId = $paymentReference->matched_credit_user_id ?: $cancelledBooking?->user_id;
+        $creditType = $refundUserId ? 'reserved' : 'manual_refund';
+
+        if ($refundUserId) {
+            $wallet = \App\Models\CreditWallet::query()
+                ->where('user_id', $refundUserId)
+                ->lockForUpdate()
+                ->firstOrCreate([
+                    'user_id' => $refundUserId,
+                ], [
+                    'given_balance' => 0,
+                    'reserved_balance' => 0,
+                ]);
+            $wallet->reserved_balance += $refundAmount;
+            $wallet->save();
+            \App\Models\CreditTransaction::create([
+                'user_id' => $refundUserId,
+                'type' => \App\Enums\CreditType::Reserved->value,
+                'direction' => \App\Enums\CreditDirection::Credit->value,
+                'amount' => $refundAmount,
+                'reason' => 'late_cash_reserved',
+                'note' => null,
+                'booking_id' => null,
+                'created_by' => $refundUserId,
+                'balance_after' => (int) $wallet->reserved_balance,
+                'created_at' => now(),
+                'payment_reference_id' => $paymentReference->id,
+                'late_payment_key' => 'late-payment:'.$paymentReference->id,
+            ]);
+        } else {
+            \App\Models\ManualCreditRefund::firstOrCreate(
+                ['payment_reference_id' => $paymentReference->id],
+                ['cash_amount' => $refundAmount]
+            );
+        }
+
+        $referenceUpdate = [
+            'late_payment_processed_at' => now(),
+            'cash_paid' => $confirmReference
+                ? (int) $paymentReference->cash_due
+                : $refundAmount,
+            'credit_status' => 'late_reserved',
+        ];
+        if ($confirmReference) {
+            $referenceUpdate['confirmed_at'] = now();
+        }
+        $paymentReference->update($referenceUpdate);
+
+        if ($forCancelledBooking && $cancelledBooking) {
+            \App\Support\ActivityLogger::log(
+                'payment.late_cancelled_booking',
+                $creditType === 'reserved'
+                    ? "Late payment on cancelled booking #{$cancelledBooking->id}: ₱{$refundAmount} converted to reserved credit."
+                    : "Late payment on cancelled booking #{$cancelledBooking->id}: ₱{$refundAmount} recorded for manual refund.",
+                actor: null,
+                subject: $cancelledBooking,
+                properties: [
+                    'booking_id' => (int) $cancelledBooking->id,
+                    'booking_ids' => $cancelledBookings->pluck('id')->map(fn ($id) => (int) $id)->all(),
+                    'payment_reference_id' => (int) $paymentReference->id,
+                    'amount' => $refundAmount,
+                    'credit_type' => $creditType,
+                    'payment_confirmed_amount' => (int) $paymentReference->cash_due,
+                ],
+            );
+        } else {
+            \App\Support\ActivityLogger::log(
+                'payment.late_after_release',
+                $refundUserId
+                    ? "Late QR cash of ₱{$refundAmount} was converted to Reserved Credit."
+                    : "Late QR cash of ₱{$refundAmount} needs manual refund handling.",
+                actor: null,
+                subject: $paymentReference,
+                properties: [
+                    'payment_reference_id' => $paymentReference->id,
+                    'cash_amount' => $refundAmount,
+                    'matched_user_id' => $refundUserId,
+                ]
+            );
         }
     }
 

@@ -4,8 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\Booking;
 use App\Models\Court;
+use App\Models\CreditTransaction;
+use App\Models\CreditWallet;
+use App\Models\ManualCreditRefund;
 use App\Models\PaymentReference;
 use App\Models\Receipt;
+use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactionsManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -140,6 +144,348 @@ class PaymongoQrPhWebhookTest extends TestCase
                 && ($context['reason'] ?? null) === 'amount_or_currency_mismatch');
     }
 
+    public function test_payment_paid_for_cancelled_booking_keeps_it_cancelled_and_logs_warning(): void
+    {
+        Log::spy();
+
+        $customer = User::query()->create([
+            'username' => 'cancelled-webhook-customer',
+            'name' => 'Cancelled Webhook Customer',
+            'email' => 'cancelled-webhook@example.test',
+            'password' => 'password',
+            'role' => 'user',
+        ]);
+        $wallet = CreditWallet::query()->create([
+            'user_id' => $customer->user_id,
+            'given_balance' => 0,
+            'reserved_balance' => 0,
+        ]);
+        $paymentReference = $this->paymentReference('pi_cancelled_booking');
+        $paymentReference->update([
+            'credit_status' => 'released',
+            'matched_credit_user_id' => $customer->user_id,
+        ]);
+        $booking = $this->pendingBooking($paymentReference);
+        $booking->update(['status' => 'cancelled']);
+        DB::table('credit_payment_holds')->insert([
+            'payment_reference_id' => $paymentReference->id,
+            'user_id' => $customer->user_id,
+            'given_held' => 0,
+            'reserved_held' => 25,
+            'status' => 'released',
+            'held_at' => now()->subHour(),
+            'released_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $holdBefore = DB::table('credit_payment_holds')
+            ->where('payment_reference_id', $paymentReference->id)
+            ->first();
+
+        $this->postPaymentPaidWebhook('evt_cancelled_booking', [
+            'payment_intent_id' => $paymentReference->payment_intent_id,
+            'amount' => (int) round($paymentReference->amount * 100),
+            'currency' => 'PHP',
+        ])->assertOk()->assertJsonPath('message', 'Booking already cancelled');
+
+        $this->assertSame('cancelled', $booking->fresh()->status);
+        $this->assertSame(100, $wallet->fresh()->reserved_balance);
+        $this->assertNotNull($paymentReference->fresh()->late_payment_processed_at);
+        $this->assertEquals($holdBefore, DB::table('credit_payment_holds')
+            ->where('payment_reference_id', $paymentReference->id)
+            ->first());
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'payment.late_cancelled_booking',
+            'subject_type' => 'Booking',
+            'subject_id' => $booking->id,
+        ]);
+        $this->assertDatabaseHas('payment_webhook_events', [
+            'event_id' => 'evt_cancelled_booking',
+            'status' => 'completed',
+        ]);
+        Log::shouldHaveReceived('warning')
+            ->once()
+            ->withArgs(static fn ($message, $context): bool => $message === 'PayMongo payment.paid received for a cancelled booking'
+                && ($context['reason'] ?? null) === 'booking_already_cancelled');
+    }
+
+    public function test_late_payment_for_cancelled_no_credit_customer_restores_reserved_credit_once(): void
+    {
+        Log::spy();
+
+        $customer = User::query()->create([
+            'username' => 'cancelled-no-credit-customer',
+            'name' => 'Cancelled No Credit Customer',
+            'email' => 'cancelled-no-credit@example.test',
+            'password' => 'password',
+            'role' => 'user',
+        ]);
+        $wallet = CreditWallet::query()->create([
+            'user_id' => $customer->user_id,
+            'given_balance' => 12,
+            'reserved_balance' => 4,
+        ]);
+        $paymentReference = $this->paymentReference('pi_cancelled_no_credit');
+        $booking = $this->pendingBooking($paymentReference, ['user_id' => $customer->user_id]);
+        $slot = $booking->slots()->create([
+            'court_id' => $booking->court_id,
+            'date' => $booking->date->toDateString(),
+            'start_time' => '18:00:00',
+            'end_time' => '19:00:00',
+            'price' => 100,
+        ]);
+        DB::table('booking_slots')->where('id', $slot->id)->update(['is_active' => false]);
+        $booking->update(['status' => 'cancelled']);
+        $slotBefore = DB::table('booking_slots')->where('id', $slot->id)->first();
+        $holdCountBefore = DB::table('credit_payment_holds')
+            ->where('payment_reference_id', $paymentReference->id)
+            ->count();
+        $attributes = [
+            'payment_intent_id' => $paymentReference->payment_intent_id,
+            'amount' => (int) round($paymentReference->amount * 100),
+            'currency' => 'PHP',
+        ];
+
+        $this->postPaymentPaidWebhook('evt_cancelled_no_credit', $attributes, paymentResourceId: 'pay_late_cancelled_no_credit')
+            ->assertOk()
+            ->assertJsonPath('message', 'Booking already cancelled');
+        $this->postPaymentPaidWebhook('evt_cancelled_no_credit', $attributes, paymentResourceId: 'pay_late_cancelled_no_credit')
+            ->assertOk()
+            ->assertJsonPath('message', 'Already processed');
+        $this->postPaymentPaidWebhook('evt_cancelled_no_credit_retry', $attributes, paymentResourceId: 'pay_late_cancelled_no_credit')
+            ->assertOk()
+            ->assertJsonPath('message', 'Booking already cancelled');
+
+        $this->assertSame('cancelled', $booking->fresh()->status);
+        $this->assertSame(12, $wallet->fresh()->given_balance);
+        $this->assertSame(104, $wallet->fresh()->reserved_balance);
+        $this->assertSame(1, CreditTransaction::query()
+            ->where('late_payment_key', 'late-payment:'.$paymentReference->id)
+            ->count());
+        $this->assertNotNull($paymentReference->fresh()->late_payment_processed_at);
+        $this->assertEquals($slotBefore, DB::table('booking_slots')->where('id', $slot->id)->first());
+        $this->assertSame($holdCountBefore, DB::table('credit_payment_holds')
+            ->where('payment_reference_id', $paymentReference->id)
+            ->count());
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'payment.late_cancelled_booking',
+            'subject_type' => 'Booking',
+            'subject_id' => $booking->id,
+        ]);
+        $this->assertSame(1, DB::table('activity_logs')
+            ->where('action', 'payment.late_cancelled_booking')
+            ->where('subject_id', $booking->id)
+            ->count());
+        Log::shouldHaveReceived('warning')
+            ->withArgs(static fn ($message, $context): bool => $message === 'PayMongo payment.paid received for a cancelled booking'
+                && ($context['reason'] ?? null) === 'booking_already_cancelled');
+    }
+
+    public function test_retry_after_confirmed_payment_and_cancellation_does_not_refund_again(): void
+    {
+        $customer = User::query()->create([
+            'username' => 'confirmed-cancelled-customer',
+            'name' => 'Confirmed Cancelled Customer',
+            'email' => 'confirmed-cancelled@example.test',
+            'password' => 'password',
+            'role' => 'user',
+        ]);
+        $wallet = CreditWallet::query()->create([
+            'user_id' => $customer->user_id,
+            'given_balance' => 0,
+            'reserved_balance' => 100,
+        ]);
+        $paymentReference = $this->paymentReference('pi_confirmed_then_cancelled');
+        $paymentReference->update([
+            'confirmed_at' => now(),
+            'cash_paid' => 100,
+        ]);
+        $booking = $this->pendingBooking($paymentReference, [
+            'user_id' => $customer->user_id,
+            'status' => 'cancelled',
+        ]);
+
+        $this->postPaymentPaidWebhook('evt_confirmed_then_cancelled_retry', [
+            'payment_intent_id' => $paymentReference->payment_intent_id,
+            'amount' => (int) round($paymentReference->amount * 100),
+            'currency' => 'PHP',
+        ], paymentResourceId: 'pay_confirmed_then_cancelled')
+            ->assertOk()
+            ->assertJsonPath('message', 'Booking already cancelled');
+
+        $this->assertSame('cancelled', $booking->fresh()->status);
+        $this->assertSame(100, $wallet->fresh()->reserved_balance);
+        $this->assertNull($paymentReference->fresh()->late_payment_processed_at);
+        $this->assertSame(0, CreditTransaction::query()
+            ->where('late_payment_key', 'late-payment:'.$paymentReference->id)
+            ->count());
+        $this->assertSame(0, DB::table('activity_logs')
+            ->where('action', 'payment.late_cancelled_booking')
+            ->where('subject_id', $booking->id)
+            ->count());
+    }
+
+    public function test_partial_cancelled_checkout_refunds_only_cancelled_booking_cash_and_pays_sibling(): void
+    {
+        Log::spy();
+        Queue::fake();
+
+        $customer = User::query()->create([
+            'username' => 'partial-cancelled-customer',
+            'name' => 'Partial Cancelled Customer',
+            'email' => 'partial-cancelled@example.test',
+            'password' => 'password',
+            'role' => 'user',
+        ]);
+        $wallet = CreditWallet::query()->create([
+            'user_id' => $customer->user_id,
+            'given_balance' => 0,
+            'reserved_balance' => 0,
+        ]);
+        $paymentReference = $this->paymentReference('pi_partial_cancelled_checkout');
+        $cancelledBooking = $this->pendingBooking($paymentReference, [
+            'user_id' => $customer->user_id,
+            'amount' => 40,
+            'cash_due' => 40,
+            'status' => 'cancelled',
+        ]);
+        $pendingSibling = Booking::query()->create([
+            'user_id' => $customer->user_id,
+            'customer_name' => $customer->name,
+            'contact_number' => '09171234567',
+            'email' => $customer->email,
+            'court_id' => $cancelledBooking->court_id,
+            'payment_reference_id' => $paymentReference->id,
+            'payment_method' => 'qrph',
+            'date' => now()->addDays(3)->toDateString(),
+            'start_time' => '18:00:00',
+            'end_time' => '19:00:00',
+            'amount' => 60,
+            'cash_due' => 60,
+            'status' => 'pending',
+        ]);
+        $attributes = [
+            'payment_intent_id' => $paymentReference->payment_intent_id,
+            'amount' => (int) round($paymentReference->amount * 100),
+            'currency' => 'PHP',
+        ];
+
+        $this->postPaymentPaidWebhook('evt_partial_cancelled_checkout', $attributes)
+            ->assertOk()
+            ->assertJsonPath('message', 'OK');
+        $this->postPaymentPaidWebhook('evt_partial_cancelled_checkout', $attributes)
+            ->assertOk()
+            ->assertJsonPath('message', 'Already processed');
+
+        $this->assertSame('cancelled', $cancelledBooking->fresh()->status);
+        $this->assertSame('paid', $pendingSibling->fresh()->status);
+        $this->assertSame(40, $wallet->fresh()->reserved_balance);
+        $this->assertSame(1, CreditTransaction::query()
+            ->where('late_payment_key', 'late-payment:'.$paymentReference->id)
+            ->count());
+        $this->assertSame(100, $paymentReference->fresh()->cash_paid);
+        $this->assertNotNull($paymentReference->fresh()->confirmed_at);
+        $this->assertNotNull($paymentReference->fresh()->late_payment_processed_at);
+        $this->assertSame(1, Receipt::query()->count());
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'payment.late_cancelled_booking',
+            'subject_type' => 'Booking',
+            'subject_id' => $cancelledBooking->id,
+        ]);
+        Log::shouldHaveReceived('warning')
+            ->once()
+            ->withArgs(static fn ($message, $context): bool => $message === 'PayMongo payment.paid received for a cancelled booking'
+                && ($context['reason'] ?? null) === 'booking_already_cancelled');
+    }
+
+    public function test_late_payment_for_cancelled_guest_booking_creates_one_manual_refund(): void
+    {
+        $paymentReference = $this->paymentReference('pi_cancelled_guest_no_credit');
+        $booking = $this->pendingBooking($paymentReference);
+        $booking->update(['status' => 'cancelled']);
+        $attributes = [
+            'payment_intent_id' => $paymentReference->payment_intent_id,
+            'amount' => (int) round($paymentReference->amount * 100),
+            'currency' => 'PHP',
+        ];
+
+        $this->postPaymentPaidWebhook('evt_cancelled_guest_no_credit', $attributes)
+            ->assertOk()
+            ->assertJsonPath('message', 'Booking already cancelled');
+        $this->postPaymentPaidWebhook('evt_cancelled_guest_no_credit', $attributes)
+            ->assertOk()
+            ->assertJsonPath('message', 'Already processed');
+
+        $this->assertSame('cancelled', $booking->fresh()->status);
+        $this->assertSame(1, ManualCreditRefund::query()
+            ->where('payment_reference_id', $paymentReference->id)
+            ->count());
+        $this->assertDatabaseHas('manual_credit_refunds', [
+            'payment_reference_id' => $paymentReference->id,
+            'cash_amount' => 100,
+        ]);
+        $this->assertSame(0, CreditTransaction::query()
+            ->where('payment_reference_id', $paymentReference->id)
+            ->count());
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'payment.late_cancelled_booking',
+            'subject_type' => 'Booking',
+            'subject_id' => $booking->id,
+        ]);
+        $this->assertSame(1, DB::table('activity_logs')
+            ->where('action', 'payment.late_cancelled_booking')
+            ->where('subject_id', $booking->id)
+            ->count());
+    }
+
+    public function test_wrong_intent_or_amount_for_cancelled_booking_never_recovers_payment(): void
+    {
+        Log::spy();
+
+        $customer = User::query()->create([
+            'username' => 'cancelled-mismatch-customer',
+            'name' => 'Cancelled Mismatch Customer',
+            'email' => 'cancelled-mismatch@example.test',
+            'password' => 'password',
+            'role' => 'user',
+        ]);
+        $wallet = CreditWallet::query()->create([
+            'user_id' => $customer->user_id,
+            'given_balance' => 7,
+            'reserved_balance' => 9,
+        ]);
+        $paymentReference = $this->paymentReference('pi_cancelled_mismatch');
+        $booking = $this->pendingBooking($paymentReference, ['user_id' => $customer->user_id]);
+        $booking->update(['status' => 'cancelled']);
+
+        $this->postPaymentPaidWebhook('evt_cancelled_wrong_intent', [
+            'payment_intent_id' => 'pi_unknown_cancelled',
+            'amount' => 10000,
+            'currency' => 'PHP',
+        ])->assertOk()->assertJsonPath('message', 'No matching payment reference');
+        $this->postPaymentPaidWebhook('evt_cancelled_wrong_amount', [
+            'payment_intent_id' => $paymentReference->payment_intent_id,
+            'amount' => 5000,
+            'currency' => 'PHP',
+        ])->assertOk()->assertJsonPath('message', 'Ignored');
+
+        $this->assertSame('cancelled', $booking->fresh()->status);
+        $this->assertSame(7, $wallet->fresh()->given_balance);
+        $this->assertSame(9, $wallet->fresh()->reserved_balance);
+        $this->assertNull($paymentReference->fresh()->late_payment_processed_at);
+        $this->assertSame('none', $paymentReference->fresh()->credit_status);
+        $this->assertSame(0, CreditTransaction::query()
+            ->where('payment_reference_id', $paymentReference->id)
+            ->count());
+        $this->assertSame(0, ManualCreditRefund::query()
+            ->where('payment_reference_id', $paymentReference->id)
+            ->count());
+        $this->assertSame(0, DB::table('activity_logs')
+            ->where('action', 'payment.late_cancelled_booking')
+            ->where('subject_id', $booking->id)
+            ->count());
+    }
+
     public function test_signature_is_rejected_before_missing_intent_id_validation(): void
     {
         Log::spy();
@@ -175,6 +521,7 @@ class PaymongoQrPhWebhookTest extends TestCase
         string $eventId,
         array $paymentAttributes,
         bool $validSignature = true,
+        ?string $paymentResourceId = null,
     ): TestResponse {
         $payload = json_encode([
             'data' => [
@@ -182,7 +529,7 @@ class PaymongoQrPhWebhookTest extends TestCase
                 'attributes' => [
                     'type' => 'payment.paid',
                     'data' => [
-                        'id' => 'pay_'.$eventId,
+                        'id' => $paymentResourceId ?? 'pay_'.$eventId,
                         'attributes' => $paymentAttributes,
                     ],
                 ],
@@ -209,9 +556,9 @@ class PaymongoQrPhWebhookTest extends TestCase
         ], $payload);
     }
 
-    private function paymentReference(string $intentId): PaymentReference
+    private function paymentReference(string $intentId, array $overrides = []): PaymentReference
     {
-        return PaymentReference::query()->create([
+        return PaymentReference::query()->create(array_merge([
             'payment_method' => 'qrph',
             'amount' => 100,
             'cash_due' => 100,
@@ -219,10 +566,11 @@ class PaymongoQrPhWebhookTest extends TestCase
             'given_used' => 0,
             'reserved_used' => 0,
             'payment_intent_id' => $intentId,
-        ]);
+            'credit_status' => 'none',
+        ], $overrides));
     }
 
-    private function pendingBooking(PaymentReference $paymentReference): Booking
+    private function pendingBooking(PaymentReference $paymentReference, array $overrides = []): Booking
     {
         $court = Court::query()->create([
             'name' => 'Webhook Test Court',
@@ -232,7 +580,7 @@ class PaymongoQrPhWebhookTest extends TestCase
             'status' => 'active',
         ]);
 
-        return Booking::query()->create([
+        return Booking::query()->create(array_merge([
             'customer_name' => 'Webhook Test Guest',
             'contact_number' => '09171234567',
             'email' => 'webhook@example.test',
@@ -244,6 +592,6 @@ class PaymongoQrPhWebhookTest extends TestCase
             'end_time' => '19:00:00',
             'amount' => 100,
             'status' => 'pending',
-        ]);
+        ], $overrides));
     }
 }
