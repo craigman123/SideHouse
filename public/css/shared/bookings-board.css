@@ -801,6 +801,10 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
 }
 
 .admin-bookings-page .court-board-event.status-pending { border-left-color: var(--warning); }
+.admin-bookings-page .court-board-event.is-awaiting-payment {
+    border-style: dashed;
+    background: color-mix(in srgb, var(--surface-2) 88%, var(--warning));
+}
 .admin-bookings-page .court-board-event.status-cancelled { border-left-color: var(--danger); }
 .admin-bookings-page .court-board-event-time { color: var(--text); font-weight: 700; }
 .admin-bookings-page .court-board-event-customer { color: var(--text); overflow-wrap: anywhere; }
@@ -1130,6 +1134,11 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
 .court-month-block.type-open_play { border-color: var(--calendar-open-border); background: var(--calendar-open-fill); color: var(--calendar-on-fill); }
 .court-month-bar { color: var(--calendar-on-fill) !important; }
 .court-month-bar.status-pending { background: color-mix(in srgb, var(--calendar-booking-fill) 82%, var(--warning)) !important; }
+.court-month-bar.is-awaiting-payment {
+    background: color-mix(in srgb, var(--calendar-booking-fill) 66%, var(--warning)) !important;
+    outline: 1px dashed var(--warning);
+    outline-offset: -2px;
+}
 .court-month-bar.status-cancelled { background: color-mix(in srgb, var(--calendar-booking-fill) 72%, var(--surface)) !important; }
 .court-month-bar.source-walk-in { border-style: solid !important; }
 .court-month-selection-ghost.is-booking-drag-ghost { border: 2px dashed color-mix(in srgb, var(--brand) 55%, white); background: transparent; }

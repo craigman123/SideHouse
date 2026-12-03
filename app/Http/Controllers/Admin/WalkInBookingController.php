@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\BusinessSetting;
 use App\Models\Court;
+use App\Services\ActivePaymentHoldService;
 use App\Services\AdminCalendarOverrideWarnings;
 use App\Services\UserAccessService;
 use App\Support\ActivityLogger;
@@ -18,7 +19,12 @@ use Illuminate\Validation\ValidationException;
 
 class WalkInBookingController extends Controller
 {
-    public function store(Request $request, AdminCalendarOverrideWarnings $overrideWarnings, UserAccessService $access): JsonResponse
+    public function store(
+        Request $request,
+        AdminCalendarOverrideWarnings $overrideWarnings,
+        ActivePaymentHoldService $activePaymentHolds,
+        UserAccessService $access,
+    ): JsonResponse
     {
         abort_unless($access->allows($request->user(), 'bookings.create'), 403);
 
@@ -45,8 +51,11 @@ class WalkInBookingController extends Controller
             throw ValidationException::withMessages(['end_time' => "Choose a duration of at least {$step} minutes."]);
         }
 
-        $result = DB::transaction(function () use ($validated, $overrideWarnings, $start, $end, $step) {
+        $result = DB::transaction(function () use ($validated, $overrideWarnings, $activePaymentHolds, $start, $end, $step) {
             $court = Court::query()->whereKey($validated['court_id'])->lockForUpdate()->firstOrFail();
+            if ($hold = $activePaymentHolds->firstOverlapping((int) $court->id, $start, $end)) {
+                return ['active_hold' => $hold];
+            }
             if (app(\App\Services\CourtBlockClosureAvailability::class)->firstClosedOverlap((int) $court->id, $start, $end)) {
                 throw ValidationException::withMessages(['start_time' => 'This court is closed during the selected time.']);
             }
@@ -128,6 +137,10 @@ class WalkInBookingController extends Controller
 
             return ['booking' => $booking->load(['court', 'slots']), 'warnings' => $warnings];
         });
+
+        if (isset($result['active_hold'])) {
+            return response()->json(['message' => $activePaymentHolds->message($result['active_hold'])], 422);
+        }
 
         /** @var Booking $booking */
         $booking = $result['booking'];

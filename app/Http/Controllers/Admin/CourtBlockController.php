@@ -8,6 +8,7 @@ use App\Models\Court;
 use App\Models\CourtBlock;
 use App\Services\CourtConflictService;
 use App\Services\AdminCalendarOverrideWarnings;
+use App\Services\ActivePaymentHoldService;
 use App\Services\OpenPlayAvailability;
 use App\Services\UserAccessService;
 use App\Support\ActivityLogger;
@@ -19,7 +20,12 @@ use Illuminate\Validation\Rule;
 
 class CourtBlockController extends Controller
 {
-    public function store(Request $request, CourtConflictService $conflicts, UserAccessService $access): JsonResponse
+    public function store(
+        Request $request,
+        CourtConflictService $conflicts,
+        ActivePaymentHoldService $activePaymentHolds,
+        UserAccessService $access,
+    ): JsonResponse
     {
         $requestedType = $request->input('type');
         if (in_array($requestedType, ['closed', 'maintenance', 'open_play'], true)) {
@@ -59,7 +65,7 @@ class CourtBlockController extends Controller
             return response()->json(['message' => 'The block duration must be between one minute and 24 hours.'], 422);
         }
 
-        $result = DB::transaction(function () use ($validated, $courtId, $conflicts) {
+        $result = DB::transaction(function () use ($validated, $courtId, $conflicts, $activePaymentHolds) {
             $courts = $courtId === null
                 ? Court::query()->orderBy('id')->lockForUpdate()->get(['id'])
                 : Court::query()->whereKey($courtId)->lockForUpdate()->get(['id']);
@@ -69,6 +75,21 @@ class CourtBlockController extends Controller
             }
 
             foreach ($courts as $court) {
+                $blockStart = CarbonImmutable::parse(
+                    $validated['block_date'].' '.$validated['start_time'],
+                    config('app.timezone'),
+                );
+                $blockEnd = CarbonImmutable::parse(
+                    $validated['block_date'].' '.$validated['end_time'],
+                    config('app.timezone'),
+                );
+                if ($blockEnd->lessThanOrEqualTo($blockStart)) {
+                    $blockEnd = $blockEnd->addDay();
+                }
+                if ($hold = $activePaymentHolds->firstOverlapping((int) $court->id, $blockStart, $blockEnd)) {
+                    return ['active_hold' => $hold];
+                }
+
                 $conflict = $conflicts->findConflict(
                     (int) $court->id,
                     $validated['block_date'],
@@ -92,6 +113,10 @@ class CourtBlockController extends Controller
 
             return ['block' => $block];
         });
+
+        if (isset($result['active_hold'])) {
+            return response()->json(['message' => $activePaymentHolds->message($result['active_hold'])], 422);
+        }
 
         if (isset($result['conflict'])) {
             return response()->json([
@@ -141,7 +166,13 @@ class CourtBlockController extends Controller
         return response()->json(['message' => 'Court block deleted.', 'id' => $block->id]);
     }
 
-    public function update(Request $request, CourtBlock $block, AdminCalendarOverrideWarnings $overrideWarnings, UserAccessService $access): JsonResponse
+    public function update(
+        Request $request,
+        CourtBlock $block,
+        AdminCalendarOverrideWarnings $overrideWarnings,
+        ActivePaymentHoldService $activePaymentHolds,
+        UserAccessService $access,
+    ): JsonResponse
     {
         abort_unless($access->allowsCalendarEventType($request->user(), $block->type), 403);
         $requestedType = $request->input('type');
@@ -162,7 +193,7 @@ class CourtBlockController extends Controller
             'expected_updated_at' => ['sometimes', 'required', 'date'],
         ]);
 
-        $result = DB::transaction(function () use ($request, $block, $validated, $overrideWarnings, $access) {
+        $result = DB::transaction(function () use ($request, $block, $validated, $overrideWarnings, $activePaymentHolds, $access) {
             $locked = CourtBlock::query()->whereKey($block->id)->lockForUpdate()->firstOrFail();
             abort_unless($access->allowsCalendarEventType($request->user(), $locked->type), 403);
             $nextType = $validated['type'] ?? $locked->type;
@@ -221,6 +252,7 @@ class CourtBlockController extends Controller
             $warnings = collect($warnings)->unique(fn ($warning) => $warning['code'].':'.implode(',', $warning['item_ids']))->values()->all();
 
             $participantBookings = collect();
+            $participantIds = [];
             $movedBookings = collect();
             if ($scheduleChanged && $locked->type === 'open_play') {
                 $participantIds = app(OpenPlayAvailability::class)->participantBookings($locked)->pluck('id')->all();
@@ -229,6 +261,11 @@ class CourtBlockController extends Controller
                         ->whereNotIn('status', ['cancelled', 'expired'])
                         ->orderBy('id')->lockForUpdate()->get();
                     $participantIds = $participantBookings->pluck('id')->all();
+                    foreach ($participantBookings as $participant) {
+                        if ($activePaymentHolds->isActive($participant)) {
+                            return ['rejected' => $activePaymentHolds->message($participant)];
+                        }
+                    }
                     $oldStartDateTime = CarbonImmutable::parse(
                         $locked->block_date->toDateString().' '.$oldStart,
                         'Asia/Manila',
@@ -245,6 +282,25 @@ class CourtBlockController extends Controller
                             substr((string) $participant->end_time, 0, 8),
                             $shiftMinutes,
                         );
+                        $targetStart = CarbonImmutable::parse(
+                            $bookingSchedule['date'].' '.$bookingSchedule['start_time'],
+                            'Asia/Manila',
+                        );
+                        $targetEnd = CarbonImmutable::parse(
+                            $bookingSchedule['date'].' '.$bookingSchedule['end_time'],
+                            'Asia/Manila',
+                        );
+                        if ($targetEnd->lessThanOrEqualTo($targetStart)) {
+                            $targetEnd = $targetEnd->addDay();
+                        }
+                        if ($hold = $activePaymentHolds->firstOverlapping(
+                            $targetCourtId,
+                            $targetStart,
+                            $targetEnd,
+                            $participantIds,
+                        )) {
+                            return ['rejected' => $activePaymentHolds->message($hold)];
+                        }
                         $conflict = app(CourtConflictService::class)->findConflict(
                             $targetCourtId,
                             $bookingSchedule['date'],
@@ -296,6 +352,24 @@ class CourtBlockController extends Controller
                             $slot->save();
                         }
                         $movedBookings->push($participant->load(['court', 'slots', 'equipment.equipment']));
+                    }
+                }
+            }
+
+            if (($scheduleChanged || $locked->type !== $nextType) && $nextType === 'open_play') {
+                $blockStart = CarbonImmutable::parse("{$date} {$startTime}", 'Asia/Manila');
+                $blockEnd = CarbonImmutable::parse("{$date} {$endTime}", 'Asia/Manila');
+                if ($blockEnd->lessThanOrEqualTo($blockStart)) {
+                    $blockEnd = $blockEnd->addDay();
+                }
+                foreach ($targetCourts as $court) {
+                    if ($hold = $activePaymentHolds->firstOverlapping(
+                        (int) $court->id,
+                        $blockStart,
+                        $blockEnd,
+                        $participantIds,
+                    )) {
+                        return ['rejected' => $activePaymentHolds->message($hold)];
                     }
                 }
             }

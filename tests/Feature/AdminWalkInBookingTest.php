@@ -143,6 +143,36 @@ class AdminWalkInBookingTest extends TestCase
         $this->assertDatabaseCount('bookings', 0);
     }
 
+    public function test_walk_in_cannot_be_created_over_an_active_pending_payment_hold(): void
+    {
+        $holdExpiry = now()->addMinutes(15);
+        Booking::create([
+            'customer_name' => 'Awaiting Payment',
+            'court_id' => $this->court->id,
+            'date' => '2030-05-15',
+            'start_time' => '09:00:00',
+            'end_time' => '11:00:00',
+            'amount' => 1000,
+            'status' => 'pending',
+            'expires_at' => $holdExpiry,
+            'source' => 'online',
+        ]);
+
+        $this->postJson('/admin/bookings', $this->payload())
+            ->assertUnprocessable()
+            ->assertJsonPath(
+                'message',
+                "Awaiting payment. This booking is locked until it's paid or the hold expires at "
+                    .$holdExpiry->timezone('Asia/Manila')->format('M j, Y g:i A').'.',
+            );
+        $this->getJson('/admin/bookings/calendar?from=2030-05-15&to=2030-05-15')
+            ->assertOk()
+            ->assertJsonPath('bookings.0.status', 'pending')
+            ->assertJsonPath('bookings.0.hold_expires_at', $holdExpiry->toIso8601String());
+
+        $this->assertDatabaseCount('bookings', 1);
+    }
+
     public function test_overnight_walk_in_slots_keep_their_own_dates(): void
     {
         $this->postJson('/admin/bookings', $this->payload(['date' => '2030-05-15', 'start_time' => '23:00', 'end_time' => '01:00']))

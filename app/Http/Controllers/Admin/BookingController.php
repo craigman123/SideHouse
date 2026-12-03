@@ -89,7 +89,12 @@ class BookingController extends Controller
             ->header('X-Venue-Time', CarbonImmutable::now('Asia/Manila')->toIso8601String());
     }
 
-    public function update(Request $request, Booking $booking, AdminCalendarOverrideWarnings $overrideWarnings): JsonResponse
+    public function update(
+        Request $request,
+        Booking $booking,
+        AdminCalendarOverrideWarnings $overrideWarnings,
+        \App\Services\ActivePaymentHoldService $activePaymentHolds,
+    ): JsonResponse
     {
         $validated = $request->validate([
             'customer_name' => ['sometimes', 'required', 'string', 'max:255'],
@@ -121,8 +126,11 @@ class BookingController extends Controller
             return response()->json(['message' => 'You do not have permission to change booking prices.'], 403);
         }
 
-        $result = DB::transaction(function () use ($booking, $validated, $overrideWarnings, $request) {
+        $result = DB::transaction(function () use ($booking, $validated, $overrideWarnings, $request, $activePaymentHolds) {
             $locked = Booking::query()->whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            if ($activePaymentHolds->isActive($locked)) {
+                return ['active_hold' => $locked];
+            }
             if (isset($validated['expected_updated_at'])
                 && \Carbon\Carbon::parse($validated['expected_updated_at'])->format('U.u') !== $locked->updated_at->format('U.u')) {
                 return ['stale' => $locked->load(['court', 'slots', 'equipment.equipment'])];
@@ -198,6 +206,14 @@ class BookingController extends Controller
 
             if ($scheduleChanged && app(\App\Services\CourtBlockClosureAvailability::class)->firstClosedOverlap($courtId, $start, $end)) {
                 return ['rejected' => 'This court is closed during the selected time.'];
+            }
+            if ($scheduleChanged && ($conflictingHold = $activePaymentHolds->firstOverlapping(
+                $courtId,
+                $start,
+                $end,
+                [(int) $locked->id],
+            ))) {
+                return ['active_hold' => $conflictingHold];
             }
 
             $warnings = $scheduleChanged
@@ -365,6 +381,9 @@ class BookingController extends Controller
             ];
         });
 
+        if (isset($result['active_hold'])) {
+            return response()->json(['message' => $activePaymentHolds->message($result['active_hold'])], 422);
+        }
         if (isset($result['paid_price_change_blocked'])) {
             return response()->json(['message' => $result['paid_price_change_blocked']], 422);
         }
@@ -510,7 +529,7 @@ class BookingController extends Controller
         if ($result['status'] !== 'cancelled') {
             $message = match ($result['status']) {
                 'already_cancelled' => 'This booking is already cancelled.',
-                'active_payment_hold' => 'This pending booking has an active credit hold and cannot be cancelled individually.',
+                'active_payment_hold' => $result['message'],
                 'past' => 'Staff can only cancel bookings that have not ended.',
                 'open_play' => 'Staff cannot cancel bookings linked to open play. An owner or admin must cancel this booking.',
                 default => 'This booking can no longer be cancelled.',

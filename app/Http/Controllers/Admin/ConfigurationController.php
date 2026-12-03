@@ -9,6 +9,7 @@ use App\Models\BusinessSetting;
 use App\Models\Court;
 use App\Models\CourtClosure;
 use App\Models\SpecificDateTimeClosure;
+use App\Services\ActivePaymentHoldService;
 use App\Support\ActivityLogger;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -127,7 +128,7 @@ class ConfigurationController extends Controller
      * own CourtClosure row; dates that already have an entry are skipped
      * so duplicate-checking stays intact.
      */
-    public function storeClosure(Request $request): RedirectResponse
+    public function storeClosure(Request $request, ActivePaymentHoldService $activePaymentHolds): RedirectResponse
     {
         $validated = $request->validate([
             'court_id'  => ['nullable', 'integer', 'exists:courts,id'],
@@ -140,37 +141,59 @@ class ConfigurationController extends Controller
         $reason  = $validated['reason'] ?? null;
         $dates   = array_unique($validated['dates']);
 
-        $added   = 0;
-        $skipped = 0;
-        $lastClosure = null;
+        $result = DB::transaction(function () use ($activePaymentHolds, $courtId, $dates, $reason) {
+            $courts = Court::query()->when($courtId !== null, fn ($query) => $query->whereKey($courtId))
+                ->orderBy('id')->lockForUpdate()->get(['id']);
+            if ($courts->isEmpty()) {
+                throw ValidationException::withMessages(['court_id' => 'No courts are available.']);
+            }
 
-        foreach ($dates as $date) {
-            $exists = CourtClosure::where('date', $date)
-                ->where('court_id', $courtId)
-                ->exists();
+            foreach ($dates as $date) {
+                if ($hold = $activePaymentHolds->firstOnDate($date, $courtId === null ? null : (int) $courtId)) {
+                    return ['active_hold' => $hold];
+                }
+            }
 
-            if ($exists) { $skipped++; continue; }
+            $added = 0;
+            $skipped = 0;
+            foreach ($dates as $date) {
+                $exists = CourtClosure::where('date', $date)
+                    ->where('court_id', $courtId)
+                    ->exists();
+                if ($exists) {
+                    $skipped++;
+                    continue;
+                }
 
-            $lastClosure = CourtClosure::create([
-                'court_id' => $courtId,
-                'date'     => $date,
-                'reason'   => $reason,
-            ]);
+                $closure = CourtClosure::create([
+                    'court_id' => $courtId,
+                    'date' => $date,
+                    'reason' => $reason,
+                ]);
+                ActivityLogger::log(
+                    'schedule.closure_added',
+                    sprintf(
+                        '%s closed %s on %s%s.',
+                        auth()->user()->name,
+                        $closure->court?->name ?? 'all courts',
+                        $closure->date->format('M d, Y'),
+                        $reason ? " ({$reason})" : '',
+                    ),
+                    subject: $closure,
+                );
+                $added++;
+            }
 
-            ActivityLogger::log(
-                'schedule.closure_added',
-                sprintf(
-                    '%s closed %s on %s%s.',
-                    auth()->user()->name,
-                    $lastClosure->court?->name ?? 'all courts',
-                    $lastClosure->date->format('M d, Y'),
-                    $reason ? " ({$reason})" : '',
-                ),
-                subject: $lastClosure,
-            );
+            return ['added' => $added, 'skipped' => $skipped];
+        });
 
-            $added++;
+        if (isset($result['active_hold'])) {
+            return redirect()->route('admin.configuration.index')
+                ->with('error', $activePaymentHolds->message($result['active_hold']));
         }
+
+        $added = $result['added'];
+        $skipped = $result['skipped'];
 
         if ($added === 0) {
             return redirect()
@@ -187,7 +210,11 @@ class ConfigurationController extends Controller
             ->with('success', $message);
     }
 
-    public function updateClosure(Request $request, CourtClosure $closure): RedirectResponse
+    public function updateClosure(
+        Request $request,
+        CourtClosure $closure,
+        ActivePaymentHoldService $activePaymentHolds,
+    ): RedirectResponse
     {
         $validated = $request->validate([
             'court_id' => ['nullable', 'integer', 'exists:courts,id'],
@@ -195,31 +222,58 @@ class ConfigurationController extends Controller
             'reason' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $exists = CourtClosure::where('date', $validated['date'])
-            ->where('court_id', $validated['court_id'] ?? null)
-            ->where('id', '!=', $closure->id)
-            ->exists();
+        $courtId = array_key_exists('court_id', $validated) ? $validated['court_id'] : $closure->court_id;
+        $updated = DB::transaction(function () use ($closure, $validated, $courtId, $activePaymentHolds) {
+            $current = CourtClosure::query()->whereKey($closure->id)->lockForUpdate()->firstOrFail();
+            $courts = Court::query()->when($current->court_id !== null || $courtId !== null, function ($query) use ($current, $courtId) {
+                $ids = array_values(array_unique(array_filter([$current->court_id, $courtId])));
+                if ($ids !== []) {
+                    $query->whereIn('id', $ids);
+                }
+            })->orderBy('id')->lockForUpdate()->get(['id']);
+            if ($courts->isEmpty()) {
+                throw ValidationException::withMessages(['court_id' => 'No courts are available.']);
+            }
+            if ($hold = $activePaymentHolds->firstOnDate($validated['date'], $courtId === null ? null : (int) $courtId)) {
+                return ['active_hold' => $hold];
+            }
 
-        if ($exists) {
+            $exists = CourtClosure::where('date', $validated['date'])
+                ->where('court_id', $courtId)
+                ->where('id', '!=', $current->id)
+                ->exists();
+            if ($exists) {
+                return ['exists' => true];
+            }
+
+            $current->update($validated);
+
+            ActivityLogger::log(
+                'schedule.closure_updated',
+                sprintf(
+                    '%s updated the closure for %s on %s%s.',
+                    auth()->user()->name,
+                    $current->court?->name ?? 'all courts',
+                    $current->date->format('M d, Y'),
+                    $current->reason ? " ({$current->reason})" : '',
+                ),
+                subject: $current,
+                properties: $validated,
+            );
+
+            return ['closure' => $current];
+        });
+
+        if (isset($updated['active_hold'])) {
+            return redirect()->route('admin.configuration.index')
+                ->with('error', $activePaymentHolds->message($updated['active_hold']));
+        }
+
+        if (isset($updated['exists'])) {
             return redirect()
                 ->route('admin.configuration.index')
                 ->with('error', 'That date already has a closure entry.');
         }
-
-        $closure->update($validated);
-
-        ActivityLogger::log(
-            'schedule.closure_updated',
-            sprintf(
-                '%s updated the closure for %s on %s%s.',
-                auth()->user()->name,
-                $closure->court?->name ?? 'all courts',
-                $closure->date->format('M d, Y'),
-                $closure->reason ? " ({$closure->reason})" : '',
-            ),
-            subject: $closure,
-            properties: $validated,
-        );
 
         return redirect()
             ->route('admin.configuration.index')
@@ -244,7 +298,7 @@ class ConfigurationController extends Controller
             ->with('success', 'Closure removed.');
     }
 
-    public function storeManualBooking(Request $request): RedirectResponse
+    public function storeManualBooking(Request $request, ActivePaymentHoldService $activePaymentHolds): RedirectResponse
     {
         $validated = $request->validate([
             'court_id' => ['required', 'integer', 'exists:courts,id'],
@@ -269,6 +323,10 @@ class ConfigurationController extends Controller
 
             $slotStart = CarbonImmutable::createFromFormat('!Y-m-d H:i', $slot['date'].' '.$slot['start_time'], 'Asia/Manila');
             $slotEnd = CarbonImmutable::createFromFormat('!Y-m-d H:i', $slot['date'].' '.$slot['end_time'], 'Asia/Manila');
+            if ($hold = $activePaymentHolds->firstOverlapping($courtId, $slotStart, $slotEnd)) {
+                return redirect()->route('admin.configuration.index')
+                    ->with('error', $activePaymentHolds->message($hold));
+            }
             try {
                 app(\App\Services\OpenPlayAvailability::class)->eventForSelection(
                     $courtId,
@@ -316,13 +374,18 @@ class ConfigurationController extends Controller
             }
         }
 
-        $booking = DB::transaction(function () use ($validated, $courtId) {
+        $booking = DB::transaction(function () use ($validated, $courtId, $activePaymentHolds) {
             Court::query()->whereKey($courtId)->lockForUpdate()->firstOrFail();
             $firstSlot = $validated['slots'][0];
 
             foreach ($validated['slots'] as $slot) {
                 $slotStart = CarbonImmutable::createFromFormat('!Y-m-d H:i', $slot['date'].' '.$slot['start_time'], 'Asia/Manila');
                 $slotEnd = CarbonImmutable::createFromFormat('!Y-m-d H:i', $slot['date'].' '.$slot['end_time'], 'Asia/Manila');
+                if ($hold = $activePaymentHolds->firstOverlapping($courtId, $slotStart, $slotEnd)) {
+                    throw ValidationException::withMessages([
+                        'slots' => $activePaymentHolds->message($hold),
+                    ]);
+                }
                 try {
                     app(\App\Services\OpenPlayAvailability::class)->eventForSelection(
                         $courtId,
@@ -379,7 +442,10 @@ class ConfigurationController extends Controller
             ->with('success', 'Booking created — no payment required.');
     }
 
-    public function storeSpecificDateClosure(Request $request): RedirectResponse
+    public function storeSpecificDateClosure(
+        Request $request,
+        ActivePaymentHoldService $activePaymentHolds,
+    ): RedirectResponse
     {
         $validated = $request->validate([
             'dates' => ['required', 'array', 'min:1'],
@@ -388,34 +454,53 @@ class ConfigurationController extends Controller
         ]);
 
         $dates = array_unique($validated['dates']);
-        $added = 0;
-        $skipped = 0;
+        $result = DB::transaction(function () use ($dates, $validated, $activePaymentHolds) {
+            Court::query()->orderBy('id')->lockForUpdate()->get(['id']);
+            foreach ($dates as $date) {
+                if ($hold = $activePaymentHolds->firstAfterCutoff($date, $validated['time_closing'])) {
+                    return ['active_hold' => $hold];
+                }
+            }
 
-        foreach ($dates as $date) {
-            $exists = SpecificDateTimeClosure::where('date', $date)
-                ->where('time_closing', $validated['time_closing'])
-                ->exists();
+            $added = 0;
+            $skipped = 0;
 
-            if ($exists) { $skipped++; continue; }
+            foreach ($dates as $date) {
+                $exists = SpecificDateTimeClosure::where('date', $date)
+                    ->where('time_closing', $validated['time_closing'])
+                    ->exists();
+                if ($exists) {
+                    $skipped++;
+                    continue;
+                }
 
-            $closure = SpecificDateTimeClosure::create([
-                'date' => $date,
-                'time_closing' => $validated['time_closing'],
-            ]);
+                $closure = SpecificDateTimeClosure::create([
+                    'date' => $date,
+                    'time_closing' => $validated['time_closing'],
+                ]);
+                ActivityLogger::log(
+                    'schedule.specific_date_time_closed_added',
+                    sprintf(
+                        '%s added a specific date/time closure for %s at %s.',
+                        auth()->user()->name,
+                        $closure->date,
+                        $closure->time_closing,
+                    ),
+                    subject: $closure,
+                );
+                $added++;
+            }
 
-            ActivityLogger::log(
-                'schedule.specific_date_time_closed_added',
-                sprintf(
-                    '%s added a specific date/time closure for %s at %s.',
-                    auth()->user()->name,
-                    $closure->date,
-                    $closure->time_closing,
-                ),
-                subject: $closure,
-            );
+            return ['added' => $added, 'skipped' => $skipped];
+        });
 
-            $added++;
+        if (isset($result['active_hold'])) {
+            return redirect()->route('admin.configuration.index')
+                ->with('error', $activePaymentHolds->message($result['active_hold']));
         }
+
+        $added = $result['added'];
+        $skipped = $result['skipped'];
 
         if ($added === 0) {
             return redirect()
