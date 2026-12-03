@@ -188,7 +188,7 @@ class PaymongoQrPhController extends Controller
                 'payment_intent_id' => $paymentReference->payment_intent_id,
                 'expires_at' => $paymentReference->qr_code_expires_at?->toIso8601String(),
             ];
-            $testUrl = $this->cachedTestUrl($booking, $paymentReference->payment_intent_id, $isTestMode);
+            $testUrl = $this->cachedTestUrl($booking, $purchase, $paymentReference->payment_intent_id, $isTestMode);
             if ($testUrl !== null) {
                 $response['test_url'] = $testUrl;
             }
@@ -281,7 +281,7 @@ class PaymongoQrPhController extends Controller
                     'qr_image_url' => $current->qr_image_url,
                     'expires_at' => $current->qr_code_expires_at->toIso8601String(),
                 ];
-                $testUrl = $this->cachedTestUrl($booking, $current->payment_intent_id, $isTestMode);
+                $testUrl = $this->cachedTestUrl($booking, $purchase, $current->payment_intent_id, $isTestMode);
                 if ($testUrl !== null) {
                     $response['test_url'] = $testUrl;
                 }
@@ -476,13 +476,22 @@ class PaymongoQrPhController extends Controller
         $testUrlExpiresAt = $this->parseQrExpiry($qrExpiresAt);
         if (
             $isTestMode
-            && $booking
+            && ($booking || $purchase)
             && $this->isSafeTestUrl($testUrl)
             && $testUrlExpiresAt?->isFuture()
         ) {
-            foreach ($paymentReference->bookings()->pluck('id') as $bookingId) {
+            if ($booking) {
+                foreach ($paymentReference->bookings()->pluck('id') as $bookingId) {
+                    Cache::put(
+                        $this->testUrlCacheKey((int) $bookingId, $intentId),
+                        $testUrl,
+                        $testUrlExpiresAt,
+                    );
+                }
+            }
+            if ($purchase) {
                 Cache::put(
-                    $this->testUrlCacheKey((int) $bookingId, $intentId),
+                    $this->cardPurchaseTestUrlCacheKey((int) $purchase->id, $intentId),
                     $testUrl,
                     $testUrlExpiresAt,
                 );
@@ -543,13 +552,25 @@ class PaymongoQrPhController extends Controller
         Log::error('PayMongo QR generation failed', $context);
     }
 
-    private function cachedTestUrl(?Booking $booking, ?string $paymentIntentId, bool $isTestMode): ?string
+    private function cachedTestUrl(
+        ?Booking $booking,
+        ?CardPurchase $purchase,
+        ?string $paymentIntentId,
+        bool $isTestMode,
+    ): ?string
     {
-        if (!$isTestMode || !$booking || !$paymentIntentId) {
+        if (!$isTestMode || (!$booking && !$purchase) || !$paymentIntentId) {
             return null;
         }
 
-        $testUrl = Cache::get($this->testUrlCacheKey((int) $booking->id, $paymentIntentId));
+        if ($booking) {
+            $cacheKey = $this->testUrlCacheKey((int) $booking->id, $paymentIntentId);
+        } elseif ($purchase) {
+            $cacheKey = $this->cardPurchaseTestUrlCacheKey((int) $purchase->id, $paymentIntentId);
+        } else {
+            return null;
+        }
+        $testUrl = Cache::get($cacheKey);
 
         return $this->isSafeTestUrl($testUrl) ? $testUrl : null;
     }
@@ -559,13 +580,31 @@ class PaymongoQrPhController extends Controller
         return 'paymongo:qrph:test-url:'.$bookingId.':'.hash('sha256', $paymentIntentId);
     }
 
+    private function cardPurchaseTestUrlCacheKey(int $purchaseId, string $paymentIntentId): string
+    {
+        return 'paymongo:qrph:test-url:card-purchase:'.$purchaseId.':'.hash('sha256', $paymentIntentId);
+    }
+
     private function isSafeTestUrl(mixed $url): bool
     {
         if (!is_string($url) || filter_var($url, FILTER_VALIDATE_URL) === false) {
             return false;
         }
 
-        return strtolower((string) parse_url($url, PHP_URL_SCHEME)) === 'https';
+        $parts = parse_url($url);
+        if (!is_array($parts)) {
+            return false;
+        }
+
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        $port = $parts['port'] ?? null;
+        $isPayMongoHost = $host === 'paymongo.com' || str_ends_with($host, '.paymongo.com');
+
+        return strtolower((string) ($parts['scheme'] ?? '')) === 'https'
+            && $isPayMongoHost
+            && !isset($parts['user'])
+            && !isset($parts['pass'])
+            && ($port === null || $port === 443);
     }
 
     private function parseQrExpiry(mixed $expiresAt): ?Carbon

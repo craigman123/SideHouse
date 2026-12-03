@@ -28,6 +28,7 @@
         data-membership-url="{{ $membershipUrl }}"
         data-initial-status="{{ $purchase->status }}"
         data-expires-at="{{ $purchase->expires_at?->toIso8601String() }}"
+        data-paymongo-test-mode="{{ str_starts_with((string) config('services.paymongo.secret'), 'sk_test_') ? 'true' : 'false' }}"
     >
         <a href="{{ $membershipUrl }}" class="wt-back">&larr; Back to Memberships</a>
 
@@ -67,6 +68,16 @@
                             <span class="wt-pulse-dot" aria-hidden="true"></span>
                             <span>Waiting for payment confirmation…</span>
                         </p>
+                        <a
+                            class="wt-test-payment-link"
+                            id="qrTestPaymentLink"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label="Authorize this Card purchase in PayMongo test mode"
+                            hidden
+                        >
+                            Authorize payment (test mode)
+                        </a>
                     </div>
                 </section>
             @endif

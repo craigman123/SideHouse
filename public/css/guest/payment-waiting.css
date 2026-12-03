@@ -251,6 +251,12 @@
     text-decoration: underline;
 }
 
+.wt-test-payment-link:focus-visible {
+    outline: 2px solid var(--wt-accent);
+    outline-offset: 3px;
+    border-radius: var(--wt-radius-sm);
+}
+
 .wt-test-payment-link[hidden] {
     display: none;
 }

@@ -20,6 +20,51 @@ test('card waiting page renders a valid PNG data URI', async (t) => {
     assert.equal(image.getAttribute('src'), dataUri);
 });
 
+test('card waiting page exposes the PayMongo test authorization link in test mode', async (t) => {
+    const testUrl = 'https://test.paymongo.com/qrph/authorize';
+    const { dom, testPaymentLink } = await loadQr('https://paymongo.example/qr.png', {
+        testMode: true,
+        testUrl,
+    });
+    t.after(() => dom.window.close());
+
+    assert.equal(testPaymentLink.hidden, false);
+    assert.equal(testPaymentLink.href, testUrl);
+    assert.equal(testPaymentLink.target, '_blank');
+    assert.equal(testPaymentLink.rel, 'noopener noreferrer');
+    assert.match(testPaymentLink.getAttribute('aria-label'), /Authorize this Card purchase/);
+});
+
+test('card waiting page hides the PayMongo test link in live mode and after hold expiry', async (t) => {
+    const testUrl = 'https://test.paymongo.com/qrph/authorize';
+    const live = await loadQr('https://paymongo.example/qr.png', { testUrl });
+    t.after(() => live.dom.window.close());
+    assert.equal(live.testPaymentLink.hidden, true);
+    assert.equal(live.testPaymentLink.hasAttribute('href'), false);
+
+    const expired = await loadQr('https://paymongo.example/qr.png', {
+        testMode: true,
+        testUrl,
+        expiresAt: new Date(Date.now() - 1000).toISOString(),
+    });
+    t.after(() => expired.dom.window.close());
+    assert.equal(expired.testPaymentLink.hidden, true);
+    assert.equal(expired.testPaymentLink.hasAttribute('href'), false);
+});
+
+test('card waiting page hides and clears the test link when payment expires', async (t) => {
+    const { dom, testPaymentLink, qrSection } = await loadQr('https://paymongo.example/qr.png', {
+        testMode: true,
+        testUrl: 'https://test.paymongo.com/qrph/authorize',
+        status: 'expired',
+    });
+    t.after(() => dom.window.close());
+
+    await waitFor(() => qrSection.hidden);
+    assert.equal(testPaymentLink.hidden, true);
+    assert.equal(testPaymentLink.hasAttribute('href'), false);
+});
+
 test('card waiting page rejects non-HTTPS URLs and non-PNG data URIs', async (t) => {
     for (const value of [
         'http://paymongo.example/qr.png',
@@ -42,13 +87,42 @@ test('card waiting page rejects non-HTTPS URLs and non-PNG data URIs', async (t)
     }
 });
 
-async function loadQr(qrImageUrl) {
+test('card waiting page rejects unsafe PayMongo test URLs', async (t) => {
+    for (const testUrl of [
+        'http://test.paymongo.com/authorize',
+        'https://paymongo.com.evil.example/authorize',
+        'https://user@test.paymongo.com/authorize',
+        'https://test.paymongo.com:444/authorize',
+    ]) {
+        await t.test(testUrl, async (subtest) => {
+            const { dom, testPaymentLink } = await loadQr('https://paymongo.example/qr.png', {
+                testMode: true,
+                testUrl,
+            });
+            subtest.after(() => dom.window.close());
+
+            assert.equal(testPaymentLink.hidden, true);
+            assert.equal(testPaymentLink.hasAttribute('href'), false);
+        });
+    }
+});
+
+async function loadQr(qrImageUrl, options = {}) {
+    const {
+        testMode = false,
+        testUrl = null,
+        status = 'pending',
+        expiresAt = null,
+    } = options;
+    const expiryAttribute = expiresAt ? `data-expires-at="${expiresAt}"` : '';
     const dom = new JSDOM(`<!doctype html>
         <html>
             <head><meta name="csrf-token" content="csrf-token"></head>
             <body>
                 <main id="waitingPage" data-status-url="/status" data-qr-url="/qr"
-                      data-initial-status="pending">
+                      data-initial-status="pending"
+                      data-paymongo-test-mode="${testMode ? 'true' : 'false'}"
+                      ${expiryAttribute}>
                     <h1 id="waitTitle"></h1>
                     <p id="waitStatus"></p>
                     <div id="waitCountdownRow"><span id="waitCountdown"></span></div>
@@ -58,6 +132,10 @@ async function loadQr(qrImageUrl) {
                             <div id="qrImageWrap" hidden><img id="qrImage"></div>
                             <div id="qrError" hidden><span id="qrErrorMessage"></span></div>
                             <div id="qrStatusLine" hidden></div>
+                            <a id="qrTestPaymentLink" hidden target="_blank" rel="noopener noreferrer"
+                               aria-label="Authorize this Card purchase in PayMongo test mode">
+                                Authorize payment (test mode)
+                            </a>
                         </div>
                     </section>
                     <button id="qrRetryBtn" type="button">Try again</button>
@@ -69,17 +147,22 @@ async function loadQr(qrImageUrl) {
     });
 
     dom.window.fetch = async (url) => {
-        if (url === '/status') return jsonResponse(200, { status: 'pending' });
+        if (url === '/status') return jsonResponse(200, { status });
         assert.equal(url, '/qr');
-        return jsonResponse(200, { qr_image_url: qrImageUrl });
+        return jsonResponse(200, {
+            qr_image_url: qrImageUrl,
+            ...(testUrl === null ? {} : { test_url: testUrl }),
+        });
     };
     dom.window.eval(script);
 
     const image = dom.window.document.getElementById('qrImage');
     const error = dom.window.document.getElementById('qrError');
+    const testPaymentLink = dom.window.document.getElementById('qrTestPaymentLink');
+    const qrSection = dom.window.document.querySelector('.wt-section');
     await waitFor(() => image.getAttribute('src') !== null || !error.hidden);
 
-    return { dom, image, error };
+    return { dom, image, error, testPaymentLink, qrSection };
 }
 
 function jsonResponse(status, body) {
