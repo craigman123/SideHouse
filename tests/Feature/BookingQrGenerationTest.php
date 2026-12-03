@@ -66,7 +66,7 @@ class BookingQrGenerationTest extends TestCase
     {
         Cache::flush();
         $booking = $this->makeBooking(null, 'test-qr-token');
-        $testUrl = 'https://paymongo.example/test-payment';
+        $testUrl = 'https://test.paymongo.com/test-payment';
         $this->fakePaymongo($testUrl);
 
         $this->postJson(route('guest.book.payment.qrph'), [
@@ -103,7 +103,7 @@ class BookingQrGenerationTest extends TestCase
     {
         Cache::flush();
         $booking = $this->makeBooking(null, 'live-qr-token');
-        $testUrl = 'https://paymongo.example/test-payment';
+        $testUrl = 'https://test.paymongo.com/test-payment';
         $this->fakePaymongo($testUrl, 'sk_live_fake');
 
         $this->postJson(route('guest.book.payment.qrph'), [
@@ -144,7 +144,7 @@ class BookingQrGenerationTest extends TestCase
         ]))->assertOk()
             ->assertSee('data-paymongo-test-mode="true"', false)
             ->assertSee('id="qrTestPaymentLink"', false)
-            ->assertDontSee('href="https://paymongo.example/test-payment"', false);
+            ->assertDontSee('href="https://test.paymongo.com/test-payment"', false);
     }
 
     private function fakePaymongo(?string $testUrl = null, string $secretKey = 'sk_test_qr'): void

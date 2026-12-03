@@ -172,7 +172,17 @@
             if (this.testMode && typeof testUrl === 'string') {
                 try {
                     const parsedUrl = new URL(testUrl);
-                    if (parsedUrl.protocol === 'https:') safeUrl = parsedUrl.href;
+                    const host = parsedUrl.hostname.toLowerCase();
+                    const isPayMongoHost = host === 'paymongo.com' || host.endsWith('.paymongo.com');
+                    if (
+                        parsedUrl.protocol === 'https:'
+                        && isPayMongoHost
+                        && !parsedUrl.username
+                        && !parsedUrl.password
+                        && (!parsedUrl.port || parsedUrl.port === '443')
+                    ) {
+                        safeUrl = parsedUrl.href;
+                    }
                 } catch (e) {
                     safeUrl = null;
                 }

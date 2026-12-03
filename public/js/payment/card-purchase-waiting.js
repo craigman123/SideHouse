@@ -19,6 +19,8 @@
     const qrErrorMessage = document.getElementById('qrErrorMessage');
     const qrStatusLine = document.getElementById('qrStatusLine');
     const retryButton = document.getElementById('qrRetryBtn');
+    const testPaymentLink = document.getElementById('qrTestPaymentLink');
+    const isTestMode = page.dataset.paymongoTestMode === 'true';
     let statusTimer;
     let countdownTimer;
     let qrLoadingInFlight = false;
@@ -32,6 +34,44 @@
     function formatCountdown(milliseconds) {
         const seconds = Math.max(0, Math.floor(milliseconds / 1000));
         return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    }
+
+    function safePaymongoTestUrl(value) {
+        if (!isTestMode || typeof value !== 'string') return null;
+
+        try {
+            const url = new URL(value);
+            const host = url.hostname.toLowerCase();
+            const isPayMongoHost = host === 'paymongo.com' || host.endsWith('.paymongo.com');
+            if (
+                url.protocol === 'https:'
+                && isPayMongoHost
+                && !url.username
+                && !url.password
+                && (!url.port || url.port === '443')
+            ) {
+                return url.href;
+            }
+        } catch {
+            return null;
+        }
+
+        return null;
+    }
+
+    function showTestPaymentLink(value) {
+        if (!testPaymentLink) return;
+
+        const isHoldExpired = expiresAt !== null && Date.now() >= expiresAt;
+        const safeUrl = resolved || isHoldExpired ? null : safePaymongoTestUrl(value);
+        if (!safeUrl) {
+            testPaymentLink.removeAttribute('href');
+            testPaymentLink.hidden = true;
+            return;
+        }
+
+        testPaymentLink.href = safeUrl;
+        testPaymentLink.hidden = false;
     }
 
     function safeQrImageUrl(value) {
@@ -72,6 +112,7 @@
     async function loadQr() {
         if (qrLoadingInFlight || resolved || !qrBox) return;
         qrLoadingInFlight = true;
+        showTestPaymentLink(null);
         qrBox.dataset.state = 'loading';
         qrError.hidden = true;
         qrLoading.hidden = false;
@@ -105,6 +146,7 @@
             };
             qrImage.onerror = () => showQrError('The payment QR could not be displayed. Please retry.');
             qrImage.src = imageUrl;
+            showTestPaymentLink(result?.test_url);
         } catch (error) {
             showQrError(error instanceof Error ? error.message : responseFallbackMessage);
         } finally {
@@ -114,6 +156,7 @@
 
     function resolveStatus(status) {
         resolved = true;
+        showTestPaymentLink(null);
         window.clearTimeout(statusTimer);
         window.clearInterval(countdownTimer);
         if (countdownRow) countdownRow.hidden = true;
@@ -157,6 +200,7 @@
         if (expiresAt && countdown) {
             const updateCountdown = () => {
                 countdown.textContent = formatCountdown(expiresAt - Date.now());
+                if (expiresAt <= Date.now()) showTestPaymentLink(null);
             };
             updateCountdown();
             countdownTimer = window.setInterval(updateCountdown, 1000);

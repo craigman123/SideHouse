@@ -102,7 +102,7 @@ class CardPurchaseTest extends TestCase
         return CardPurchase::query()->findOrFail($created->json('purchase_id'));
     }
 
-    private function fakeSuccessfulCardQr(): void
+    private function fakeSuccessfulCardQr(?string $testUrl = null): void
     {
         Http::fake([
             'https://api.paymongo.com/v1/payment_intents' => Http::response([
@@ -119,6 +119,7 @@ class CardPurchaseTest extends TestCase
                             'code' => [
                                 'image_url' => 'https://example.test/card-qr.svg',
                                 'expires_at' => now()->addMinutes(15)->toIso8601String(),
+                                ...($testUrl === null ? [] : ['test_url' => $testUrl]),
                             ],
                         ],
                     ],
@@ -278,6 +279,85 @@ class CardPurchaseTest extends TestCase
                 && ($attributes['metadata']['card_purchase_id'] ?? null) === (string) $purchase->id;
         });
         Http::assertSentCount(3);
+    }
+
+    public function test_card_purchase_qr_exposes_a_valid_test_authorization_url(): void
+    {
+        Cache::flush();
+        config(['services.paymongo.secret' => 'sk_test_fake']);
+        $testUrl = 'https://test.paymongo.com/qrph/authorize';
+        $this->fakeSuccessfulCardQr($testUrl);
+
+        $user = $this->makeUser();
+        $purchase = $this->createPendingPurchase($user, $this->createPlan());
+        $qrRoute = route('user.membership.card-purchases.qrph', ['purchase' => $purchase->id]);
+
+        $this->signIn($user)
+            ->postJson($qrRoute)
+            ->assertOk()
+            ->assertJsonPath('test_url', $testUrl);
+
+        $cacheKey = 'paymongo:qrph:test-url:card-purchase:'.$purchase->id.':'.hash('sha256', 'pi_card_test');
+        $this->assertSame($testUrl, Cache::get($cacheKey));
+
+        $this->signIn($user)
+            ->postJson($qrRoute)
+            ->assertOk()
+            ->assertJsonPath('test_url', $testUrl);
+
+        $this->signIn($user)
+            ->get(route('user.membership.card-purchases.waiting', ['purchase' => $purchase->id]))
+            ->assertOk()
+            ->assertSee('data-paymongo-test-mode="true"', false)
+            ->assertSee('id="qrTestPaymentLink"', false)
+            ->assertSee('Authorize payment (test mode)')
+            ->assertSee('rel="noopener noreferrer"', false)
+            ->assertSee('aria-label="Authorize this Card purchase in PayMongo test mode"', false);
+    }
+
+    public function test_card_purchase_live_mode_never_returns_or_caches_the_test_url(): void
+    {
+        Cache::flush();
+        config(['services.paymongo.secret' => 'sk_live_fake']);
+        $testUrl = 'https://test.paymongo.com/qrph/authorize';
+        $this->fakeSuccessfulCardQr($testUrl);
+
+        $user = $this->makeUser();
+        $purchase = $this->createPendingPurchase($user, $this->createPlan());
+
+        $this->signIn($user)
+            ->postJson(route('user.membership.card-purchases.qrph', ['purchase' => $purchase->id]))
+            ->assertOk()
+            ->assertJsonMissingPath('test_url')
+            ->assertDontSee($testUrl);
+
+        $cacheKey = 'paymongo:qrph:test-url:card-purchase:'.$purchase->id.':'.hash('sha256', 'pi_card_test');
+        $this->assertFalse(Cache::has($cacheKey));
+
+        $this->signIn($user)
+            ->get(route('user.membership.card-purchases.waiting', ['purchase' => $purchase->id]))
+            ->assertOk()
+            ->assertSee('data-paymongo-test-mode="false"', false)
+            ->assertDontSee($testUrl)
+            ->assertDontSee('sk_live_fake');
+    }
+
+    public function test_card_purchase_qr_rejects_non_paymongo_test_urls(): void
+    {
+        Cache::flush();
+        config(['services.paymongo.secret' => 'sk_test_fake']);
+        $this->fakeSuccessfulCardQr('https://paymongo.com.evil.example/authorize');
+
+        $user = $this->makeUser();
+        $purchase = $this->createPendingPurchase($user, $this->createPlan());
+
+        $this->signIn($user)
+            ->postJson(route('user.membership.card-purchases.qrph', ['purchase' => $purchase->id]))
+            ->assertOk()
+            ->assertJsonMissingPath('test_url');
+
+        $cacheKey = 'paymongo:qrph:test-url:card-purchase:'.$purchase->id.':'.hash('sha256', 'pi_card_test');
+        $this->assertFalse(Cache::has($cacheKey));
     }
 
     public function test_card_purchase_qr_provider_failures_log_only_safe_phase_and_error_fields(): void
