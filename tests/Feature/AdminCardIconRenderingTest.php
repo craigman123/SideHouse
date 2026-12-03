@@ -27,7 +27,7 @@ class AdminCardIconRenderingTest extends TestCase
         $this->restoreMultiGuardEnvironment();
     }
 
-    public function test_admin_reports_widgets_and_system_monitor_render_their_metric_icons(): void
+    public function test_admin_reports_and_widgets_keep_their_icons_and_overview_uses_integrity_checks(): void
     {
         $admin = User::create([
             'username' => 'admin-card-icons',
@@ -60,6 +60,9 @@ class AdminCardIconRenderingTest extends TestCase
         }
 
         $dashboard = $this->signInAs($admin)->get('/dashboard')->assertOk();
+        $dashboard->assertSee('css/admin/system-integrity.css')
+            ->assertSee('Security')
+            ->assertSee('System health');
         foreach ($this->monitorMetrics() as $label => $icon) {
             $this->assertLabelHasIcon($dashboard, $label, $icon);
         }

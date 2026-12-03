@@ -1,0 +1,432 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Services\SystemIntegrityData;
+use Carbon\Carbon;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class AdminSystemIntegrityTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Cache::flush();
+        config(['queue.default' => 'database']);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    public function test_admin_can_view_the_integrity_page_but_other_roles_cannot_and_owner_overview_is_unchanged(): void
+    {
+        $admin = $this->user('admin', ['mfa_enabled' => true, 'mfa_secret' => 'encrypted-test-secret']);
+        $response = $this->signIn($admin)->get('/dashboard')->assertOk();
+        $response->assertSee('Overview')
+            ->assertSee('Security')
+            ->assertSee('System health')
+            ->assertSee('Updated at')
+            ->assertSee('Refresh')
+            ->assertDontSee('Total Income');
+
+        foreach (['staff', 'user'] as $role) {
+            $user = $this->user($role);
+            $denied = $this->signIn($user)->get('/dashboard');
+            $this->assertNotSame(200, $denied->getStatusCode());
+        }
+
+        $unauthenticated = $this->get('/dashboard');
+        $this->assertNotSame(200, $unauthenticated->getStatusCode());
+
+        $owner = $this->user('owner');
+        $ownerHome = $this->signIn($owner)->get('/owner/dashboard')->assertOk();
+        $ownerHome->assertSee('Total Income')
+            ->assertSee('Upcoming Bookings')
+            ->assertDontSee('System health');
+    }
+
+    public function test_mfa_check_counts_privileged_roles_and_reports_temporary_disables_separately(): void
+    {
+        $this->user('admin', ['email' => 'hidden-admin@example.test']);
+        $this->user('staff');
+        $this->user('user');
+        $this->user('owner', [
+            'mfa_enabled' => true,
+            'mfa_secret' => 'encrypted-owner-secret',
+            'mfa_admin_disabled_until' => now()->addHour(),
+        ]);
+
+        $response = $this->signIn($this->user('admin'))->get('/dashboard?refresh=1')->assertOk();
+        $response->assertSee('Privileged accounts without enabled MFA or requiring re-enrollment.')
+            ->assertSee('Admin 2')
+            ->assertSee('Staff 1')
+            ->assertSee('Temporary authorized MFA disables (not enabled):')
+            ->assertDontSee('hidden-admin@example.test');
+    }
+
+    public function test_failed_login_check_is_clear_at_ten_and_warns_above_ten(): void
+    {
+        foreach (range(1, 10) as $index) {
+            $this->loginFailure($index);
+        }
+
+        $atThreshold = $this->check('security', 'Failed login attempts', true);
+        $this->assertSame('clear', $atThreshold['status']);
+        $this->assertSame(10, $atThreshold['count']);
+
+        $this->loginFailure(11);
+        $aboveThreshold = $this->check('security', 'Failed login attempts', true);
+        $this->assertSame('problem', $aboveThreshold['status']);
+        $this->assertSame(11, $aboveThreshold['count']);
+        $this->assertSame('warning', $aboveThreshold['severity']);
+    }
+
+    public function test_locked_account_check_only_counts_privileged_roles(): void
+    {
+        $this->user('user', ['locked_at' => now()]);
+        $this->assertSame('clear', $this->check('security', 'Locked privileged accounts', true)['status']);
+
+        $this->user('staff', ['locked_at' => now()]);
+        $locked = $this->check('security', 'Locked privileged accounts', true);
+        $this->assertSame('problem', $locked['status']);
+        $this->assertSame(1, $locked['count']);
+        $this->assertSame(['staff' => 1], $locked['roles']);
+    }
+
+    public function test_failed_jobs_check_uses_the_last_24_hours_boundary(): void
+    {
+        DB::table('failed_jobs')->insert([
+            'uuid' => 'old-failed-job',
+            'connection' => 'database',
+            'queue' => 'default',
+            'payload' => 'sensitive-payload',
+            'exception' => 'sensitive-exception',
+            'failed_at' => now()->subHours(24)->subSecond(),
+        ]);
+        $this->assertSame('clear', $this->check('system_health', 'Failed queue jobs', true)['status']);
+
+        DB::table('failed_jobs')->insert([
+            'uuid' => 'boundary-failed-job',
+            'connection' => 'database',
+            'queue' => 'default',
+            'payload' => 'sensitive-payload',
+            'exception' => 'sensitive-exception',
+            'failed_at' => now()->subHours(24),
+        ]);
+        $failed = $this->check('system_health', 'Failed queue jobs', true);
+        $this->assertSame('problem', $failed['status']);
+        $this->assertSame(1, $failed['count']);
+        $this->assertSame('critical', $failed['severity']);
+    }
+
+    public function test_queue_backlog_check_distinguishes_fifteen_minutes_from_older_jobs(): void
+    {
+        $now = Carbon::parse('2026-12-03 12:00:00');
+        Carbon::setTestNow($now);
+        $cutoff = $now->subMinutes(15)->timestamp;
+
+        DB::table('jobs')->insert([
+            'queue' => 'default',
+            'payload' => 'sensitive-payload',
+            'attempts' => 0,
+            'reserved_at' => null,
+            'available_at' => $cutoff,
+            'created_at' => $cutoff,
+        ]);
+        $this->assertSame('clear', $this->check('system_health', 'Queue backlog', true)['status']);
+
+        DB::table('jobs')->insert([
+            'queue' => 'default',
+            'payload' => 'sensitive-payload',
+            'attempts' => 0,
+            'reserved_at' => $cutoff,
+            'available_at' => $now->timestamp,
+            'created_at' => $cutoff,
+        ]);
+        $this->assertSame('clear', $this->check('system_health', 'Queue backlog', true)['status']);
+
+        DB::table('jobs')->insert([
+            'queue' => 'default',
+            'payload' => 'sensitive-payload',
+            'attempts' => 0,
+            'reserved_at' => null,
+            'available_at' => $cutoff - 1,
+            'created_at' => $cutoff - 1,
+        ]);
+        DB::table('jobs')->insert([
+            'queue' => 'default',
+            'payload' => 'sensitive-payload',
+            'attempts' => 0,
+            'reserved_at' => $cutoff - 1,
+            'available_at' => $now->timestamp,
+            'created_at' => $cutoff - 1,
+        ]);
+        $stuck = $this->check('system_health', 'Queue backlog', true);
+        $this->assertSame('problem', $stuck['status']);
+        $this->assertSame(2, $stuck['count']);
+        $this->assertSame('critical', $stuck['severity']);
+    }
+
+    public function test_non_database_queue_reports_unavailable_without_claiming_system_health_is_clear(): void
+    {
+        config(['queue.default' => 'sync']);
+        $data = app(SystemIntegrityData::class)->get(true);
+
+        $queue = collect($data['system_health'])->firstWhere('name', 'queue');
+        $this->assertSame('unavailable', $queue['status']);
+
+        $response = $this->signIn($this->user('admin', [
+            'mfa_enabled' => true,
+            'mfa_secret' => 'encrypted-test-secret',
+        ]))->get('/dashboard');
+        $response->assertOk()->assertSee("Couldn't check queue.", false);
+        $this->assertSame(1, substr_count($response->getContent(), 'system-integrity-all-good'));
+    }
+
+    public function test_paymongo_mismatch_check_extracts_only_payment_and_booking_ids(): void
+    {
+        $referenceId = DB::table('payment_reference')->insertGetId([
+            'payment_method' => 'qrph',
+            'amount' => 100,
+            'payment_intent_id' => 'pi_integrity_private',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $bookingId = DB::table('bookings')->insertGetId([
+            'user_id' => null,
+            'customer_name' => 'Customer Private Name',
+            'contact_number' => null,
+            'email' => 'customer-private@example.test',
+            'court_id' => null,
+            'payment_reference_id' => $referenceId,
+            'payment_method' => 'qrph',
+            'date' => today()->toDateString(),
+            'start_time' => '10:00:00',
+            'end_time' => '11:00:00',
+            'confirmed_at' => null,
+            'expires_at' => null,
+            'poll_token' => null,
+            'amount' => 100,
+            'status' => 'paid',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->webhookMismatch('current-mismatch', now()->subHours(24), [
+            'data' => [
+                'attributes' => [
+                    'data' => [
+                        'id' => 'pay_integrity_public_id',
+                        'attributes' => [
+                            'payment_intent_id' => 'pi_integrity_private',
+                            'description' => 'raw-payload-secret',
+                            'email' => 'payload-private@example.test',
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+        $this->webhookMismatch('old-mismatch', now()->subHours(24)->subSecond(), []);
+
+        $check = $this->check('system_health', 'PayMongo amount/currency mismatches', true);
+        $this->assertSame('problem', $check['status']);
+        $this->assertSame(1, $check['count']);
+        $this->assertSame('pay_integrity_public_id', $check['payments'][0]['payment_id']);
+        $this->assertSame([$bookingId], $check['payments'][0]['booking_ids']);
+
+        $response = $this->signIn($this->user('admin', [
+            'mfa_enabled' => true,
+            'mfa_secret' => 'encrypted-test-secret',
+        ]))->get('/dashboard');
+        $response->assertOk()
+            ->assertSee('pay_integrity_public_id')
+            ->assertSee((string) $bookingId)
+            ->assertDontSee('pi_integrity_private')
+            ->assertDontSee('raw-payload-secret')
+            ->assertDontSee('payload-private@example.test')
+            ->assertDontSee('customer-private@example.test');
+    }
+
+    public function test_expired_pending_qr_booking_requires_more_than_two_minutes_past_expiry(): void
+    {
+        $now = Carbon::parse('2026-12-03 12:00:00');
+        Carbon::setTestNow($now);
+        $this->bookingWithExpiry($now->copy()->subMinutes(2));
+        $this->assertSame('clear', $this->check('system_health', 'Expired pending QR bookings', true)['status']);
+
+        $this->bookingWithExpiry($now->copy()->subMinutes(2)->subSecond());
+        $expired = $this->check('system_health', 'Expired pending QR bookings', true);
+        $this->assertSame('problem', $expired['status']);
+        $this->assertSame(1, $expired['count']);
+        $this->assertSame('warning', $expired['severity']);
+    }
+
+    public function test_all_clear_state_is_shown_only_when_every_check_runs_cleanly(): void
+    {
+        $admin = $this->user('admin', [
+            'mfa_enabled' => true,
+            'mfa_secret' => 'encrypted-test-secret',
+        ]);
+
+        $response = $this->signIn($admin)->get('/dashboard?refresh=1')->assertOk();
+        $this->assertSame(2, substr_count($response->getContent(), 'system-integrity-all-good'));
+        $response->assertSee('All good');
+    }
+
+    public function test_rendered_integrity_page_never_exposes_emails_ips_payloads_or_exception_text_and_performs_no_database_writes(): void
+    {
+        $admin = $this->user('admin', [
+            'email' => 'private-admin@example.test',
+            'mfa_enabled' => true,
+            'mfa_secret' => 'encrypted-test-secret',
+        ]);
+        DB::table('activity_logs')->insert([
+            'action' => 'user.login_failed',
+            'description' => 'private-audit@example.test 203.0.113.77',
+            'ip_address' => '203.0.113.77',
+            'user_agent' => 'private-user-agent',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('failed_jobs')->insert([
+            'uuid' => 'privacy-failed-job',
+            'connection' => 'database',
+            'queue' => 'default',
+            'payload' => 'serialized-job-private-payload',
+            'exception' => 'private-exception-stack-text',
+            'failed_at' => now(),
+        ]);
+
+        DB::connection()->flushQueryLog();
+        DB::connection()->enableQueryLog();
+        $response = $this->signIn($admin)->get('/dashboard?refresh=1')->assertOk();
+        $queries = DB::connection()->getQueryLog();
+        DB::connection()->disableQueryLog();
+
+        $content = $response->getContent();
+        foreach ([
+            'private-admin@example.test',
+            'private-audit@example.test',
+            '203.0.113.77',
+            'private-user-agent',
+            'serialized-job-private-payload',
+            'private-exception-stack-text',
+        ] as $secret) {
+            $this->assertStringNotContainsString($secret, $content);
+        }
+
+        $writes = array_filter($queries, fn ($query) => preg_match('/^\s*(insert|update|delete|replace)\b/i', $query['query']) === 1);
+        $this->assertSame([], array_values($writes));
+    }
+
+    public function test_cache_expires_after_sixty_seconds_and_refresh_bypasses_it(): void
+    {
+        $now = Carbon::parse('2026-12-03 12:00:00');
+        Carbon::setTestNow($now);
+        $admin = $this->user('admin', [
+            'mfa_enabled' => true,
+            'mfa_secret' => 'encrypted-test-secret',
+        ]);
+        $service = app(SystemIntegrityData::class);
+
+        $this->assertSame('clear', $this->find($service->get(true), 'security', 'Privileged MFA')['status']);
+        $admin->forceFill(['mfa_enabled' => false, 'mfa_secret' => null])->save();
+        $this->assertSame('clear', $this->find($service->get(), 'security', 'Privileged MFA')['status']);
+        $this->signIn($admin)->get('/dashboard')->assertOk()->assertSee('All good');
+        $this->signIn($admin)->get('/dashboard?refresh=1')->assertOk()
+            ->assertSee('Privileged accounts without enabled MFA or requiring re-enrollment.');
+        $this->assertSame('problem', $this->find($service->get(), 'security', 'Privileged MFA')['status']);
+
+        $admin->forceFill(['mfa_enabled' => true, 'mfa_secret' => 'encrypted-test-secret'])->save();
+        Carbon::setTestNow($now->copy()->addSeconds(61));
+        $this->assertSame('clear', $this->find($service->get(), 'security', 'Privileged MFA')['status']);
+    }
+
+    private function check(string $section, string $name, bool $refresh = false): array
+    {
+        return $this->find(app(SystemIntegrityData::class)->get($refresh), $section, $name);
+    }
+
+    private function find(array $data, string $section, string $name): array
+    {
+        return collect($data[$section])->firstWhere('name', $name);
+    }
+
+    private function user(string $role, array $overrides = []): User
+    {
+        static $sequence = 0;
+        $sequence++;
+
+        return User::create(array_merge([
+            'username' => "integrity-{$role}-{$sequence}",
+            'name' => ucfirst($role).' Integrity User',
+            'email' => "integrity-{$role}-{$sequence}@example.test",
+            'password' => 'password',
+            'role' => $role,
+        ], $overrides));
+    }
+
+    private function signIn(User $user): self
+    {
+        return $this->actingAs($user)->withSession([
+            'access_version_user_id' => $user->user_id,
+            'access_version' => 1,
+            'mfa_passed_at' => now()->timestamp,
+            'mfa_passed_user_id' => $user->user_id,
+        ]);
+    }
+
+    private function loginFailure(int $index): void
+    {
+        DB::table('activity_logs')->insert([
+            'action' => 'user.login_failed',
+            'description' => "Failed login {$index}",
+            'created_at' => now()->subMinutes(1),
+            'updated_at' => now()->subMinutes(1),
+        ]);
+    }
+
+    private function webhookMismatch(string $eventId, Carbon $createdAt, array $payload): void
+    {
+        DB::table('payment_webhook_events')->insert([
+            'provider' => 'paymongo',
+            'event_id' => $eventId,
+            'event_type' => 'payment.paid',
+            'status' => 'completed',
+            'payload' => json_encode($payload),
+            'error' => 'Amount/currency mismatch',
+            'created_at' => $createdAt,
+            'updated_at' => $createdAt,
+        ]);
+    }
+
+    private function bookingWithExpiry(Carbon $expiresAt): void
+    {
+        DB::table('bookings')->insert([
+            'user_id' => null,
+            'customer_name' => 'Pending QR Customer',
+            'contact_number' => null,
+            'email' => null,
+            'court_id' => null,
+            'payment_method' => 'qrph',
+            'date' => today()->toDateString(),
+            'start_time' => '10:00:00',
+            'end_time' => '11:00:00',
+            'confirmed_at' => null,
+            'expires_at' => $expiresAt,
+            'poll_token' => null,
+            'amount' => 100,
+            'status' => 'pending',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+}

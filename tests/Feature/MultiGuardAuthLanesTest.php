@@ -143,7 +143,10 @@ class MultiGuardAuthLanesTest extends TestCase
         $this->assertSame($admin->user_id, Auth::guard('admin')->user()?->user_id);
         $this->assertSame($customer->user_id, Auth::guard('customer')->user()?->user_id);
 
-        $this->get('/dashboard')->assertOk()->assertSee($admin->name, false);
+        $this->get('/dashboard')->assertOk()
+            ->assertSee('Security')
+            ->assertSee('System health')
+            ->assertDontSee($admin->email);
         $this->get('/user/dashboard')->assertOk()
             ->assertSee('Good Day, Admin')
             ->assertSee('This is your own admin account.')
