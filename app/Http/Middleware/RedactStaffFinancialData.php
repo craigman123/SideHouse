@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 class RedactStaffFinancialData
 {
-    private const FINANCIAL_FIELDS = ['amount', 'total_spent', 'total_income', 'today_income', 'revenue'];
+    private const FINANCIAL_FIELDS = ['amount', 'payment_summary', 'total_spent', 'total_income', 'today_income', 'revenue'];
 
     public function handle(Request $request, Closure $next): Response
     {

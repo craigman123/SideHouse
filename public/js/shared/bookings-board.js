@@ -526,7 +526,18 @@
     const notify = (message, type = 'success') => {
         if (typeof window.showToast === 'function') window.showToast(message, type);
     };
-    const confirmDragPrice = (quote, booking, { canChangeAmount = false, qrPaid = false } = {}) => new Promise((resolve) => {
+    const paymentSummaryText = (summary) => {
+        if (!summary) return '';
+        const parts = [
+            ['QR Ph', summary.qr_amount],
+            ['Given credit', summary.given_credit],
+            ['Reserved credit', summary.reserved_credit],
+            ['Cash', summary.cash_amount],
+        ].filter(([, amount]) => Number(amount) > 0)
+            .map(([label, amount]) => `${label} ${formatCurrency(Number(amount))}`);
+        return parts.length ? `Payment: ${parts.join(' · ')}` : '';
+    };
+    const confirmDragPrice = (quote, booking, { canChangeAmount = false, qrPaid = false, paymentSummary = null } = {}) => new Promise((resolve) => {
         const wrap = document.createElement('div');
         wrap.className = 'court-price-confirm-backdrop';
         const showAmounts = Number.isFinite(Number(quote.old_amount)) && Number.isFinite(Number(quote.new_amount));
@@ -539,12 +550,17 @@
             ${showAmounts ? `<p>Current amount: <strong>${escapeHtml(formatCurrency(quote.old_amount))}</strong></p><p>New amount: <strong>${escapeHtml(formatCurrency(quote.new_amount))}</strong></p>` : ''}
             <label class="court-price-confirm-choice"><input type="radio" name="drag-price-choice" value="keep" checked> Keep original amount</label>
             ${mayChooseNew ? '<label class="court-price-confirm-choice"><input type="radio" name="drag-price-choice" value="new"> Use new amount</label><label class="court-price-confirm-ack"><input type="checkbox"> I acknowledge this price change</label>' : ''}
-            ${qrPaid ? '<p class="court-price-confirm-note">Paid by QR. The amount can’t change.</p>' : ''}
+            ${quote.amount_change_message ? `<p class="court-price-confirm-note">${escapeHtml(quote.amount_change_message)}</p>` : ''}
+            <p class="court-price-confirm-note" data-payment-summary hidden></p>
             <div class="court-price-confirm-actions"><button type="button" class="btn-ghost-danger" data-price-cancel>Cancel</button><button type="button" data-price-confirm disabled>Confirm move</button></div>
         </section>`;
         document.body.append(wrap);
         const ack = wrap.querySelector('.court-price-confirm-ack input');
         const confirm = wrap.querySelector('[data-price-confirm]');
+        const paymentSummaryElement = wrap.querySelector('[data-payment-summary]');
+        const summaryText = paymentSummaryText(quote.payment_summary || paymentSummary);
+        paymentSummaryElement.hidden = !summaryText;
+        paymentSummaryElement.textContent = summaryText;
         const choiceInputs = wrap.querySelectorAll('input[name="drag-price-choice"]');
         const updateConfirm = () => { confirm.disabled = Boolean(ack && wrap.querySelector('input[name="drag-price-choice"]:checked')?.value === 'new' && !ack.checked); };
         const finish = (value) => { wrap.remove(); document.removeEventListener('keydown', onKey); resolve(value); };
@@ -560,7 +576,7 @@
     });
     const openMoveConfirmModal = ({
         title, label, previous, target, amount, estimate, notes = [], hasPrice = true,
-        quoteRequired = true, canChangeAmount = false, qrPaid = false,
+        quoteRequired = true, canChangeAmount = false, qrPaid = false, paymentSummary = null,
     }) => {
         const wrap = document.createElement('div');
         wrap.className = 'court-price-confirm-backdrop';
@@ -579,7 +595,8 @@
                     <label class="court-price-confirm-choice" data-move-new-choice hidden><input type="radio" name="${groupName}" value="new"> Use new amount</label>
                     <label class="court-price-confirm-ack" data-move-price-ack hidden><input type="checkbox"> I acknowledge this price change</label>
                 </div>
-                ${qrPaid ? '<p class="court-price-confirm-note">Paid by QR. The amount can’t change.</p>' : ''}` : ''}
+                <p class="court-price-confirm-note" data-move-amount-restriction hidden></p>` : ''}
+            <p class="court-price-confirm-note" data-move-payment-summary hidden></p>
             ${notes.map((note) => `<p class="court-price-confirm-note">${escapeHtml(note)}</p>`).join('')}
             <p class="court-price-confirm-error" data-move-error role="alert" hidden></p>
             <div class="court-price-confirm-actions">
@@ -592,7 +609,6 @@
 
         let resolveModal;
         let retryResolver = null;
-        let retryHandler = null;
         let settled = false;
         let quoteReady = !quoteRequired;
         let activeQuote = null;
@@ -604,6 +620,14 @@
         const ack = ackLabel?.querySelector('input');
         const errorMessage = wrap.querySelector('[data-move-error]');
         const retryButton = wrap.querySelector('[data-move-retry]');
+        const paymentSummaryElement = wrap.querySelector('[data-move-payment-summary]');
+        const amountRestriction = wrap.querySelector('[data-move-amount-restriction]');
+        const setPaymentSummary = (summary) => {
+            const text = paymentSummaryText(summary);
+            paymentSummaryElement.textContent = text;
+            paymentSummaryElement.hidden = !text;
+        };
+        setPaymentSummary(paymentSummary);
         const updateConfirm = () => {
             const useNew = wrap.querySelector(`input[name="${groupName}"]:checked`)?.value === 'new';
             confirm.disabled = !quoteReady || Boolean(useNew && ack && !ack.checked);
@@ -635,8 +659,7 @@
         wrap.querySelector('[data-move-cancel]').addEventListener('click', () => finish(null));
         wrap.addEventListener('click', (event) => { if (event.target === wrap) finish(null); });
         retryButton.addEventListener('click', () => {
-            if (!retryHandler || settled) return;
-            retryHandler();
+            if (settled) return;
             retryResolver?.(true);
             retryResolver = null;
         });
@@ -657,16 +680,28 @@
             setQuote(quote) {
                 activeQuote = quote;
                 quoteReady = true;
+                setPaymentSummary(quote.payment_summary || paymentSummary);
                 if (hasPrice) {
                     wrap.querySelector('[data-move-new-amount]').textContent = formatCurrency(quote.new_amount);
                     wrap.querySelector('[data-move-price-status]').textContent = 'Server quote';
+                    amountRestriction.textContent = quote.amount_change_message || '';
+                    amountRestriction.hidden = !quote.amount_change_message;
                     const changed = Boolean(quote.amount_changed);
                     choices.hidden = !changed;
+                    if (!changed && wrap.querySelector(`input[name="${groupName}"]:checked`)?.value === 'new') {
+                        wrap.querySelector(`input[name="${groupName}"][value="keep"]`).checked = true;
+                        if (ack) ack.checked = false;
+                    }
                     if (changed) {
                         const mayChooseNew = canChangeAmount && !qrPaid && quote.can_change_amount !== false;
                         newChoice.hidden = !mayChooseNew;
                         ackLabel.hidden = !mayChooseNew;
-                        if (!mayChooseNew) ack.checked = false;
+                        if (!mayChooseNew) {
+                            ack.checked = false;
+                            if (wrap.querySelector(`input[name="${groupName}"]:checked`)?.value === 'new') {
+                                wrap.querySelector(`input[name="${groupName}"][value="keep"]`).checked = true;
+                            }
+                        }
                     }
                 }
                 updateConfirm();
@@ -680,7 +715,6 @@
                 if (status) status.textContent = 'Price check failed';
                 updateConfirm();
             },
-            setRetryHandler(handler) { retryHandler = handler; },
             waitForRetry() {
                 return new Promise((resolve) => { retryResolver = resolve; });
             },
@@ -936,8 +970,8 @@
                         quoteRequired: true,
                         canChangeAmount,
                         qrPaid: Boolean(current.qr_paid),
+                        paymentSummary: current.payment_summary,
                     });
-                    modal.setRetryHandler(() => {});
                     const checkQuote = async () => {
                         while (isCurrent()) {
                             modal.setLoading();
@@ -1830,6 +1864,7 @@
             if (quote.amount_changed) {
                 const choice = await confirmDragPrice(quote, originalBooking, {
                     canChangeAmount: Boolean(quote.can_change_amount), qrPaid: Boolean(quote.qr_paid || originalBooking.qr_paid),
+                    paymentSummary: quote.payment_summary || originalBooking.payment_summary,
                 });
                 if (!choice) return;
                 payload.price_decision = choice.decision;
@@ -1883,6 +1918,7 @@
                     old_end: originalBooking.end, date: payload.date, start: targetStart, end: targetEnd };
                 const choice = await confirmDragPrice(corrected, originalBooking, {
                     canChangeAmount: Boolean(corrected.can_change_amount), qrPaid: Boolean(corrected.qr_paid || originalBooking.qr_paid),
+                    paymentSummary: corrected.payment_summary || originalBooking.payment_summary,
                 });
                 if (choice) {
                     payload.price_decision = choice.decision;

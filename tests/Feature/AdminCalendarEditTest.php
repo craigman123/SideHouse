@@ -7,6 +7,7 @@ use App\Models\BookingSlot;
 use App\Models\BusinessSetting;
 use App\Models\Court;
 use App\Models\CourtBlock;
+use App\Models\CreditWallet;
 use App\Models\User;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
@@ -16,6 +17,8 @@ use Tests\TestCase;
 class AdminCalendarEditTest extends TestCase
 {
     use RefreshDatabase;
+
+    private const PAID_PRICE_CHANGE_MESSAGE = "This paid booking can't change amount. Keep the original amount to move it.";
 
     private User $admin;
     private Court $court;
@@ -85,7 +88,7 @@ class AdminCalendarEditTest extends TestCase
 
     public function test_adjust_minutes_extends_or_shortens_and_preserves_inactive_slot_prices(): void
     {
-        $booking = $this->booking(['status' => 'confirmed']);
+        $booking = $this->booking(['status' => 'pending']);
         $this->patchJson("/admin/bookings/{$booking->id}", ['adjust_minutes' => 30, 'acknowledge_price_change' => true])
             ->assertOk()->assertJsonPath('booking.end', '11:30')->assertJsonPath('booking.amount', 1250);
         $this->assertSame(3, $booking->fresh()->slots()->where('is_active', true)->count());
@@ -106,7 +109,10 @@ class AdminCalendarEditTest extends TestCase
 
     public function test_overnight_duration_adjustment_keeps_booking_envelope_and_slot_dates_aligned(): void
     {
-        $booking = $this->booking(['date' => '2030-05-15', 'start_time' => '23:00', 'end_time' => '01:00', 'amount' => 1000]);
+        $booking = $this->booking([
+            'date' => '2030-05-15', 'start_time' => '23:00', 'end_time' => '01:00',
+            'amount' => 1000, 'status' => 'pending',
+        ]);
         $this->patchJson("/admin/bookings/{$booking->id}", ['adjust_minutes' => -60, 'acknowledge_price_change' => true])
             ->assertOk()->assertJsonPath('booking.start', '23:00')->assertJsonPath('booking.end', '00:00');
         $updated = $booking->fresh();
@@ -115,23 +121,23 @@ class AdminCalendarEditTest extends TestCase
         $this->assertSame('2030-05-15', $updated->slots()->where('is_active', true)->first()->date->toDateString());
     }
 
-    public function test_paid_duration_price_change_requires_ack_and_shortening_logs_refund_review(): void
+    public function test_paid_duration_price_change_is_rejected_without_changing_payment(): void
     {
         $booking = $this->booking(['status' => 'paid']);
-        $this->patchJson("/admin/bookings/{$booking->id}", ['adjust_minutes' => -60])
-            ->assertUnprocessable()->assertJsonPath('old_amount', 1000)->assertJsonPath('new_amount', 500);
-        $this->assertSame('11:00', substr((string) $booking->fresh()->end_time, 0, 5));
+        $this->patchJson("/admin/bookings/{$booking->id}", [
+            'adjust_minutes' => -60, 'acknowledge_price_change' => true,
+        ])->assertUnprocessable()->assertJsonPath('message', self::PAID_PRICE_CHANGE_MESSAGE);
 
-        $this->patchJson("/admin/bookings/{$booking->id}", ['adjust_minutes' => -60, 'acknowledge_price_change' => true])
-            ->assertOk()->assertJsonPath('booking.end', '10:00')->assertJsonPath('booking.amount', 500);
-        $this->assertDatabaseHas('activity_logs', ['action' => 'booking.admin_refund_review', 'subject_id' => $booking->id]);
-        $this->assertSame(2, $booking->fresh()->slots()->count());
-        $this->assertSame(1, $booking->fresh()->slots()->where('is_active', false)->count());
+        $this->assertSame('11:00', substr((string) $booking->fresh()->end_time, 0, 5));
+        $this->assertSame('1000.00', $booking->fresh()->amount);
+        $this->assertSame('paid', $booking->fresh()->status);
+        $this->assertSame(2, $booking->fresh()->slots()->where('is_active', true)->count());
+        $this->assertDatabaseMissing('activity_logs', ['action' => 'booking.admin_refund_review', 'subject_id' => $booking->id]);
     }
 
     public function test_extension_may_overlap_booking_and_records_the_overlap_for_review(): void
     {
-        $booking = $this->booking(['status' => 'confirmed']);
+        $booking = $this->booking(['status' => 'pending']);
         $other = Booking::create([
             'customer_name' => 'Adjacent Player', 'contact_number' => '09170000000',
             'court_id' => $this->court->id, 'date' => '2030-05-15', 'start_time' => '10:30',
@@ -187,7 +193,7 @@ class AdminCalendarEditTest extends TestCase
             'peak_start_hour' => 17, 'peak_end_hour' => 19,
             'peak_adjustment_type' => 'percent', 'peak_adjustment_value' => 20,
         ]);
-        $booking = $this->booking(['status' => 'confirmed']);
+        $booking = $this->booking(['status' => 'pending']);
         $pricing = app(\App\Services\BookingPricingService::class);
         $rules = $pricing->clientRules();
 
@@ -214,10 +220,269 @@ class AdminCalendarEditTest extends TestCase
         $this->assertSame('1000.00', $booking->fresh()->amount);
     }
 
+    public function test_unpaid_same_price_move_succeeds_without_changing_payment_fields(): void
+    {
+        $booking = $this->booking([
+            'status' => 'pending', 'given_used' => 0, 'reserved_used' => 0,
+            'cash_due' => 1000, 'cash_paid' => 0,
+        ]);
+        $before = $this->paymentState($booking);
+
+        $this->patchJson("/admin/bookings/{$booking->id}", $this->samePriceMovePayload())
+            ->assertOk()->assertJsonPath('booking.status', 'pending')->assertJsonPath('booking.amount', 1000);
+
+        $this->assertSame($before, $this->paymentState($booking));
+    }
+
+    public function test_unpaid_different_price_move_uses_calculated_price_and_acknowledgement(): void
+    {
+        $this->enablePeakPricing();
+        $booking = $this->booking(['status' => 'pending']);
+        $unacknowledgedPayload = $this->differentPriceMovePayload();
+        $unacknowledgedPayload['acknowledge_price_change'] = false;
+
+        $this->patchJson("/admin/bookings/{$booking->id}", $unacknowledgedPayload)
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Acknowledge the calculated price change before confirming.');
+
+        $this->patchJson("/admin/bookings/{$booking->id}", $this->differentPriceMovePayload())
+            ->assertOk()->assertJsonPath('booking.status', 'pending')->assertJsonPath('booking.amount', 1200);
+    }
+
+    public function test_unpaid_credit_move_only_blocks_when_the_amount_would_change(): void
+    {
+        $this->enablePeakPricing();
+        $booking = $this->booking([
+            'status' => 'pending', 'given_used' => 100, 'reserved_used' => 0,
+            'cash_due' => 900, 'cash_paid' => 0,
+        ]);
+
+        $this->patchJson("/admin/bookings/{$booking->id}", [
+            'date' => '2030-05-15', 'start_time' => '17:00', 'end_time' => '19:00',
+            'dry_run' => true,
+        ])->assertOk()
+            ->assertJsonPath('quote.can_change_amount', false)
+            ->assertJsonPath('quote.amount_change_message', 'Bookings with applied credit cannot move to a different amount.');
+
+        $this->patchJson("/admin/bookings/{$booking->id}", $this->differentPriceMovePayload())
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Bookings with applied credit cannot move to a different amount.');
+        $this->assertSame('1000.00', $booking->fresh()->amount);
+        $this->assertSame('09:00', substr((string) $booking->fresh()->start_time, 0, 5));
+    }
+
+    public function test_qr_only_same_price_move_keeps_the_payment_split(): void
+    {
+        $booking = $this->booking([
+            'payment_method' => 'qrph', 'cash_due' => 1000, 'cash_paid' => 1000,
+        ]);
+        $before = $this->paymentState($booking);
+
+        $this->patchJson("/admin/bookings/{$booking->id}", $this->samePriceMovePayload())
+            ->assertOk()->assertJsonPath('booking.status', 'paid')->assertJsonPath('booking.amount', 1000);
+
+        $this->assertSame($before, $this->paymentState($booking));
+    }
+
+    public function test_qr_only_different_price_move_is_blocked_for_paid_booking(): void
+    {
+        $this->enablePeakPricing();
+        $booking = $this->booking([
+            'payment_method' => 'qrph', 'cash_due' => 1000, 'cash_paid' => 1000,
+        ]);
+        $before = $this->paymentState($booking);
+
+        $this->patchJson("/admin/bookings/{$booking->id}", [
+            'date' => '2030-05-15', 'start_time' => '17:00', 'end_time' => '19:00',
+            'dry_run' => true,
+        ])->assertOk()
+            ->assertJsonPath('quote.amount_change_message', self::PAID_PRICE_CHANGE_MESSAGE)
+            ->assertJsonPath('quote.can_change_amount', false);
+
+        $this->patchJson("/admin/bookings/{$booking->id}", $this->differentPriceMovePayload())
+            ->assertUnprocessable()->assertJsonPath('message', self::PAID_PRICE_CHANGE_MESSAGE);
+
+        $this->assertSame($before, $this->paymentState($booking));
+        $this->assertSame('09:00', substr((string) $booking->fresh()->start_time, 0, 5));
+    }
+
+    public function test_given_credit_same_price_move_preserves_payment_fields_and_credit_balances(): void
+    {
+        $user = User::create([
+            'username' => 'calendar-credit-player', 'name' => 'Credit Player',
+            'email' => 'calendar-credit-player@example.test', 'password' => 'password', 'role' => 'customer',
+        ]);
+        $wallet = CreditWallet::create([
+            'user_id' => $user->user_id, 'given_balance' => 0, 'reserved_balance' => 300,
+        ]);
+        $booking = $this->booking([
+            'user_id' => $user->user_id, 'given_used' => 1000, 'reserved_used' => 0,
+            'cash_due' => 0, 'cash_paid' => 0, 'payment_method' => 'qrph',
+        ]);
+        $before = $this->paymentState($booking);
+        $walletBefore = $wallet->only(['given_balance', 'reserved_balance']);
+
+        $this->patchJson("/admin/bookings/{$booking->id}", $this->samePriceMovePayload())
+            ->assertOk()->assertJsonPath('booking.status', 'paid')->assertJsonPath('booking.amount', 1000);
+
+        $this->assertSame($before, $this->paymentState($booking));
+        $this->assertSame($walletBefore, $wallet->fresh()->only(['given_balance', 'reserved_balance']));
+    }
+
+    public function test_reserved_credit_same_price_move_is_allowed(): void
+    {
+        $booking = $this->booking([
+            'given_used' => 0, 'reserved_used' => 1000, 'cash_due' => 0, 'cash_paid' => 0,
+        ]);
+        $before = $this->paymentState($booking);
+
+        $this->patchJson("/admin/bookings/{$booking->id}", $this->samePriceMovePayload())
+            ->assertOk()->assertJsonPath('booking.status', 'paid');
+
+        $this->assertSame($before, $this->paymentState($booking));
+    }
+
+    public function test_mixed_payment_same_price_move_is_allowed_without_changing_split(): void
+    {
+        $booking = $this->booking([
+            'payment_method' => 'qrph', 'given_used' => 300, 'reserved_used' => 200,
+            'cash_due' => 500, 'cash_paid' => 500,
+        ]);
+        $before = $this->paymentState($booking);
+
+        $this->patchJson("/admin/bookings/{$booking->id}", $this->samePriceMovePayload())
+            ->assertOk()->assertJsonPath('booking.status', 'paid');
+
+        $this->assertSame($before, $this->paymentState($booking));
+    }
+
+    public function test_mixed_payment_different_price_move_is_blocked(): void
+    {
+        $this->enablePeakPricing();
+        $booking = $this->booking([
+            'payment_method' => 'qrph', 'given_used' => 300, 'reserved_used' => 200,
+            'cash_due' => 500, 'cash_paid' => 500,
+        ]);
+        $before = $this->paymentState($booking);
+
+        $this->patchJson("/admin/bookings/{$booking->id}", $this->differentPriceMovePayload())
+            ->assertUnprocessable()->assertJsonPath('message', self::PAID_PRICE_CHANGE_MESSAGE);
+
+        $this->assertSame($before, $this->paymentState($booking));
+    }
+
+    public function test_past_paid_same_price_move_keeps_paid_status(): void
+    {
+        $this->freezeVenueTime('2030-05-16 12:00:00');
+        $booking = $this->booking(['date' => '2030-05-15']);
+        $before = $this->paymentState($booking);
+
+        $this->patchJson("/admin/bookings/{$booking->id}", $this->samePriceMovePayload('2030-05-14'))
+            ->assertOk()->assertJsonPath('booking.date', '2030-05-14')->assertJsonPath('booking.status', 'paid');
+
+        $this->assertSame($before, $this->paymentState($booking));
+    }
+
+    public function test_past_paid_different_price_move_is_blocked(): void
+    {
+        $this->enablePeakPricing();
+        $this->freezeVenueTime('2030-05-16 12:00:00');
+        $booking = $this->booking(['date' => '2030-05-15']);
+        $before = $this->paymentState($booking);
+
+        $this->patchJson("/admin/bookings/{$booking->id}", $this->differentPriceMovePayload('2030-05-14'))
+            ->assertUnprocessable()->assertJsonPath('message', self::PAID_PRICE_CHANGE_MESSAGE);
+
+        $this->assertSame($before, $this->paymentState($booking));
+        $this->assertSame('2030-05-15', $booking->fresh()->date->toDateString());
+    }
+
+    public function test_paid_booking_rejects_crafted_real_save_with_a_different_amount(): void
+    {
+        $this->enablePeakPricing();
+        $booking = $this->booking();
+        $before = $this->paymentState($booking);
+        $dryRunPayload = $this->differentPriceMovePayload();
+        $dryRunPayload['dry_run'] = true;
+
+        $this->patchJson("/admin/bookings/{$booking->id}", $dryRunPayload)
+            ->assertUnprocessable()->assertJsonPath('message', self::PAID_PRICE_CHANGE_MESSAGE);
+
+        $payload = $this->differentPriceMovePayload();
+        $payload['amount'] = 1200;
+
+        $this->patchJson("/admin/bookings/{$booking->id}", $payload)
+            ->assertUnprocessable()->assertJsonPath('message', self::PAID_PRICE_CHANGE_MESSAGE);
+
+        $this->assertSame($before, $this->paymentState($booking));
+        $this->assertSame('09:00', substr((string) $booking->fresh()->start_time, 0, 5));
+    }
+
+    public function test_payment_split_summary_is_visible_to_admin_and_redacted_for_staff_without_spending_access(): void
+    {
+        $booking = $this->booking([
+            'payment_method' => 'qrph', 'given_used' => 300, 'reserved_used' => 200,
+            'cash_due' => 500, 'cash_paid' => 500,
+        ]);
+        $calendarUrl = role_route('admin.bookings.calendar').'?from=2030-05-15&to=2030-05-15';
+
+        $this->getJson($calendarUrl)->assertOk()
+            ->assertJsonPath('bookings.0.payment_summary.qr_amount', 500)
+            ->assertJsonPath('bookings.0.payment_summary.given_credit', 300)
+            ->assertJsonPath('bookings.0.payment_summary.reserved_credit', 200)
+            ->assertJsonPath('bookings.0.payment_summary.cash_amount', 0);
+
+        $this->patchJson("/admin/bookings/{$booking->id}", [
+            'date' => '2030-05-15', 'start_time' => '11:00', 'end_time' => '13:00',
+            'dry_run' => true,
+        ])->assertOk()
+            ->assertJsonPath('quote.payment_summary.qr_amount', 500)
+            ->assertJsonPath('quote.payment_summary.given_credit', 300)
+            ->assertJsonPath('quote.payment_summary.reserved_credit', 200);
+
+        $staff = User::create([
+            'username' => 'calendar-redacted-staff', 'name' => 'Redacted Staff',
+            'email' => 'calendar-redacted-staff@example.test', 'password' => 'password',
+            'role' => 'staff', 'permissions' => ['bookings.view', 'bookings.edit'],
+        ]);
+        $this->actingAs($staff)->withSession([
+            'mfa_passed_at' => now()->timestamp,
+            'mfa_passed_user_id' => $staff->user_id,
+            'access_version_user_id' => $staff->user_id,
+            'access_version' => 1,
+        ])->getJson(role_route('admin.bookings.calendar').'?from=2030-05-15&to=2030-05-15')
+            ->assertOk()->assertJsonMissingPath('bookings.0.payment_summary');
+
+        $this->actingAs($staff)->withSession([
+            'mfa_passed_at' => now()->timestamp,
+            'mfa_passed_user_id' => $staff->user_id,
+            'access_version_user_id' => $staff->user_id,
+            'access_version' => 1,
+        ])->patchJson(role_route('admin.bookings.update', ['booking' => $booking->id]), [
+            'date' => '2030-05-15', 'start_time' => '11:00', 'end_time' => '13:00',
+            'dry_run' => true,
+        ])->assertOk()->assertJsonMissingPath('quote.payment_summary');
+    }
+
+    public function test_cash_booking_quote_shows_its_cash_amount(): void
+    {
+        $booking = $this->booking([
+            'amount' => 700, 'payment_method' => 'cash', 'given_used' => 0,
+            'reserved_used' => 0, 'cash_due' => 0, 'cash_paid' => 0,
+        ]);
+
+        $this->patchJson("/admin/bookings/{$booking->id}", [
+            'date' => '2030-05-15', 'start_time' => '11:00', 'end_time' => '13:00',
+            'dry_run' => true,
+        ])->assertOk()
+            ->assertJsonPath('quote.payment_summary.qr_amount', 0)
+            ->assertJsonPath('quote.payment_summary.cash_amount', 700);
+    }
+
     public function test_new_price_rejects_stale_expected_amount_without_saving(): void
     {
         BusinessSetting::current()->update(['peak_start_hour' => 17, 'peak_end_hour' => 19, 'peak_adjustment_type' => 'percent', 'peak_adjustment_value' => 20]);
-        $booking = $this->booking();
+        $booking = $this->booking(['status' => 'pending']);
         $rules = app(\App\Services\BookingPricingService::class)->clientRules();
         $this->patchJson("/admin/bookings/{$booking->id}", [
             'start_time' => '17:00', 'end_time' => '19:00', 'price_decision' => 'new',
@@ -233,7 +498,7 @@ class AdminCalendarEditTest extends TestCase
         $settings->update(['peak_start_hour' => 17, 'peak_end_hour' => 19, 'peak_adjustment_type' => 'percent', 'peak_adjustment_value' => 20]);
         $oldRules = app(\App\Services\BookingPricingService::class)->clientRules();
         $settings->update(['peak_adjustment_value' => 30]);
-        $booking = $this->booking();
+        $booking = $this->booking(['status' => 'pending']);
         $this->patchJson("/admin/bookings/{$booking->id}", [
             'start_time' => '17:00', 'end_time' => '19:00', 'price_decision' => 'new',
             'expected_amount' => 1300, 'price_rules_version' => $oldRules['version'], 'acknowledge_price_change' => true,
@@ -241,15 +506,17 @@ class AdminCalendarEditTest extends TestCase
         $this->assertSame('1000.00', $booking->fresh()->amount);
     }
 
-    public function test_qr_paid_booking_rejects_new_price_decision(): void
+    public function test_qr_paid_booking_allows_new_decision_when_calculated_amount_is_unchanged(): void
     {
         $booking = $this->booking(['payment_method' => 'qrph']);
         $rules = app(\App\Services\BookingPricingService::class)->clientRules();
         $this->patchJson("/admin/bookings/{$booking->id}", [
             'start_time' => '10:00', 'end_time' => '12:00', 'price_decision' => 'new',
             'expected_amount' => 1000, 'price_rules_version' => $rules['version'], 'acknowledge_price_change' => true,
-        ])->assertForbidden()->assertJsonPath('message', 'QR-paid booking amounts cannot be changed.');
-        $this->assertSame('09:00', substr((string) $booking->fresh()->start_time, 0, 5));
+        ])->assertOk()->assertJsonPath('booking.amount', 1000);
+        $this->assertSame('paid', $booking->fresh()->status);
+        $this->assertSame('1000.00', $booking->fresh()->amount);
+        $this->assertSame('10:00', substr((string) $booking->fresh()->start_time, 0, 5));
     }
 
     public function test_staff_with_booking_edit_permission_cannot_choose_a_new_price(): void
@@ -437,6 +704,39 @@ class AdminCalendarEditTest extends TestCase
             'mfa_passed_user_id' => $this->admin->user_id,
             'access_version_user_id' => $this->admin->user_id,
             'access_version' => 1,
+        ]);
+    }
+
+    private function enablePeakPricing(): void
+    {
+        BusinessSetting::current()->update([
+            'peak_start_hour' => 17, 'peak_end_hour' => 19,
+            'peak_adjustment_type' => 'percent', 'peak_adjustment_value' => 20,
+        ]);
+    }
+
+    private function samePriceMovePayload(string $date = '2030-05-15'): array
+    {
+        return [
+            'date' => $date, 'start_time' => '11:00', 'end_time' => '13:00',
+            'price_decision' => 'keep',
+        ];
+    }
+
+    private function differentPriceMovePayload(string $date = '2030-05-15'): array
+    {
+        $rules = app(\App\Services\BookingPricingService::class)->clientRules();
+        return [
+            'date' => $date, 'start_time' => '17:00', 'end_time' => '19:00',
+            'price_decision' => 'new', 'expected_amount' => 1200,
+            'price_rules_version' => $rules['version'], 'acknowledge_price_change' => true,
+        ];
+    }
+
+    private function paymentState(Booking $booking): array
+    {
+        return $booking->fresh()->only([
+            'status', 'amount', 'given_used', 'reserved_used', 'cash_due', 'cash_paid',
         ]);
     }
 

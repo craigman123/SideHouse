@@ -21,6 +21,8 @@ use Illuminate\Validation\ValidationException;
 
 class BookingController extends Controller
 {
+    private const PAID_PRICE_CHANGE_MESSAGE = "This paid booking can't change amount. Keep the original amount to move it.";
+
     public function index(Request $request, AdminBookingsCalendarData $calendarData)
     {
         $bookings = Booking::query()
@@ -121,9 +123,6 @@ class BookingController extends Controller
 
         $result = DB::transaction(function () use ($booking, $validated, $overrideWarnings, $request) {
             $locked = Booking::query()->whereKey($booking->id)->lockForUpdate()->firstOrFail();
-            if ((int) $locked->given_used > 0 || (int) $locked->reserved_used > 0) {
-                return ['credit_cancellation_blocked' => 'This booking was paid with credit. Credit restoration is not available yet.'];
-            }
             if (isset($validated['expected_updated_at'])
                 && \Carbon\Carbon::parse($validated['expected_updated_at'])->format('U.u') !== $locked->updated_at->format('U.u')) {
                 return ['stale' => $locked->load(['court', 'slots', 'equipment.equipment'])];
@@ -131,6 +130,8 @@ class BookingController extends Controller
             if (in_array($locked->status, ['cancelled', 'expired'], true)) {
                 return ['rejected' => 'Cancelled or expired bookings cannot be edited.'];
             }
+            $isPaid = in_array($locked->status, ['paid', 'confirmed'], true);
+            $hasAppliedCredit = (int) $locked->given_used > 0 || (int) $locked->reserved_used > 0;
 
             $courtId = (int) ($validated['court_id'] ?? $locked->court_id);
             $date = $validated['date'] ?? $locked->date->toDateString();
@@ -178,8 +179,15 @@ class BookingController extends Controller
                 || ($locked->date->toDateString() === $venueNow->toDateString()
                     && ! $oldIsOvernight && $oldEndTime <= $venueNow->format('H:i'));
             if ($oldIsPast && array_key_exists('amount', $validated)
-                && $validated['amount'] !== null && abs((float) $validated['amount'] - (float) $locked->amount) >= 0.005) {
+                && $validated['amount'] !== null && abs((float) $validated['amount'] - (float) $locked->amount) >= 0.005
+                && ! ($isPaid && $scheduleChanged)) {
                 return ['rejected' => 'Past bookings cannot have their amount changed.'];
+            }
+            if (array_key_exists('amount', $validated) && $validated['amount'] !== null
+                && abs((float) $validated['amount'] - (float) $locked->amount) >= 0.005) {
+                return $isPaid && $scheduleChanged
+                    ? ['paid_price_change_blocked' => self::PAID_PRICE_CHANGE_MESSAGE]
+                    : ['rejected' => 'Booking amounts must use the calculated price confirmation.'];
             }
 
             $courtIds = array_values(array_unique(array_filter([$oldCourtId, $courtId], fn ($id) => $id > 0)));
@@ -200,21 +208,13 @@ class BookingController extends Controller
             $oldAmount = (float) $locked->amount;
             $isQrPaid = $locked->payment_method === 'qrph' || $locked->payment_intent_id !== null || $locked->payment_reference_id !== null;
             $mayChangeAmount = app(UserAccessService::class)->allows($request->user(), 'bookings.create');
-            $priceDecision = $validated['price_decision'] ?? ($scheduleChanged && $mayChangeAmount && ! $isQrPaid ? 'new' : 'keep');
+            $priceDecision = $validated['price_decision'] ?? (
+                ! ($validated['dry_run'] ?? false) && $scheduleChanged && $mayChangeAmount && ! $isQrPaid
+                    ? 'new'
+                    : 'keep'
+            );
             if ($priceDecision === 'new' && ! $scheduleChanged) {
                 return ['rejected' => 'A new calculated amount can only be applied while changing the booking schedule.'];
-            }
-            if (($validated['price_decision'] ?? null) === 'new' && ! ($validated['acknowledge_price_change'] ?? false)) {
-                return ['rejected' => 'Acknowledge the calculated price change before confirming.'];
-            }
-            if (array_key_exists('amount', $validated) && $validated['amount'] !== null
-                && abs((float) $validated['amount'] - $oldAmount) >= 0.005) {
-                return ['rejected' => 'Booking amounts must use the calculated price confirmation.'];
-            }
-            if ($isQrPaid && (($priceDecision === 'new' && $scheduleChanged)
-                || (array_key_exists('amount', $validated) && $validated['amount'] !== null
-                    && abs((float) $validated['amount'] - $oldAmount) >= 0.005))) {
-                return ['forbidden' => 'QR-paid booking amounts cannot be changed.'];
             }
             $oldSlotTotal = (float) $locked->slots()->where('is_active', true)->sum('price');
             $newSlotTotal = $oldSlotTotal;
@@ -240,23 +240,40 @@ class BookingController extends Controller
             $calculatedAmount = $scheduleChanged && $oldSlotTotal > 0
                 ? \App\Services\BookingPricingService::movedAmount($oldAmount, $oldSlotTotal, $newSlotTotal)
                 : $oldAmount;
+            $calculatedAmountChanged = abs($calculatedAmount - $oldAmount) >= 0.005;
             $newAmount = $scheduleChanged
                 ? ($priceDecision === 'new' ? $calculatedAmount : $oldAmount)
                 : $calculatedAmount;
             $amountChanged = abs($newAmount - $oldAmount) >= 0.005;
-            if ($amountChanged && in_array($locked->status, ['paid', 'confirmed'], true) && $newAmount < $oldAmount) {
-                $warnings[] = ['code' => 'amount_below_paid', 'message' => 'Amount is lower than the amount previously paid', 'item_ids' => []];
+            if ($amountChanged && $isPaid) {
+                return ['paid_price_change_blocked' => self::PAID_PRICE_CHANGE_MESSAGE];
             }
-            if (! ($validated['dry_run'] ?? false) && $amountChanged && in_array($locked->status, ['paid', 'confirmed'], true)
+            if ($amountChanged && $isQrPaid) {
+                return ['forbidden' => 'QR-paid booking amounts cannot be changed.'];
+            }
+            if ($amountChanged && $hasAppliedCredit) {
+                return ['credit_price_change_blocked' => 'Bookings with applied credit cannot move to a different amount.'];
+            }
+            if ($amountChanged && $priceDecision === 'new'
                 && ! ($validated['acknowledge_price_change'] ?? false)) {
-                return ['price_ack_required' => ['old_amount' => $oldAmount, 'new_amount' => $newAmount]];
+                return ['rejected' => 'Acknowledge the calculated price change before confirming.'];
             }
+            $canChangeAmount = $mayChangeAmount && ! $isQrPaid && ! $hasAppliedCredit && ! $isPaid;
+            $amountChangeMessage = $calculatedAmountChanged
+                ? ($isPaid
+                    ? self::PAID_PRICE_CHANGE_MESSAGE
+                    : ($isQrPaid
+                        ? 'QR-paid booking amounts cannot be changed.'
+                        : ($hasAppliedCredit
+                            ? 'Bookings with applied credit cannot move to a different amount.'
+                            : null)))
+                : null;
             if ($scheduleChanged) $warnings = [...$warnings, ...$this->equipmentStockWarnings($locked, $start, $end, $step)];
             if ($validated['dry_run'] ?? false) {
                 $pricingRules = app(\App\Services\BookingPricingService::class)->clientRules();
                 return ['quote' => [
                     'old_amount' => $oldAmount, 'new_amount' => $calculatedAmount,
-                    'amount_changed' => abs($calculatedAmount - $oldAmount) >= 0.005,
+                    'amount_changed' => $calculatedAmountChanged,
                     'old_date' => $locked->date->toDateString(),
                     'old_start' => substr((string) $locked->start_time, 0, 5),
                     'old_end' => substr((string) $locked->end_time, 0, 5),
@@ -265,7 +282,9 @@ class BookingController extends Controller
                     'court_id' => $courtId,
                     'rules_version' => $pricingRules['version'],
                     'qr_paid' => $isQrPaid,
-                    'can_change_amount' => app(UserAccessService::class)->allows($request->user(), 'bookings.create') && ! $isQrPaid,
+                    'can_change_amount' => $canChangeAmount,
+                    'amount_change_message' => $amountChangeMessage,
+                    'payment_summary' => $locked->paymentSummaryForCalendar(),
                     'warnings' => $warnings,
                 ]];
             }
@@ -279,8 +298,10 @@ class BookingController extends Controller
                         'amount_changed' => abs($calculatedAmount - $oldAmount) >= 0.005,
                         'date' => $date, 'start' => $start->format('H:i'), 'end' => $end->format('H:i'),
                         'rules_version' => $pricingRules['version'],
-                        'can_change_amount' => app(UserAccessService::class)->allows($request->user(), 'bookings.create') && ! $isQrPaid,
+                        'can_change_amount' => $canChangeAmount,
                         'qr_paid' => $isQrPaid,
+                        'amount_change_message' => $amountChangeMessage,
+                        'payment_summary' => $locked->paymentSummaryForCalendar(),
                     ]];
                 }
             }
@@ -344,17 +365,17 @@ class BookingController extends Controller
             ];
         });
 
-        if (isset($result['credit_cancellation_blocked'])) {
-            return response()->json(['message' => $result['credit_cancellation_blocked']], 422);
+        if (isset($result['paid_price_change_blocked'])) {
+            return response()->json(['message' => $result['paid_price_change_blocked']], 422);
+        }
+        if (isset($result['credit_price_change_blocked'])) {
+            return response()->json(['message' => $result['credit_price_change_blocked']], 422);
         }
         if (isset($result['quote'])) {
             return response()->json(['quote' => $result['quote']]);
         }
 
         if (isset($result['forbidden'])) return response()->json(['message' => $result['forbidden']], 403);
-        if (isset($result['price_ack_required'])) return response()->json([
-            'message' => 'Acknowledge the price change before saving.', ...$result['price_ack_required'],
-        ], 422);
         if (isset($result['price_stale'])) return response()->json([
             'message' => 'Prices changed while you were confirming. Review the updated amount.',
             'quote' => $result['price_stale'],
@@ -372,6 +393,7 @@ class BookingController extends Controller
                     'start' => substr((string) $stale->start_time, 0, 5), 'end' => substr((string) $stale->end_time, 0, 5),
                     'status' => $stale->status, 'source' => $stale->source, 'amount' => (float) $stale->amount,
                     'qr_paid' => $stale->payment_method === 'qrph' || $stale->payment_intent_id !== null || $stale->payment_reference_id !== null,
+                    'payment_summary' => $stale->paymentSummaryForCalendar(),
                     'slots' => $stale->slots->map(fn ($slot) => [
                         'date' => $slot->date->toDateString(), 'start' => substr((string) $slot->start_time, 0, 5),
                         'end' => substr((string) $slot->end_time, 0, 5),
@@ -455,6 +477,7 @@ class BookingController extends Controller
                 'source' => $updated->source,
                 'amount' => (float) $updated->amount,
                 'qr_paid' => $updated->payment_method === 'qrph' || $updated->payment_intent_id !== null || $updated->payment_reference_id !== null,
+                'payment_summary' => $updated->paymentSummaryForCalendar(),
                 'slots' => $updated->slots->map(fn ($slot) => [
                     'date' => $slot->date->toDateString(),
                     'start' => substr((string) $slot->start_time, 0, 5),

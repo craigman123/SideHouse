@@ -44,6 +44,7 @@ class AdminBookingsCalendarData
                 'status' => $booking->status,
                 'source' => $booking->source,
                 'qr_paid' => $booking->payment_method === 'qrph' || $booking->payment_intent_id !== null || $booking->payment_reference_id !== null,
+                'payment_summary' => $booking->paymentSummaryForCalendar(),
                 'amount' => (float) $booking->amount,
                 'slots' => $booking->slots->where('is_active', true)->map(fn ($slot) => [
                     'date' => $slot->date?->toDateString(),
