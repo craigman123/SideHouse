@@ -124,3 +124,19 @@ Fix: a move with the same amount never needs credit restoration and must be allo
 Tests: each case above on SQLite; existing booking tests keep passing, say which changed.
 Don't change: placement and finalize rules, payments, receipts, credits, migrations.
 Open question for Craig: should moving a booking to a slot with a different price be blocked for paid bookings, or charge/refund the difference? (Copilot: report current behavior first.)
+
+## B3. QR code does not load on the payment waiting page
+- Page: `/book/bookings/{id}/waiting` ("Almost there", QR Ph payment).
+- Console: "Failed to load resource: the server responded with a status of 403" for `/guest-book/payment/qrph`, then "QR loading error: QR generation failed" at `qr-cache.js` (`QRLoader.load`).
+- The page shows "Couldn't load your QR code. Please try again." and the slot hold timer keeps running.
+
+Step 0 (read-only): find the route, controller and middleware for `/guest-book/payment/qrph`. Say exactly what returns 403 (middleware, policy, guard, signed URL, CSRF, rate limit, or the payment provider's response). Explain why the logged-in page `/book/bookings/{id}/waiting` calls a `/guest-book/` URL and whether that is the right route for a logged-in customer. Read `qr-cache.js` and show how it builds the request (URL, headers, credentials) and handles errors and retries. Check with `git diff` whether the uncommitted refund changes could cause this. Say whether it fails for guests, customers, staff and all bookings or only some. If `MULTI_GUARD_ENABLED` matters, test with true and false.
+
+Fix (after reporting):
+- Make a logged-in customer able to load the QR for their own booking, and keep guests working for their own booking.
+- Keep access control: nobody can load a QR for someone else's booking.
+- On failure, show a clear message and let "Try again" actually retry. Do not leave the customer stuck with a running hold timer.
+
+Tests (SQLite): customer loads QR for own booking, guest loads QR for own booking, a different user gets 403, and the error state shows the retry message. Run the booking, open play and user ranks tests, then the full suite with `MULTI_GUARD_ENABLED` true and false.
+
+Don't change: prices, how bookings are paid, receipts, credits, placement and finalize rules, Switch access, MFA, migrations.

@@ -187,9 +187,13 @@
                 this.showLoading();
 
                 // Step 3: Check booking status first
-                const statusRes = await fetch(`${this.statusUrl}?token=${encodeURIComponent(this.token)}`, {
+                const statusRes = await fetch(`${this.statusUrl}?token=${encodeURIComponent(this.token || '')}`, {
+                    credentials: 'same-origin',
                     headers: { Accept: 'application/json' },
                 });
+                if (!statusRes.ok) {
+                    throw new Error('Could not verify this booking. Please try again.');
+                }
                 const statusData = await statusRes.json();
 
                 if (statusData.status === 'paid') {
@@ -207,6 +211,7 @@
                 // Step 4: Get or generate QR - SINGLE CALL
                 const res = await fetch(this.createQrUrl, {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: {
                         Accept: 'application/json',
                         'Content-Type': 'application/json',
