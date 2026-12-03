@@ -469,7 +469,7 @@
             </label>
             <p class="court-block-modal-message" id="bookingCancelConfirmMessage" role="status" aria-live="polite"></p>
             <div class="court-block-modal-actions court-block-delete-confirm-actions">
-                <button type="button" class="court-block-secondary" id="bookingCancelConfirmBack">Keep booking</button>
+                <button type="button" class="court-block-primary" id="bookingCancelConfirmBack">Keep booking</button>
                 <button type="button" class="court-block-danger court-block-delete-confirm-danger" id="bookingCancelConfirmSubmit">Cancel booking</button>
             </div>
         </section>

@@ -1355,7 +1355,7 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
     border: 1px solid transparent;
     border-radius: var(--r-lg);
     background: none;
-    color: var(--text-muted);
+    color: var(--text);
     font: var(--font-weight-button) var(--font-size-button)/1.2 var(--font-family);
     cursor: pointer;
     transition: color 150ms ease, background 150ms ease, border-color 150ms ease;
