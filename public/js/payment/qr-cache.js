@@ -85,6 +85,7 @@
             this.createQrUrl = options.createQrUrl;
             this.statusUrl = options.statusUrl;
             this.landingUrl = options.landingUrl;
+            this.testMode = options.testMode === true;
             this.csrfHeaders = options.csrfHeaders || (() => ({}));
             
             // DOM Elements
@@ -96,6 +97,7 @@
             this.qrErrorEl = options.qrErrorEl || document.getElementById('qrError');
             this.qrStatusLineEl = options.qrStatusLineEl || document.getElementById('qrStatusLine');
             this.qrRetryBtn = options.qrRetryBtn || document.getElementById('qrRetryBtn');
+            this.qrTestPaymentLink = options.qrTestPaymentLink || document.getElementById('qrTestPaymentLink');
             
             // State
             this.isLoading = false;
@@ -163,6 +165,28 @@
             if (this.qrStatusLineEl) this.qrStatusLineEl.hidden = true;
         }
 
+        showTestUrl(testUrl) {
+            if (!this.qrTestPaymentLink) return;
+
+            let safeUrl = null;
+            if (this.testMode && typeof testUrl === 'string') {
+                try {
+                    const parsedUrl = new URL(testUrl);
+                    if (parsedUrl.protocol === 'https:') safeUrl = parsedUrl.href;
+                } catch (e) {
+                    safeUrl = null;
+                }
+            }
+
+            if (safeUrl) {
+                this.qrTestPaymentLink.href = safeUrl;
+                this.qrTestPaymentLink.hidden = false;
+            } else {
+                this.qrTestPaymentLink.removeAttribute('href');
+                this.qrTestPaymentLink.hidden = true;
+            }
+        }
+
         redirectToLanding(message, isError = true) {
             const param = isError ? 'booking_error' : 'booking_success';
             const params = new URLSearchParams({ [param]: message });
@@ -175,18 +199,21 @@
             this.isLoading = true;
 
             try {
-                // Step 1: Try cache first - NO EXPIRY CHECK
+                // Show a cached QR immediately; test mode still asks the
+                // server for its expiry-bound simulation URL.
                 const cached = QRCache.load(this.bookingId);
                 if (cached && cached.qr_image_url) {
                     this.showQR(cached.qr_image_url);
-                    this.isLoading = false;
+                } else {
+                    this.showLoading();
+                }
+                this.showTestUrl(null);
+
+                if (cached && cached.qr_image_url && !this.testMode) {
                     return;
                 }
 
-                // Step 2: Show loading
-                this.showLoading();
-
-                // Step 3: Check booking status first
+                // Check booking status before requesting the QR details.
                 const statusRes = await fetch(`${this.statusUrl}?token=${encodeURIComponent(this.token || '')}`, {
                     credentials: 'same-origin',
                     headers: { Accept: 'application/json' },
@@ -238,8 +265,8 @@
                     throw new Error(data.message || 'QR generation failed');
                 }
 
-                // ✅ Cache and show QR - NO EXPIRY CHECK
-                QRCache.save(this.bookingId, data.qr_image_url);
+                QRCache.save(this.bookingId, data.qr_image_url, data.expires_at);
+                this.showTestUrl(data.test_url);
                 this.showQR(data.qr_image_url);
 
             } catch (err) {
@@ -252,6 +279,7 @@
                 } else {
                     this.showError('Couldn\'t load your QR code. Please try again.');
                 }
+                this.showTestUrl(null);
             } finally {
                 this.isLoading = false;
             }
@@ -298,6 +326,7 @@
             createQrUrl: box.dataset.createQrUrl,
             statusUrl: box.dataset.statusUrl,
             landingUrl: box.dataset.landingUrl,
+            testMode: box.dataset.paymongoTestMode === 'true',
             csrfHeaders: getCsrfHeaders,
         });
 

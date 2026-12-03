@@ -9,6 +9,8 @@ use App\Models\PaymentReference;
 use App\Models\PaymongoMaintenanceWindow;
 use App\Services\UserAccessService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -113,12 +115,20 @@ class PaymongoQrPhController extends Controller
             ], 503);
         }
 
+        $isTestMode = str_starts_with((string) config('services.paymongo.secret'), 'sk_test_');
+
         if ($paymentReference->qr_image_url) {
-            return response()->json([
+            $response = [
                 'qr_image_url' => $paymentReference->qr_image_url,
                 'payment_intent_id' => $paymentReference->payment_intent_id,
                 'expires_at' => $paymentReference->qr_code_expires_at?->toIso8601String(),
-            ]);
+            ];
+            $testUrl = $this->cachedTestUrl($booking, $paymentReference->payment_intent_id, $isTestMode);
+            if ($testUrl !== null) {
+                $response['test_url'] = $testUrl;
+            }
+
+            return response()->json($response);
         }
 
         if (($validated['check_only'] ?? false) === true) {
@@ -200,11 +210,17 @@ class PaymongoQrPhController extends Controller
             // and stored it below, so just hand that back instead of
             // erroring, as long as it hasn't expired.
             if ($hasRealIntent && $current->qr_image_url && $current->qr_code_expires_at?->isFuture()) {
-                return response()->json([
+                $response = [
                     'payment_intent_id' => $current->payment_intent_id,
                     'qr_image_url' => $current->qr_image_url,
                     'expires_at' => $current->qr_code_expires_at->toIso8601String(),
-                ]);
+                ];
+                $testUrl = $this->cachedTestUrl($booking, $current->payment_intent_id, $isTestMode);
+                if ($testUrl !== null) {
+                    $response['test_url'] = $testUrl;
+                }
+
+                return response()->json($response);
             }
 
             // Either a genuinely concurrent request is mid-flight right
@@ -321,6 +337,7 @@ class PaymongoQrPhController extends Controller
 
         $qrImageUrl = $attached['attributes']['next_action']['code']['image_url'] ?? null;
         $qrExpiresAt = $attached['attributes']['next_action']['code']['expires_at'] ?? null;
+        $testUrl = $attached['attributes']['next_action']['code']['test_url'] ?? null;
 
         if (!$qrImageUrl) {
             Log::error('PayMongo attach succeeded but no QR image returned', [
@@ -342,11 +359,75 @@ class PaymongoQrPhController extends Controller
             'qr_code_expires_at' => $qrExpiresAt,
         ]);
 
-        return response()->json([
+        $testUrlForResponse = null;
+        $testUrlExpiresAt = $this->parseQrExpiry($qrExpiresAt);
+        if (
+            $isTestMode
+            && $booking
+            && $this->isSafeTestUrl($testUrl)
+            && $testUrlExpiresAt?->isFuture()
+        ) {
+            foreach ($paymentReference->bookings()->pluck('id') as $bookingId) {
+                Cache::put(
+                    $this->testUrlCacheKey((int) $bookingId, $intentId),
+                    $testUrl,
+                    $testUrlExpiresAt,
+                );
+            }
+
+            $testUrlForResponse = $testUrl;
+        }
+
+        $response = [
             'payment_intent_id' => $intentId,
             'qr_image_url' => $qrImageUrl,
             'expires_at' => $qrExpiresAt,
-        ]);
+        ];
+        if ($testUrlForResponse !== null) {
+            $response['test_url'] = $testUrlForResponse;
+        }
+
+        return response()->json($response);
+    }
+
+    private function cachedTestUrl(?Booking $booking, ?string $paymentIntentId, bool $isTestMode): ?string
+    {
+        if (!$isTestMode || !$booking || !$paymentIntentId) {
+            return null;
+        }
+
+        $testUrl = Cache::get($this->testUrlCacheKey((int) $booking->id, $paymentIntentId));
+
+        return $this->isSafeTestUrl($testUrl) ? $testUrl : null;
+    }
+
+    private function testUrlCacheKey(int $bookingId, string $paymentIntentId): string
+    {
+        return 'paymongo:qrph:test-url:'.$bookingId.':'.hash('sha256', $paymentIntentId);
+    }
+
+    private function isSafeTestUrl(mixed $url): bool
+    {
+        if (!is_string($url) || filter_var($url, FILTER_VALIDATE_URL) === false) {
+            return false;
+        }
+
+        return strtolower((string) parse_url($url, PHP_URL_SCHEME)) === 'https';
+    }
+
+    private function parseQrExpiry(mixed $expiresAt): ?Carbon
+    {
+        if (is_numeric($expiresAt)) {
+            return Carbon::createFromTimestampUTC((int) $expiresAt);
+        }
+
+        if (!is_string($expiresAt) || trim($expiresAt) === '') {
+            return null;
+        }
+
+        $timestamp = strtotime($expiresAt);
+
+        return $timestamp === false ? null : Carbon::createFromTimestampUTC($timestamp);
     }
 
     /**

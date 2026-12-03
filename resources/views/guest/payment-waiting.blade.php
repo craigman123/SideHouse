@@ -34,6 +34,7 @@
         data-booking-id="{{ $booking->id }}"
         data-token="{{ $token }}"
         data-expires-at="{{ optional($booking->expires_at)->toIso8601String() }}"
+        data-paymongo-test-mode="{{ str_starts_with((string) config('services.paymongo.secret'), 'sk_test_') ? 'true' : 'false' }}"
         data-create-qr-url="{{ route('guest.book.payment.qrph') }}"
         data-status-url="{{ $statusUrl }}"
         data-cancel-all-url="{{ $cancelAllUrl }}"
@@ -70,6 +71,9 @@
                     <span class="wt-pulse-dot"></span>
                     <span>Waiting for payment confirmation&hellip;</span>
                 </div>
+                <a class="wt-test-payment-link" id="qrTestPaymentLink" target="_blank" rel="noopener noreferrer" hidden>
+                    Simulate payment (test mode)
+                </a>
             </div>
 
             <div class="wt-section">

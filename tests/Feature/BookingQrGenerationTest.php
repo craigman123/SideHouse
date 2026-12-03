@@ -7,6 +7,7 @@ use App\Models\Court;
 use App\Models\PaymentReference;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -61,9 +62,94 @@ class BookingQrGenerationTest extends TestCase
             ->assertDontSee('data-create-qr-url="'.route('guest.book.payment.qrph').'"', false);
     }
 
-    private function fakePaymongo(): void
+    public function test_test_key_shows_and_caches_qr_simulation_link_until_expiry(): void
     {
-        config(['services.paymongo.secret' => 'sk_test_qr']);
+        Cache::flush();
+        $booking = $this->makeBooking(null, 'test-qr-token');
+        $testUrl = 'https://paymongo.example/test-payment';
+        $this->fakePaymongo($testUrl);
+
+        $this->postJson(route('guest.book.payment.qrph'), [
+            'booking_id' => $booking->id,
+            'token' => 'test-qr-token',
+        ])->assertOk()
+            ->assertJsonPath('test_url', $testUrl);
+
+        $cacheKey = 'paymongo:qrph:test-url:'.$booking->id.':'.hash('sha256', 'pi_qr_test');
+        $this->assertSame($testUrl, Cache::get($cacheKey));
+
+        $this->get(route('guest.book.waiting', [
+            'booking' => $booking->id,
+            'token' => 'test-qr-token',
+        ]))->assertOk()
+            ->assertSee('data-paymongo-test-mode="true"', false)
+            ->assertSee('id="qrTestPaymentLink"', false)
+            ->assertSee('Simulate payment (test mode)');
+
+        $this->postJson(route('guest.book.payment.qrph'), [
+            'booking_id' => $booking->id,
+            'token' => 'test-qr-token',
+        ])->assertOk()
+            ->assertJsonPath('test_url', $testUrl);
+
+        Http::assertSentCount(3);
+
+        $this->travel(61)->minutes();
+        $this->assertFalse(Cache::has($cacheKey));
+        $this->travelBack();
+    }
+
+    public function test_live_key_never_exposes_the_qr_simulation_link(): void
+    {
+        Cache::flush();
+        $booking = $this->makeBooking(null, 'live-qr-token');
+        $testUrl = 'https://paymongo.example/test-payment';
+        $this->fakePaymongo($testUrl, 'sk_live_fake');
+
+        $this->postJson(route('guest.book.payment.qrph'), [
+            'booking_id' => $booking->id,
+            'token' => 'live-qr-token',
+        ])->assertOk()
+            ->assertJsonMissingPath('test_url');
+
+        $this->get(route('guest.book.waiting', [
+            'booking' => $booking->id,
+            'token' => 'live-qr-token',
+        ]))->assertOk()
+            ->assertSee('data-paymongo-test-mode="false"', false)
+            ->assertSee('id="qrTestPaymentLink"', false)
+            ->assertDontSee($testUrl)
+            ->assertDontSee('sk_live_fake');
+
+        $this->assertFalse(Cache::has(
+            'paymongo:qrph:test-url:'.$booking->id.':'.hash('sha256', 'pi_qr_test'),
+        ));
+    }
+
+    public function test_missing_test_url_keeps_the_simulation_link_hidden(): void
+    {
+        Cache::flush();
+        $booking = $this->makeBooking(null, 'missing-qr-token');
+        $this->fakePaymongo();
+
+        $this->postJson(route('guest.book.payment.qrph'), [
+            'booking_id' => $booking->id,
+            'token' => 'missing-qr-token',
+        ])->assertOk()
+            ->assertJsonMissingPath('test_url');
+
+        $this->get(route('guest.book.waiting', [
+            'booking' => $booking->id,
+            'token' => 'missing-qr-token',
+        ]))->assertOk()
+            ->assertSee('data-paymongo-test-mode="true"', false)
+            ->assertSee('id="qrTestPaymentLink"', false)
+            ->assertDontSee('href="https://paymongo.example/test-payment"', false);
+    }
+
+    private function fakePaymongo(?string $testUrl = null, string $secretKey = 'sk_test_qr'): void
+    {
+        config(['services.paymongo.secret' => $secretKey]);
 
         Http::fake([
             'api.paymongo.com/v1/payment_intents' => Http::response([
@@ -83,6 +169,7 @@ class BookingQrGenerationTest extends TestCase
                             'code' => [
                                 'image_url' => 'https://paymongo.example/qr.png',
                                 'expires_at' => now()->addHour()->timestamp,
+                                ...($testUrl === null ? [] : ['test_url' => $testUrl]),
                             ],
                         ],
                     ],

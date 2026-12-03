@@ -242,6 +242,19 @@
     margin-top: var(--s3);
 }
 
+.wt-test-payment-link {
+    display: block;
+    width: fit-content;
+    margin: var(--s3) auto 0;
+    color: var(--wt-accent);
+    font-size: 13px;
+    text-decoration: underline;
+}
+
+.wt-test-payment-link[hidden] {
+    display: none;
+}
+
 .wt-pulse-dot {
     width: 8px;
     height: 8px;
