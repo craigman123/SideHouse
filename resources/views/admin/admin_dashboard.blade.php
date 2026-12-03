@@ -23,6 +23,19 @@
             'warnings' => 'Warnings',
             default => 'All good',
         };
+        $reportsUrl = role_route('admin.reports.index');
+        $customersUrl = role_route('admin.customers.index');
+        $activityLogsUrl = route('activity_logs.index');
+        $userAccessUrl = role_route('admin.user-access.page');
+        $checkLinks = [
+            'Privileged MFA' => ['url' => $userAccessUrl, 'label' => 'Open user access'],
+            'Failed login attempts' => [
+                'url' => route('activity_logs.index', ['action' => 'user.login_failed']),
+                'label' => 'Open Activity Logs filtered to failed logins',
+            ],
+            'Locked privileged accounts' => ['url' => $userAccessUrl, 'label' => 'Open user access'],
+            'Expired pending QR bookings' => ['url' => route('bookings.index'), 'label' => 'Open Bookings'],
+        ];
         $trend = $systemIntegrity['traffic']['trend'];
         $maxTrend = max(1, (int) collect($trend)->max('count'));
         $trendPoints = collect($trend)->values()->map(function ($point, $index) use ($trend, $maxTrend) {
@@ -55,23 +68,23 @@
         </section>
 
         <section class="system-integrity-kpis" aria-label="Key metrics">
-            <article class="system-integrity-kpi has-card-icon">
+            <a class="system-integrity-kpi system-integrity-link-card has-card-icon" href="{{ $reportsUrl }}" aria-label="Open Reports: Requests per minute">
                 <div class="system-integrity-kpi-heading">
                     <span class="system-integrity-eyebrow">Requests / min</span>
                     <x-card-icon name="trending-up" aria-hidden="true" />
                 </div>
                 <strong>{{ $systemIntegrity['traffic']['available'] ? number_format($systemIntegrity['traffic']['requests_per_minute'], 2) : 'Unavailable' }}</strong>
                 <span>15-minute average</span>
-            </article>
-            <article class="system-integrity-kpi has-card-icon">
+            </a>
+            <a class="system-integrity-kpi system-integrity-link-card has-card-icon" href="{{ $reportsUrl }}" aria-label="Open Reports: Error rate">
                 <div class="system-integrity-kpi-heading">
                     <span class="system-integrity-eyebrow">Error rate</span>
                     <x-card-icon name="alert" aria-hidden="true" />
                 </div>
                 <strong>{{ $systemIntegrity['traffic']['available'] ? number_format($systemIntegrity['traffic']['error_rate'], 1).'%' : 'Unavailable' }}</strong>
                 <span>4xx + 5xx in the last 15 minutes</span>
-            </article>
-            <article class="system-integrity-kpi has-card-icon">
+            </a>
+            <a class="system-integrity-kpi system-integrity-link-card has-card-icon" href="{{ $customersUrl }}" aria-label="Open Customers: users online">
                 <div class="system-integrity-kpi-heading">
                     <span class="system-integrity-eyebrow">Users online</span>
                     <x-card-icon name="people" aria-hidden="true" />
@@ -88,15 +101,15 @@
                 @else
                     <small class="system-integrity-kpi-unavailable">Couldn't check users online.</small>
                 @endif
-            </article>
-            <article class="system-integrity-kpi has-card-icon">
+            </a>
+            <a class="system-integrity-kpi system-integrity-link-card has-card-icon" href="{{ $reportsUrl }}" aria-label="Open Reports: Mean response time">
                 <div class="system-integrity-kpi-heading">
                     <span class="system-integrity-eyebrow">Mean response · 5 min</span>
                     <x-card-icon name="clock" aria-hidden="true" />
                 </div>
                 <strong>{{ $systemIntegrity['metrics']['average_response_time_ms'] !== null ? number_format($systemIntegrity['metrics']['average_response_time_ms'], 1).' ms' : 'Unavailable' }}</strong>
                 <span>Arithmetic mean of recent application requests</span>
-            </article>
+            </a>
         </section>
 
         <section class="system-integrity-panel system-integrity-traffic" aria-labelledby="traffic-heading">
@@ -104,7 +117,7 @@
                 <div class="system-integrity-panel-title">
                     <div>
                         <span class="system-integrity-eyebrow">Live overview</span>
-                        <h2 id="traffic-heading">Traffic</h2>
+                        <h2 id="traffic-heading"><a class="system-integrity-heading-link" href="{{ $reportsUrl }}" aria-label="Open Reports: Traffic panel">Traffic</a></h2>
                     </div>
                     <x-card-icon name="bar-chart" aria-hidden="true" />
                 </div>
@@ -129,19 +142,19 @@
 
                 <div class="system-integrity-method-grid">
                     @foreach ($systemIntegrity['traffic']['methods'] as $method => $stats)
-                        <article class="system-integrity-method has-card-icon">
+                        <a class="system-integrity-method system-integrity-link-card has-card-icon" href="{{ $reportsUrl }}" aria-label="Open Reports: {{ $method }} traffic">
                             <div class="system-integrity-method-heading">
                                 <span>{{ $method }}</span>
                                 <x-card-icon name="bar-chart" class="icon-chip--compact" aria-hidden="true" />
                             </div>
                             <strong>{{ number_format($stats['per_minute'], 2) }}<small>/min</small></strong>
                             <span>{{ number_format($stats['share'], 1) }}% of traffic</span>
-                        </article>
+                        </a>
                     @endforeach
                 </div>
 
                 <div class="system-integrity-traffic-bottom">
-                    <div class="system-integrity-status-shares has-card-icon">
+                    <a class="system-integrity-status-shares system-integrity-link-card has-card-icon" href="{{ $reportsUrl }}" aria-label="Open Reports: Status share">
                         <div class="system-integrity-subheading">
                             <h3>Status share</h3>
                             <x-card-icon name="pie" class="icon-chip--compact" aria-hidden="true" />
@@ -149,8 +162,8 @@
                         @foreach ($systemIntegrity['traffic']['status_classes'] as $class => $stats)
                             <div class="system-integrity-status-share"><span>{{ $class }}</span><strong>{{ number_format($stats['share'], 1) }}%</strong></div>
                         @endforeach
-                    </div>
-                    <div class="system-integrity-sparkline">
+                    </a>
+                    <a class="system-integrity-sparkline system-integrity-link-card" href="{{ $reportsUrl }}" aria-label="Open Reports: Requests per minute trend">
                         <div class="system-integrity-sparkline-heading">
                             <div class="system-integrity-subheading">
                                 <h3>Requests per minute</h3>
@@ -167,7 +180,7 @@
                         @else
                             <p class="system-integrity-empty">Trend will appear when requests are recorded.</p>
                         @endif
-                    </div>
+                    </a>
                 </div>
             @endif
         </section>
@@ -194,7 +207,14 @@
                 <div class="system-integrity-checks">
                     @foreach ($securityChecks as $check)
                         @if ($check['status'] === 'problem')
-                            <article class="system-integrity-check system-integrity-check--{{ $check['severity'] }}">
+                            @php
+                                $checkLink = $checkLinks[$check['name']] ?? null;
+                            @endphp
+                            @if ($checkLink)
+                                <a class="system-integrity-check system-integrity-check--{{ $check['severity'] }} system-integrity-link-card" href="{{ $checkLink['url'] }}" aria-label="{{ $checkLink['label'] }}">
+                            @else
+                                <article class="system-integrity-check system-integrity-check--{{ $check['severity'] }}">
+                            @endif
                                 <div class="system-integrity-check-heading"><h3>{{ $check['name'] }}</h3><span class="system-integrity-severity"><x-card-icon name="alert" class="icon-chip--compact" aria-hidden="true" />{{ ucfirst($check['severity']) }}</span></div>
                                 <p>{{ $check['message'] }}</p>
                                 <dl class="system-integrity-details"><div><dt>Count</dt><dd>{{ number_format($check['count']) }}</dd></div><div><dt>Window</dt><dd>{{ $check['window'] }}</dd></div></dl>
@@ -203,7 +223,11 @@
                                         @foreach ($check['roles'] as $role => $count)<span>{{ ucfirst($role) }} {{ number_format($count) }}{{ ! $loop->last ? ',' : '' }}</span>@endforeach
                                     </p>
                                 @endif
-                            </article>
+                            @if ($checkLink)
+                                </a>
+                            @else
+                                </article>
+                            @endif
                         @elseif ($check['status'] === 'unavailable')
                             <p class="system-integrity-unavailable" role="status">Couldn't check {{ $check['name'] }}.</p>
                         @endif
@@ -222,7 +246,14 @@
                 <div class="system-integrity-checks">
                     @foreach ($healthChecks as $check)
                         @if ($check['status'] === 'problem')
-                            <article class="system-integrity-check system-integrity-check--{{ $check['severity'] }}">
+                            @php
+                                $checkLink = $checkLinks[$check['name']] ?? null;
+                            @endphp
+                            @if ($checkLink)
+                                <a class="system-integrity-check system-integrity-check--{{ $check['severity'] }} system-integrity-link-card" href="{{ $checkLink['url'] }}" aria-label="{{ $checkLink['label'] }}">
+                            @else
+                                <article class="system-integrity-check system-integrity-check--{{ $check['severity'] }}">
+                            @endif
                                 <div class="system-integrity-check-heading"><h3>{{ $check['name'] }}</h3><span class="system-integrity-severity"><x-card-icon name="alert" class="icon-chip--compact" aria-hidden="true" />{{ ucfirst($check['severity']) }}</span></div>
                                 <p>{{ $check['message'] }}</p>
                                 <dl class="system-integrity-details"><div><dt>Count</dt><dd>{{ number_format($check['count']) }}</dd></div><div><dt>Window</dt><dd>{{ $check['window'] }}</dd></div></dl>
@@ -231,7 +262,11 @@
                                         @foreach ($check['payments'] as $payment)<li>Payment: {{ $payment['payment_id'] ?: 'Unavailable' }}; bookings: {{ $payment['booking_ids'] ? implode(', ', $payment['booking_ids']) : 'None linked' }}</li>@endforeach
                                     </ul>@if ($check['more_payments'])<p>Showing up to five examples.</p>@endif</div>
                                 @endif
-                            </article>
+                            @if ($checkLink)
+                                </a>
+                            @else
+                                </article>
+                            @endif
                         @elseif ($check['status'] === 'unavailable')
                             <p class="system-integrity-unavailable" role="status">Couldn't check {{ $check['name'] }}.</p>
                         @endif
@@ -245,56 +280,57 @@
 
         <section class="system-integrity-panel system-integrity-errors" aria-labelledby="errors-heading">
             <div class="system-integrity-panel-heading">
-                <div><span class="system-integrity-eyebrow">Responses and events</span><h2 id="errors-heading">Errors and recent fails</h2></div>
+                <div><span class="system-integrity-eyebrow">Responses and events</span><h2 id="errors-heading"><a class="system-integrity-heading-link" href="{{ $activityLogsUrl }}" aria-label="Open Activity Logs">Errors, recent fails and warnings</a></h2></div>
                 <x-card-icon name="alert" aria-hidden="true" />
             </div>
             <div class="system-integrity-error-counts">
-                @if ($systemIntegrity['errors']['available'])
-                    <div><span>4xx · 15 min</span><strong>{{ number_format($systemIntegrity['errors']['4xx_15m']) }}</strong></div>
-                    <div><span>5xx · 15 min</span><strong>{{ number_format($systemIntegrity['errors']['5xx_15m']) }}</strong></div>
-                    <div class="system-integrity-not-available"><span>4xx · 24 hr</span><strong>Unavailable</strong></div>
-                    <div class="system-integrity-not-available"><span>5xx · 24 hr</span><strong>Unavailable</strong></div>
-                @else
-                    <p class="system-integrity-unavailable" role="status">Response error counts unavailable.</p>
-                @endif
+                <a class="system-integrity-link-card" href="{{ $activityLogsUrl }}" aria-label="Open Activity Logs: 4xx responses in the last 15 minutes"><div class="{{ $systemIntegrity['errors']['available'] ? '' : 'system-integrity-not-available' }}"><span>4xx · 15 min</span><strong>{{ $systemIntegrity['errors']['available'] ? number_format($systemIntegrity['errors']['4xx_15m']) : 'Unavailable' }}</strong></div></a>
+                <a class="system-integrity-link-card" href="{{ $activityLogsUrl }}" aria-label="Open Activity Logs: 5xx responses in the last 15 minutes"><div class="{{ $systemIntegrity['errors']['available'] ? '' : 'system-integrity-not-available' }}"><span>5xx · 15 min</span><strong>{{ $systemIntegrity['errors']['available'] ? number_format($systemIntegrity['errors']['5xx_15m']) : 'Unavailable' }}</strong></div></a>
+                <a class="system-integrity-link-card" href="{{ $activityLogsUrl }}" aria-label="Open Activity Logs: 4xx responses in the last 24 hours"><div class="{{ $systemIntegrity['errors']['available'] && $systemIntegrity['errors']['24h_available'] ? '' : 'system-integrity-not-available' }}"><span>4xx · 24 hr</span><strong>{{ $systemIntegrity['errors']['available'] && $systemIntegrity['errors']['24h_available'] ? number_format($systemIntegrity['errors']['4xx_24h']) : 'Unavailable' }}</strong></div></a>
+                <a class="system-integrity-link-card" href="{{ $activityLogsUrl }}" aria-label="Open Activity Logs: 5xx responses in the last 24 hours"><div class="{{ $systemIntegrity['errors']['available'] && $systemIntegrity['errors']['24h_available'] ? '' : 'system-integrity-not-available' }}"><span>5xx · 24 hr</span><strong>{{ $systemIntegrity['errors']['available'] && $systemIntegrity['errors']['24h_available'] ? number_format($systemIntegrity['errors']['5xx_24h']) : 'Unavailable' }}</strong></div></a>
             </div>
-            @if (! $systemIntegrity['errors']['available'])
-                <p class="system-integrity-retention-note">Traffic stats require a shared cache store. The recorder retains counters for about two hours, so 24-hour totals are not available.</p>
-            @else
-                <p class="system-integrity-retention-note">24-hour response totals are unavailable because traffic counters expire after about two hours.</p>
+            @if ($systemIntegrity['errors']['available'] && $systemIntegrity['errors']['24h_available'] && $systemIntegrity['errors']['24h_since'])
+                <p class="system-integrity-retention-note">Hourly response totals since {{ \Illuminate\Support\Carbon::parse($systemIntegrity['errors']['24h_since'])->format('M j, Y g:i A') }} ({{ $systemIntegrity['traffic']['errors_24h']['hours'] }} recorded hour{{ $systemIntegrity['traffic']['errors_24h']['hours'] === 1 ? '' : 's' }}).</p>
+            @elseif (! $systemIntegrity['errors']['24h_available'])
+                <p class="system-integrity-retention-note">24-hour totals are unavailable until the traffic recorder has started.</p>
             @endif
             @if ($systemIntegrity['recent_fails']['available'])
                 @if ($systemIntegrity['recent_fails']['items'])
-                    <ul class="system-integrity-event-list">
-                        @foreach ($systemIntegrity['recent_fails']['items'] as $event)
-                            <li class="system-integrity-event system-integrity-event--{{ $event['severity'] }}">
-                                <span class="system-integrity-event-dot" aria-hidden="true"></span>
-                                <div><strong>{{ $event['type'] }}</strong><p>{{ $event['note'] }}</p></div>
-                                <time datetime="{{ \Illuminate\Support\Carbon::createFromTimestamp($event['timestamp'])->toIso8601String() }}">{{ $event['relative_time'] }}</time>
-                            </li>
-                        @endforeach
-                    </ul>
+                    <div class="system-integrity-event-scroll" aria-label="Recent fails and warnings">
+                        <ul class="system-integrity-event-list">
+                            @foreach ($systemIntegrity['recent_fails']['items'] as $event)
+                                @php
+                                    $eventLogQuery = array_filter([
+                                        'focus' => $event['activity_log_id'],
+                                        'action' => $event['activity_log_action'],
+                                    ], fn ($value) => $value !== null);
+                                    $eventLogUrl = $event['activity_log_id']
+                                        ? route('activity_logs.index', $eventLogQuery).'#activity-log-'.$event['activity_log_id']
+                                        : null;
+                                @endphp
+                                <li class="system-integrity-event system-integrity-event--{{ $event['severity'] }}">
+                                    @if ($eventLogUrl)
+                                        <a class="system-integrity-event-link" href="{{ $eventLogUrl }}" aria-label="Open this entry in Activity Logs">
+                                    @else
+                                        <div class="system-integrity-event-content">
+                                    @endif
+                                        <span class="system-integrity-event-severity"><x-card-icon name="alert" class="icon-chip--compact" aria-hidden="true" />{{ ucfirst($event['severity']) }}</span>
+                                        <div><strong>{{ $event['type'] }}</strong><p>{{ $event['note'] }}</p></div>
+                                        <time datetime="{{ \Illuminate\Support\Carbon::createFromTimestamp($event['timestamp'])->toIso8601String() }}">{{ $event['relative_time'] }}</time>
+                                    @if ($eventLogUrl)
+                                        </a>
+                                    @else
+                                        </div>
+                                    @endif
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
                 @else
-                    <p class="system-integrity-empty">No recent failures recorded.</p>
+                    <p class="system-integrity-empty">No recent fails or warnings.</p>
                 @endif
             @else
                 <p class="system-integrity-unavailable" role="status">Couldn't check recent fails.</p>
-            @endif
-        </section>
-
-        <section class="system-integrity-panel system-integrity-warnings" aria-labelledby="warnings-heading">
-            <div class="system-integrity-panel-heading">
-                <div><span class="system-integrity-eyebrow">Non-critical notices</span><h2 id="warnings-heading">Warnings</h2></div>
-                <x-card-icon name="hourglass" aria-hidden="true" />
-            </div>
-            @if ($systemIntegrity['warnings'])
-                <ul class="system-integrity-warning-list">
-                    @foreach ($systemIntegrity['warnings'] as $warning)
-                        <li><span class="system-integrity-warning-icon" aria-hidden="true">!</span><div><strong>{{ $warning['type'] }}</strong><p>{{ $warning['note'] }}</p></div></li>
-                    @endforeach
-                </ul>
-            @else
-                <p class="system-integrity-empty">No warnings.</p>
             @endif
         </section>
     </div>

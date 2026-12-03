@@ -309,3 +309,10 @@ html.staff-layout-shell .admin-activity-logs-page .btn-clear:hover {
         gap: var(--s7);
     }
 }
+.admin-activity-logs-page tr:target,
+.admin-activity-logs-page tr.activity-log-row--highlight {
+    outline: 2px solid var(--brand);
+    outline-offset: -2px;
+    background: color-mix(in srgb, var(--brand) 12%, var(--surface));
+    scroll-margin-top: 1rem;
+}
