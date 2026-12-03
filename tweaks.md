@@ -2,14 +2,14 @@
 
 Money-related items (5, 9, 11) need a review pass before production. Item 7 is cancelled. 12 items total.
 
-## 1. Staff: Allow booking cancellation
+## 1. Staff: Allow booking cancellation ---- ✅
 - Staff can cancel any booking, any time.
 - Paid bookings: auto-refund to credits.
 - Reason: optional (logged in Activity Logs either way).
 - Customer is notified by email and in-app notice.
 - Bookings that are part of an open play (joined players): blocked for staff, owner and admin only.
 
-## 2. Admin: Change overview to system integrity view
+## 2. Admin: Change overview to system integrity view ---- ✅
 - Replaces the current admin overview (Copilot: check what the old overview shows before replacing it).
 - Checks: Security (MFA, failed logins) and System health (errors, queue).
 - Read-only, only shows problems.
