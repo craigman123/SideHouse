@@ -37,8 +37,22 @@
     function safeQrImageUrl(value) {
         if (typeof value !== 'string') return null;
 
+        const pngDataUri = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/i.exec(value);
+        if (pngDataUri) {
+            const base64 = pngDataUri[1];
+            if (!base64.startsWith('iVBORw0KGgo')) return null;
+
+            try {
+                const canonicalBase64 = window.btoa(window.atob(base64));
+                if (canonicalBase64.replace(/=+$/, '') !== base64.replace(/=+$/, '')) return null;
+                return value;
+            } catch {
+                return null;
+            }
+        }
+
         try {
-            const url = new URL(value, window.location.origin);
+            const url = new URL(value);
             return url.protocol === 'https:' ? url.href : null;
         } catch {
             return null;
