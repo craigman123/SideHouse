@@ -56,12 +56,32 @@
 
                 <div class="announcement-absolute-fields" id="absoluteAnnouncementFields" hidden>
                     <div class="filter-group announcement-field">
-                        <label for="announcementIcon">Dashboard icon</label>
-                        <select id="announcementIcon" name="icon" data-required-for-absolute>
+                        <fieldset class="announcement-icon-fieldset" role="radiogroup" aria-labelledby="announcementIconLabel" aria-describedby="iconError">
+                            <legend id="announcementIconLabel">Dashboard icon</legend>
+                            <div class="announcement-icon-picker">
                             @foreach ($announcementIconKeys as $iconKey)
-                                <option value="{{ $iconKey }}">{{ ucwords(str_replace('-', ' ', $iconKey)) }}</option>
+                                @php($iconLabel = ucwords(str_replace('-', ' ', $iconKey)))
+                                <label class="announcement-icon-option" for="announcementIcon-{{ $iconKey }}" title="{{ $iconLabel }}">
+                                    <input
+                                        class="announcement-icon-radio"
+                                        type="radio"
+                                        id="announcementIcon-{{ $iconKey }}"
+                                        name="icon"
+                                        value="{{ $iconKey }}"
+                                        aria-describedby="iconError"
+                                        data-required-for-absolute
+                                        @checked($loop->first)
+                                    >
+                                    <span class="announcement-icon-choice" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <use href="#ci-{{ $iconKey }}"></use>
+                                        </svg>
+                                    </span>
+                                    <span class="visually-hidden">{{ $iconLabel }}</span>
+                                </label>
                             @endforeach
-                        </select>
+                            </div>
+                        </fieldset>
                         <p id="iconError" class="announcement-field-error" hidden></p>
                     </div>
 
@@ -149,7 +169,16 @@
                 <tbody id="announcementsTableBody">
                     @foreach ($announcements as $announcement)
                         <tr data-announcement-id="{{ $announcement->id }}">
-                            <td>{{ ucfirst($announcement->type) }}</td>
+                            <td>
+                                @if ($announcement->type === 'absolute' && in_array($announcement->icon, $announcementIconKeys, true))
+                                    @php($announcementIconLabel = ucwords(str_replace('-', ' ', $announcement->icon)))
+                                    <span class="icon-chip icon-chip--compact announcement-type-icon" role="img" aria-label="Absolute: {{ $announcementIconLabel }}" title="Absolute: {{ $announcementIconLabel }}">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ci-{{ $announcement->icon }}"></use></svg>
+                                    </span>
+                                @else
+                                    {{ ucfirst($announcement->type) }}
+                                @endif
+                            </td>
                             <td>{{ $announcement->title }}</td>
                             <td>{{ \Illuminate\Support\Str::limit($announcement->body, 80) }}</td>
                             <td>

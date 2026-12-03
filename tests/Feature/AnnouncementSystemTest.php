@@ -176,6 +176,12 @@ class AnnouncementSystemTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['icon']);
 
+        $missingIcon = $this->absolutePayload();
+        unset($missingIcon['icon']);
+        $this->postJson(route('owner.announcements.store'), $missingIcon)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['icon']);
+
         $this->postJson(route('owner.announcements.store'), $this->absolutePayload([
             'start_date' => '2026-12-11',
             'end_date' => '2026-12-10',
@@ -221,9 +227,45 @@ class AnnouncementSystemTest extends TestCase
                 ->assertSee('data-toggle-url="'.route($prefix.'.announcements.active', $announcement).'"', false)
                 ->assertSee('Absolute (dashboard ad)')
                 ->assertSee('announcementIcon')
+                ->assertDontSee('<select id="announcementIcon"', false)
+                ->assertSee('role="radiogroup"', false)
+                ->assertSee('type="radio"', false)
+                ->assertSee('name="icon"', false)
+                ->assertSee('href="#ci-calendar"', false)
+                ->assertSee('aria-label="Absolute: Calendar"', false)
                 ->assertSee('announcementStartDate')
                 ->assertSee('announcementEndDate');
+
+            foreach (Announcement::ICON_KEYS as $iconKey) {
+                $page->assertSee('id="announcementIcon-'.$iconKey.'"', false)
+                    ->assertSee('value="'.$iconKey.'"', false)
+                    ->assertSee('href="#ci-'.$iconKey.'"', false);
+            }
+
+            self::assertSame(
+                count(Announcement::ICON_KEYS),
+                substr_count($page->getContent(), 'class="announcement-icon-radio"'),
+            );
         }
+    }
+
+    public function test_selected_radio_icon_key_is_accepted_and_stored(): void
+    {
+        $admin = $this->user('admin');
+        $this->signInAsRole($admin);
+
+        $this->get(route('admin.announcements.index'))
+            ->assertOk()
+            ->assertSee('name="icon"', false)
+            ->assertSee('value="wallet"', false);
+
+        $this->post(route('admin.announcements.store'), $this->absolutePayload(['icon' => 'wallet']))
+            ->assertRedirect(route('admin.announcements.index'));
+
+        self::assertDatabaseHas('announcements', [
+            'type' => 'absolute',
+            'icon' => 'wallet',
+        ]);
     }
 
     public function test_dashboard_shows_only_current_active_absolutes_and_no_empty_slot(): void

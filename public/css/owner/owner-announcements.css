@@ -54,6 +54,106 @@ html.owner-layout-shell .announcements-page .announcement-field-error[hidden] {
     display: none;
 }
 
+html.owner-layout-shell .announcements-page .announcement-icon-fieldset {
+    display: grid;
+    gap: var(--s2);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+html.owner-layout-shell .announcements-page .announcement-icon-fieldset legend {
+    margin-bottom: var(--s2);
+    color: var(--text);
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-button);
+}
+
+html.owner-layout-shell .announcements-page .announcement-icon-picker {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--s2);
+}
+
+html.owner-layout-shell .announcements-page .announcement-icon-option {
+    position: relative;
+    display: block;
+    min-width: 0;
+    cursor: pointer;
+}
+
+html.owner-layout-shell .announcements-page .announcement-icon-radio {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+html.owner-layout-shell .announcements-page .announcement-icon-choice {
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    min-height: 48px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    color: var(--text-muted);
+    transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+
+html.owner-layout-shell .announcements-page .announcement-icon-choice svg {
+    width: 22px;
+    height: 22px;
+}
+
+html.owner-layout-shell .announcements-page .announcement-icon-option:hover .announcement-icon-choice {
+    border-color: var(--brand);
+    color: var(--brand-hover);
+}
+
+html.owner-layout-shell .announcements-page .announcement-icon-radio:checked + .announcement-icon-choice {
+    border-color: var(--brand);
+    background: color-mix(in srgb, var(--brand) 16%, var(--surface));
+    color: var(--brand-hover);
+    box-shadow: inset 0 0 0 1px var(--brand);
+}
+
+html.owner-layout-shell .announcements-page .announcement-icon-radio:focus-visible + .announcement-icon-choice {
+    outline: 2px solid var(--brand-hover);
+    outline-offset: 2px;
+}
+
+html.owner-layout-shell .announcements-page .announcement-icon-radio:disabled + .announcement-icon-choice {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+html.owner-layout-shell .announcements-page .announcement-icon-radio.field-invalid + .announcement-icon-choice {
+    border-color: var(--danger);
+}
+
+html.owner-layout-shell .announcements-page .announcement-type-icon {
+    vertical-align: middle;
+}
+
+html.owner-layout-shell .announcements-page .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
 html.owner-layout-shell .announcements-page .announcement-absolute-fields {
     display: grid;
     gap: var(--s2);
@@ -343,6 +443,10 @@ html.owner-layout-shell .announcements-page .toast-out {
 
     html.owner-layout-shell .announcements-page .announcement-date-fields {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    html.owner-layout-shell .announcements-page .announcement-icon-picker {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 }
 

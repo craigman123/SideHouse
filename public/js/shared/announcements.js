@@ -215,6 +215,24 @@ document.addEventListener('DOMContentLoaded', () => {
         return cell;
     }
 
+    function appendTypeCell(row, item) {
+        const cell = row.insertCell();
+        if (item.type !== 'absolute') {
+            cell.textContent = 'Minimal';
+            return;
+        }
+
+        const icon = window.SideHouseCardIcons.create(item.icon);
+        const iconLabel = item.icon.split('-')
+            .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+            .join(' ');
+        icon.classList.add('icon-chip--compact', 'announcement-type-icon');
+        icon.setAttribute('role', 'img');
+        icon.setAttribute('aria-label', `Absolute: ${iconLabel}`);
+        icon.title = `Absolute: ${iconLabel}`;
+        cell.appendChild(icon);
+    }
+
     function prependAnnouncement(item) {
         let currentTableBody = document.getElementById('announcementsTableBody');
         if (!currentTableBody) {
@@ -234,7 +252,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const row = currentTableBody.insertRow(0);
         row.dataset.announcementId = item.id;
-        appendCell(row, item.type === 'absolute' ? 'Absolute' : 'Minimal');
+        appendTypeCell(row, item);
         appendCell(row, item.title);
         appendCell(row, item.body.length > 80 ? `${item.body.slice(0, 80)}…` : item.body);
         appendCell(row, item.type === 'absolute' ? `${item.start_date} – ${item.end_date}` : '—');
@@ -294,7 +312,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 Object.entries(fieldErrors).forEach(([name, errorElement]) => {
                     const input = form.elements.namedItem(name);
                     if (!data.errors[name] || !errorElement) return;
-                    input?.classList.add('field-invalid');
+                    if (input instanceof RadioNodeList) {
+                        input.forEach((radio) => radio.classList.add('field-invalid'));
+                    } else {
+                        input?.classList.add('field-invalid');
+                    }
                     errorElement.textContent = data.errors[name][0];
                     errorElement.hidden = false;
                 });
