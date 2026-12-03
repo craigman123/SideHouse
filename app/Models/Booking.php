@@ -98,6 +98,32 @@ class Booking extends Model
         return $this->payment_reference_id !== null;
     }
 
+    public function paymentSummaryForCalendar(): ?array
+    {
+        $given = (int) $this->given_used;
+        $reserved = (int) $this->reserved_used;
+        $cashDue = (int) $this->cash_due;
+        $cashPaid = (int) $this->cash_paid;
+        $isQrPayment = $this->payment_method === 'qrph'
+            || $this->payment_intent_id !== null
+            || $this->payment_reference_id !== null;
+        $qrAmount = $isQrPayment ? ($cashPaid > 0 ? $cashPaid : $cashDue) : 0;
+        $cashAmount = $this->payment_method === 'cash'
+            ? max(0, (float) $this->amount - $given - $reserved)
+            : 0;
+
+        if ($qrAmount + $given + $reserved + $cashAmount <= 0) {
+            return null;
+        }
+
+        return [
+            'qr_amount' => $qrAmount,
+            'given_credit' => $given,
+            'reserved_credit' => $reserved,
+            'cash_amount' => $cashAmount,
+        ];
+    }
+
     public function scopeStatus($query, $status)
     {
         if ($status && $status !== 'all') {
