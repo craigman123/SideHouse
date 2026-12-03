@@ -593,11 +593,15 @@ class GuestBookingController extends Controller
             );
         };
 
-        $totalSlotCount = collect($groups)->sum(fn ($windows) => count($windows));
-        $courtAmount    = round(
-            collect($groups)->flatten(1)->sum(fn ($window) => $slotAmountFor($window[0])),
-            2
+        $openPlay = app(\App\Services\OpenPlayAvailability::class)->eventForSelection(
+            (int) $court->id,
+            collect($groups)->flatten(1)->all(),
+            isset($validated['court_block_id']) ? (int) $validated['court_block_id'] : null,
         );
+        $totalSlotCount = collect($groups)->sum(fn ($windows) => count($windows));
+        $courtAmount    = $openPlay
+            ? (float) $openPlay->price_per_player
+            : round(collect($groups)->flatten(1)->sum(fn ($window) => $slotAmountFor($window[0])), 2);
 
         // Resolved purely for display (name/price/subtotal) — quantities
         // aren't re-checked against live stock here on purpose; see the
@@ -871,7 +875,9 @@ class GuestBookingController extends Controller
                     $resolvedEquipment[] = ['item' => $item, 'quantity' => $line['quantity']];
                 }
 
-                $courtAmount = collect($groups)->flatten(1)->sum(fn ($window) => $slotAmountFor($window[0]));
+                $courtAmount = $openPlay
+                    ? (float) $openPlay->price_per_player
+                    : collect($groups)->flatten(1)->sum(fn ($window) => $slotAmountFor($window[0]));
                 $equipmentAmount = collect($resolvedEquipment)
                     ->sum(fn ($line) => $line['item']->price * $line['quantity']);
                 $totalAmount = round($courtAmount + $equipmentAmount, 2);
@@ -914,7 +920,9 @@ class GuestBookingController extends Controller
                 foreach ($groups as $dateStr => $windows) {
                     $envelopeStart = $windows[0][0];
                     $envelopeEnd   = $windows[count($windows) - 1][1];
-                    $dateAmount    = round(collect($windows)->sum(fn ($window) => $slotAmountFor($window[0])), 2);
+                    $dateAmount    = $openPlay
+                        ? (float) $openPlay->price_per_player
+                        : round(collect($windows)->sum(fn ($window) => $slotAmountFor($window[0])), 2);
                     $grossBookingAmount = $isFirstGroup
                         ? round($dateAmount + ($totalAmount - $courtAmount), 2)
                         : $dateAmount;

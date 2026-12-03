@@ -6,15 +6,24 @@ use App\Models\Booking;
 use App\Models\BusinessSetting;
 use App\Models\Court;
 use App\Models\CourtBlock;
+use App\Models\PaymentReference;
 use App\Models\User;
 use App\Services\AdminBookingsCalendarData;
 use App\Services\OpenPlayAvailability;
 use App\Services\OpenPlayResultService;
 use App\Support\BookingHours;
+use App\Jobs\SendPaymentReceiptEmail;
+use App\Mail\PaymentReceiptMail;
+use App\Models\Receipt;
+use App\Observers\PaymentReferenceObserver;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class OpenPlayBookingJoinTest extends TestCase
@@ -55,7 +64,10 @@ class OpenPlayBookingJoinTest extends TestCase
             'court_block_id' => $block->id,
             'date' => $date,
             'slots' => $this->slots($date, '14:00', '17:00'),
-        ]))->assertOk()->assertSee('data-court-block-id="'.$block->id.'"', false);
+        ]))->assertOk()
+            ->assertSee('data-court-block-id="'.$block->id.'"', false)
+            ->assertViewHas('courtAmount', 150.0)
+            ->assertViewHas('totalAmount', 150.0);
 
         $guest = $this->joinAsGuest($court, $block, 'guest@example.test', $this->token('guest-open-play-1'));
         $member = $this->joinAsMember($court, $block, $this->token('member-open-play-1'));
@@ -66,7 +78,9 @@ class OpenPlayBookingJoinTest extends TestCase
             $this->assertSame('14:00:00', $booking->start_time);
             $this->assertSame('17:00:00', $booking->end_time);
             $this->assertSame($court->id, $booking->court_id);
-            $this->assertSame(150.0 * count($booking->slots), (float) $booking->amount);
+            $this->assertSame(150.0, (float) $booking->amount);
+            $paymentReference = PaymentReference::query()->findOrFail($booking->payment_reference_id);
+            $this->assertSame(150.0, (float) $paymentReference->amount);
         }
 
         $this->assertSame(2, app(OpenPlayAvailability::class)->joined($block, (int) $court->id));
@@ -141,6 +155,121 @@ class OpenPlayBookingJoinTest extends TestCase
             ->assertJsonPath('message', 'Open play is full for one of the selected slots. Please choose another time.');
     }
 
+    public function test_open_play_price_is_once_for_short_and_long_sessions_and_matches_qr_and_receipt(): void
+    {
+        $staff = $this->actor('admin');
+        $court = $this->court();
+        $date = $this->nextOpenDate($court);
+        $shortBlock = $this->block($staff, $court, $date, [
+            'title' => 'Short open play',
+            'start_time' => '14:00',
+            'end_time' => '15:00',
+            'price_per_player' => 200,
+        ]);
+        $longBlock = $this->block($staff, $court, $date, [
+            'title' => 'Long open play',
+            'start_time' => '18:00',
+            'end_time' => '22:00',
+            'price_per_player' => 200,
+        ]);
+
+        $this->withSession([
+            'guest_credit_verified' => [
+                'email' => 'verified-guest@example.test',
+                'verified_at' => now()->timestamp,
+                'matched' => true,
+            ],
+        ])->get(route('guest.book.payment', [
+            'court_id' => $court->id,
+            'court_block_id' => $longBlock->id,
+            'date' => $date,
+            'slots' => $this->slots($date, '18:00', '22:00'),
+        ]))->assertOk()
+            ->assertViewHas('courtAmount', 200.0)
+            ->assertViewHas('totalAmount', 200.0)
+            ->assertSee('PHP 200.00')
+            ->assertSee('₱200.00');
+
+        $shortResponse = $this->guestStoreResponse(
+            $court,
+            $shortBlock,
+            'Short Session Guest',
+            $this->token('short-session-price'),
+        )->assertOk();
+        $longResponse = $this->guestStoreResponse(
+            $court,
+            $longBlock,
+            'Long Session Guest',
+            $this->token('long-session-price'),
+        )->assertOk();
+        $this->assertSame(200.0, (float) $shortResponse->json('amount'));
+        $this->assertSame(200.0, (float) $longResponse->json('amount'));
+        $shortBooking = Booking::query()->findOrFail($shortResponse->json('booking_id'));
+        $longBooking = Booking::query()->findOrFail($longResponse->json('booking_id'));
+
+        foreach ([$shortBooking, $longBooking] as $booking) {
+            $this->assertSame(200.0, (float) $booking->amount);
+            $paymentReference = PaymentReference::query()->findOrFail($booking->payment_reference_id);
+            $this->assertSame(200.0, (float) $paymentReference->amount);
+            $this->assertSame(200, (int) $paymentReference->cash_due);
+        }
+
+        $longPaymentReference = PaymentReference::query()->findOrFail($longBooking->payment_reference_id);
+        $this->fakePaymongo();
+        $this->postJson(route('guest.book.payment.qrph'), [
+            'booking_id' => $longBooking->id,
+            'token' => $longBooking->poll_token,
+        ])->assertOk();
+        Http::assertSent(static fn (HttpRequest $request): bool => str_ends_with($request->url(), '/payment_intents')
+            && ($request['data']['attributes']['amount'] ?? null) === 20000);
+
+        Mail::fake();
+        Queue::fake();
+        $longPaymentReference->update([
+            'confirmed_at' => now(),
+            'cash_paid' => 200,
+        ]);
+        $longBooking->update([
+            'status' => 'paid',
+            'confirmed_at' => now(),
+            'cash_paid' => 200,
+        ]);
+        (new PaymentReferenceObserver())->updated($longPaymentReference);
+
+        $receipt = Receipt::query()
+            ->where('payment_reference_id', $longPaymentReference->id)
+            ->sole();
+        (new SendPaymentReceiptEmail($receipt->id))->handle();
+        Mail::assertSent(PaymentReceiptMail::class, static function (PaymentReceiptMail $mail): bool {
+            $html = $mail->render();
+
+            return str_contains($html, '&#8369;200.00')
+                && str_contains($html, 'Booking total');
+        });
+    }
+
+    public function test_regular_booking_keeps_hourly_pricing(): void
+    {
+        $court = $this->court();
+        $date = $this->nextOpenDate($court);
+        $this->actAs($this->actor('user'));
+
+        $response = $this->postJson(route('book.store'), [
+            'court_id' => $court->id,
+            'date' => $date,
+            'slots' => $this->slots($date, '10:00', '12:00'),
+            'payment_method' => 'qrph',
+            'contact_number' => '09171234567',
+            'idempotency_token' => $this->token('regular-hourly-price'),
+            'use_credit' => false,
+        ])->assertOk();
+
+        $booking = Booking::query()->findOrFail($response->json('booking_id'));
+        $paymentReference = PaymentReference::query()->findOrFail($booking->payment_reference_id);
+        $this->assertSame(1000.0, (float) $booking->amount);
+        $this->assertSame(1000.0, (float) $paymentReference->amount);
+    }
+
     public function test_am_pm_noon_and_late_evening_open_play_times_are_stored_as_local_wall_clock_values(): void
     {
         $staff = $this->actor('admin');
@@ -172,7 +301,7 @@ class OpenPlayBookingJoinTest extends TestCase
             $this->assertSame($end.':00', $booking->end_time);
             $this->assertSame($start.':00', $booking->slots->first()->start_time);
             $this->assertSame($date, $booking->slots->first()->date->toDateString());
-            $this->assertSame(150.0 * count($booking->slots), (float) $booking->amount);
+            $this->assertSame(150.0, (float) $booking->amount);
         }
     }
 
@@ -318,5 +447,35 @@ class OpenPlayBookingJoinTest extends TestCase
         $this->assertSame(200, $response->status(), $response->getContent());
 
         return Booking::query()->findOrFail($response->json('booking_id'));
+    }
+
+    private function fakePaymongo(): void
+    {
+        config(['services.paymongo.secret' => 'sk_test_open_play']);
+
+        Http::fake([
+            'api.paymongo.com/v1/payment_intents' => Http::response([
+                'data' => [
+                    'id' => 'pi_open_play_test',
+                    'attributes' => ['client_key' => 'client_open_play_test'],
+                ],
+            ]),
+            'api.paymongo.com/v1/payment_methods' => Http::response([
+                'data' => ['id' => 'pm_open_play_test'],
+            ]),
+            'api.paymongo.com/v1/payment_intents/pi_open_play_test/attach' => Http::response([
+                'data' => [
+                    'id' => 'pi_open_play_test',
+                    'attributes' => [
+                        'next_action' => [
+                            'code' => [
+                                'image_url' => 'https://paymongo.example/open-play-qr.png',
+                                'expires_at' => now()->addHour()->timestamp,
+                            ],
+                        ],
+                    ],
+                ],
+            ]),
+        ]);
     }
 }
