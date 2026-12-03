@@ -88,7 +88,7 @@ Money-related items (5, 9, 11) need a review pass before production. Item 7 is c
 
 Rule for every bug below: Step 0 is read-only investigation. Report the root cause, wait for approval if the fix touches payments or credits, then fix. No migrations, no writes to the production database, tests on SQLite :memory:. Money-related: needs a review pass before production.
 
-## B1. Cancelling a booking returns credit to the wrong credit type
+## B1. Cancelling a booking returns credit to the wrong credit type ----- ✅
 Bug: a booking paid with given credit, when cancelled, comes back as reserved credit. It must stay given credit.
 
 Expected refund rule on cancel (each part goes back to where it came from):
@@ -104,7 +104,7 @@ Tests: one per case above, plus double-cancel does nothing, plus every cancel pa
 Don't change: how bookings are paid, prices, receipts, existing credit balances.
 Open question for Craig: for old bookings with no stored split, what should happen? (Copilot: report what data exists first.)
 
-## B2. Moving a booking fails (confirm dialog blocks the move)
+## B2. Moving a booking fails (confirm dialog blocks the move) -----
 Screenshot facts (admin, Bookings calendar, drag a booking to a new slot): "Confirm booking move" dialog for a booking moving from 2026-12-02 17:00-18:00 to 2026-12-03 16:00-17:00.
 - Current amount P200.00, new amount P200.00, with the text "Price check failed" and a "Retry price check" link.
 - Message "Paid by QR. The amount can't change."
@@ -125,7 +125,7 @@ Tests: each case above on SQLite; existing booking tests keep passing, say which
 Don't change: placement and finalize rules, payments, receipts, credits, migrations.
 Open question for Craig: should moving a booking to a slot with a different price be blocked for paid bookings, or charge/refund the difference? (Copilot: report current behavior first.)
 
-## B3. QR code does not load on the payment waiting page
+## B3. QR code does not load on the payment waiting page ----- ✅
 - Page: `/book/bookings/{id}/waiting` ("Almost there", QR Ph payment).
 - Console: "Failed to load resource: the server responded with a status of 403" for `/guest-book/payment/qrph`, then "QR loading error: QR generation failed" at `qr-cache.js` (`QRLoader.load`).
 - The page shows "Couldn't load your QR code. Please try again." and the slot hold timer keeps running.
