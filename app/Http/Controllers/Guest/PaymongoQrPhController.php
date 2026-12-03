@@ -373,53 +373,50 @@ class PaymongoQrPhController extends Controller
      */
     public function webhook(Request $request)
     {
-        // 1. Size guard (already present)
-        $contentLength = strlen($request->getContent());
-        if ($contentLength > self::MAX_WEBHOOK_PAYLOAD_SIZE) {
-            Log::warning('PayMongo webhook payload too large', [
-                'size' => $contentLength,
-                'max_size' => self::MAX_WEBHOOK_PAYLOAD_SIZE,
-                'ip' => $request->ip()
-            ]);
-            return response()->json(['message' => 'Payload too large'], 413);
-        }
-
         $signatureHeader = $request->header('Paymongo-Signature', '');
         $payload = $request->getContent();
 
-        // 2. Signature verification (already present)
         if (!$this->verifySignature($payload, $signatureHeader)) {
             Log::warning('PayMongo webhook signature mismatch', ['ip' => $request->ip()]);
             return response()->json(['message' => 'Invalid signature'], 400);
         }
 
-        // 3. Decode JSON – handle malformed JSON
-        $event = json_decode($payload, true);
-        if ($event === null && json_last_error() !== JSON_ERROR_NONE) {
-            Log::error('PayMongo webhook malformed JSON', [
-                'error' => json_last_error_msg(),
-                'payload_preview' => substr($payload, 0, 500),
+        $contentLength = strlen($payload);
+        if ($contentLength > self::MAX_WEBHOOK_PAYLOAD_SIZE) {
+            Log::warning('PayMongo webhook payload ignored: exceeds size limit', [
+                'reason' => 'payload_too_large',
+                'size' => $contentLength,
+                'max_size' => self::MAX_WEBHOOK_PAYLOAD_SIZE,
                 'ip' => $request->ip()
             ]);
-            return response()->json(['message' => 'Malformed JSON payload'], 400);
+            return response()->json(['message' => 'Ignored'], 200);
         }
 
-        // 4. Validate top-level structure
-        if (!isset($event['data']) || !is_array($event['data'])) {
-            Log::error('PayMongo webhook missing top-level data key', [
-                'payload_structure' => array_keys($event),
+        $event = json_decode($payload, true);
+        if ($event === null && json_last_error() !== JSON_ERROR_NONE) {
+            Log::warning('PayMongo webhook ignored: malformed JSON', [
+                'reason' => 'malformed_json',
+                'error' => json_last_error_msg(),
                 'ip' => $request->ip()
             ]);
-            return response()->json(['message' => 'Missing data object'], 400);
+            return response()->json(['message' => 'Ignored'], 200);
+        }
+
+        if (!is_array($event) || !isset($event['data']) || !is_array($event['data'])) {
+            Log::warning('PayMongo webhook ignored: missing data object', [
+                'reason' => 'missing_data_object',
+                'ip' => $request->ip()
+            ]);
+            return response()->json(['message' => 'Ignored'], 200);
         }
 
         $eventData = $event['data'];
         if (!isset($eventData['attributes']) || !is_array($eventData['attributes'])) {
-            Log::error('PayMongo webhook missing attributes', [
-                'data_keys' => array_keys($eventData),
+            Log::warning('PayMongo webhook ignored: missing event attributes', [
+                'reason' => 'missing_event_attributes',
                 'ip' => $request->ip()
             ]);
-            return response()->json(['message' => 'Missing attributes'], 400);
+            return response()->json(['message' => 'Ignored'], 200);
         }
 
         $attributes = $eventData['attributes'];
@@ -427,10 +424,12 @@ class PaymongoQrPhController extends Controller
         // 5. Extract event type and ID with fallbacks
         $eventType = $attributes['type'] ?? null;
         $eventId = $eventData['id'] ?? null;
-        if (!$eventId) {
-            // Try to get it from a deeper level if needed – but normally it's at data.id
-            Log::warning('PayMongo webhook missing event id', ['payload' => json_encode($event)]);
-            // We can still proceed for expired events if type is present
+        $hasEventId = is_string($eventId) && $eventId !== '';
+        if (!$hasEventId) {
+            Log::warning('PayMongo webhook event is missing its event ID', [
+                'reason' => 'missing_event_id',
+                'event_type' => $eventType,
+            ]);
         }
 
         // 6. Route to appropriate handler
@@ -444,22 +443,27 @@ class PaymongoQrPhController extends Controller
             return response()->json(['message' => 'Ignored'], 200);
         }
 
-        // 7. For payment.paid, validate the nested payment resource
+        if (!$hasEventId) {
+            return response()->json(['message' => 'Ignored'], 200);
+        }
+
         if (!isset($attributes['data']) || !is_array($attributes['data'])) {
-            Log::error('PayMongo webhook payment.paid missing data.attributes.data', [
-                'attributes_keys' => array_keys($attributes),
+            Log::warning('PayMongo webhook payment.paid ignored: missing payment resource', [
+                'reason' => 'missing_payment_resource',
+                'event_id' => $eventId,
                 'ip' => $request->ip()
             ]);
-            return response()->json(['message' => 'Missing payment resource'], 400);
+            return response()->json(['message' => 'Ignored'], 200);
         }
 
         $paymentResource = $attributes['data'];
         if (!isset($paymentResource['attributes']) || !is_array($paymentResource['attributes'])) {
-            Log::error('PayMongo webhook payment.paid missing payment attributes', [
-                'resource_keys' => array_keys($paymentResource),
+            Log::warning('PayMongo webhook payment.paid ignored: missing payment attributes', [
+                'reason' => 'missing_payment_attributes',
+                'event_id' => $eventId,
                 'ip' => $request->ip()
             ]);
-            return response()->json(['message' => 'Missing payment attributes'], 400);
+            return response()->json(['message' => 'Ignored'], 200);
         }
 
         $paymentAttrs = $paymentResource['attributes'];
@@ -468,24 +472,30 @@ class PaymongoQrPhController extends Controller
         $intentId = $paymentAttrs['payment_intent_id'] ?? null;
         if (!$intentId || !is_string($intentId)) {
             Log::warning('PayMongo webhook payment.paid missing or invalid payment_intent_id', [
-                'intent_id' => $intentId,
+                'reason' => 'missing_or_invalid_payment_intent_id',
                 'event_id' => $eventId,
                 'ip' => $request->ip()
             ]);
-            // We still want to ack it because we cannot process it further
-            return response()->json(['message' => 'Missing intent ID'], 400);
+
+            $eventRowId = $this->claimWebhookEvent('paymongo', $eventId, $eventType, $payload);
+            if ($eventRowId === null) {
+                return response()->json(['message' => 'Already processed'], 200);
+            }
+            $this->markWebhookEvent($eventRowId, 'completed');
+
+            return response()->json(['message' => 'Ignored'], 200);
         }
 
         // 9. Amount validation (ensure it exists and is numeric)
         $paidAmount = $paymentAttrs['amount'] ?? null;
         $paidCurrency = $paymentAttrs['currency'] ?? null;
         if (!is_numeric($paidAmount) || $paidAmount < 0) {
-            Log::error('PayMongo webhook invalid amount', [
-                'amount' => $paidAmount,
-                'intent_id' => $intentId,
+            Log::warning('PayMongo webhook payment.paid ignored: invalid amount', [
+                'reason' => 'invalid_amount',
+                'event_id' => $eventId,
                 'ip' => $request->ip()
             ]);
-            return response()->json(['message' => 'Invalid amount'], 400);
+            return response()->json(['message' => 'Ignored'], 200);
         }
 
         // 10. Proceed with the existing deduplication and processing logic
@@ -615,6 +625,10 @@ class PaymongoQrPhController extends Controller
 
             if ($result === 'no_reference') {
                 $this->markWebhookEvent($eventRowId, 'completed');
+                Log::warning('PayMongo webhook payment.paid has no matching payment reference', [
+                    'reason' => 'no_matching_payment_reference',
+                    'event_id' => $eventId,
+                ]);
                 return response()->json(['message' => 'No matching payment reference'], 200);
             }
 
@@ -624,8 +638,12 @@ class PaymongoQrPhController extends Controller
             }
 
             if ($result === 'amount_mismatch') {
-                $this->markWebhookEvent($eventRowId, 'failed', 'Amount/currency mismatch');
-                return response()->json(['message' => 'Amount mismatch'], 400);
+                $this->markWebhookEvent($eventRowId, 'completed', 'Amount/currency mismatch');
+                Log::warning('PayMongo webhook payment.paid ignored: amount or currency mismatch', [
+                    'reason' => 'amount_or_currency_mismatch',
+                    'event_id' => $eventId,
+                ]);
+                return response()->json(['message' => 'Ignored'], 200);
             }
 
             $this->markWebhookEvent($eventRowId, 'completed');
