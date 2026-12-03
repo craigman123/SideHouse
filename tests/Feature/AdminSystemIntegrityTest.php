@@ -69,7 +69,7 @@ class AdminSystemIntegrityTest extends TestCase
         $response->assertSee('Privileged accounts without enabled MFA or requiring re-enrollment.')
             ->assertSee('Admin 2')
             ->assertSee('Staff 1')
-            ->assertSee('Temporary authorized MFA disables (not enabled):')
+            ->assertSee('Temporary MFA disable')
             ->assertDontSee('hidden-admin@example.test');
     }
 
@@ -190,6 +190,130 @@ class AdminSystemIntegrityTest extends TestCase
         ]))->get('/dashboard');
         $response->assertOk()->assertSee("Couldn't check queue.", false);
         $this->assertSame(1, substr_count($response->getContent(), 'system-integrity-all-good'));
+    }
+
+    public function test_traffic_methods_and_status_shares_are_averaged_over_fifteen_minutes(): void
+    {
+        $this->enableSharedCacheMetadata();
+        Cache::put('system-integrity:traffic:since', now()->subMinutes(30)->toIso8601String(), now()->addHours(2));
+        $minute = (int) floor(microtime(true) / 60);
+        Cache::put("system-integrity:traffic:{$minute}:method:GET", 2, now()->addHours(2));
+        Cache::put("system-integrity:traffic:{$minute}:method:POST", 1, now()->addHours(2));
+        Cache::put("system-integrity:traffic:{$minute}:total", 3, now()->addHours(2));
+        Cache::put("system-integrity:traffic:{$minute}:status:2xx", 2, now()->addHours(2));
+        Cache::put("system-integrity:traffic:{$minute}:status:4xx", 1, now()->addHours(2));
+
+        $traffic = app(SystemIntegrityData::class)->get(true)['traffic'];
+        $this->assertTrue($traffic['available']);
+        $this->assertSame(3, $traffic['total_15m']);
+        $this->assertSame(0.13, $traffic['methods']['GET']['per_minute']);
+        $this->assertSame(66.7, $traffic['methods']['GET']['share']);
+        $this->assertSame(0.07, $traffic['methods']['POST']['per_minute']);
+        $this->assertSame(33.3, $traffic['methods']['POST']['share']);
+        $this->assertSame(66.7, $traffic['status_classes']['2xx']['share']);
+        $this->assertSame(33.3, $traffic['status_classes']['4xx']['share']);
+        $this->assertSame(33.3, $traffic['error_rate']);
+        $this->assertSame(3, collect($traffic['trend'])->last()['count']);
+
+        Cache::flush();
+        Cache::put("system-integrity:traffic:{$minute}:method:GET", 1, now()->addHours(2));
+        Cache::put("system-integrity:traffic:{$minute}:total", 1, now()->addHours(2));
+        Cache::put("system-integrity:traffic:{$minute}:status:2xx", 1, now()->addHours(2));
+        $single = app(SystemIntegrityData::class)->get(true)['traffic'];
+        $this->assertSame(0.07, $single['methods']['GET']['per_minute']);
+        $this->assertSame(100.0, $single['methods']['GET']['share']);
+        $this->assertSame(100.0, $single['status_classes']['2xx']['share']);
+        $this->assertSame(0.0, $single['error_rate']);
+        $this->assertFalse($single['errors_24h']['available']);
+    }
+
+    public function test_traffic_zero_counts_have_zero_shares_and_array_cache_is_unavailable(): void
+    {
+        $this->enableSharedCacheMetadata();
+        $traffic = app(SystemIntegrityData::class)->get(true)['traffic'];
+        $this->assertTrue($traffic['available']);
+        $this->assertFalse($traffic['has_data']);
+        $this->assertSame(0, $traffic['total_15m']);
+        $this->assertSame(0, $traffic['methods']['GET']['share']);
+        $this->assertSame(0, $traffic['status_classes']['5xx']['share']);
+
+        config(['cache.stores.array.driver' => 'array']);
+        $unavailable = app(SystemIntegrityData::class)->get(true);
+        $this->assertFalse($unavailable['traffic']['available']);
+        $this->assertNull($unavailable['traffic']['requests_per_minute']);
+        $this->assertNotSame('all_good', $unavailable['summary']['state']);
+    }
+
+    public function test_users_online_is_counted_by_role_from_recent_database_sessions(): void
+    {
+        config(['session.driver' => 'database']);
+        $now = now()->timestamp;
+        $customer = $this->user('user');
+        $staff = $this->user('staff');
+        $admin = $this->user('admin');
+        $owner = $this->user('owner');
+        $oldCustomer = $this->user('user');
+
+        foreach ([$customer, $staff, $admin, $owner] as $user) {
+            DB::table('sessions')->insert([
+                'id' => 'session-'.$user->user_id,
+                'user_id' => $user->user_id,
+                'ip_address' => '198.51.100.10',
+                'user_agent' => 'private-agent',
+                'payload' => 'private-session-payload',
+                'last_activity' => $now - 30,
+            ]);
+        }
+        DB::table('sessions')->insert([
+            'id' => 'old-session-'.$oldCustomer->user_id,
+            'user_id' => $oldCustomer->user_id,
+            'last_activity' => $now - 301,
+            'payload' => 'private-session-payload',
+        ]);
+
+        $online = app(SystemIntegrityData::class)->get(true)['users_online'];
+        $this->assertTrue($online['available']);
+        $this->assertSame(4, $online['total']);
+        $this->assertSame([
+            'customer' => 1,
+            'staff' => 1,
+            'admin' => 1,
+            'owner' => 1,
+        ], $online['roles']);
+    }
+
+    public function test_recent_fails_are_bounded_and_render_only_safe_summaries(): void
+    {
+        DB::table('activity_logs')->insert([
+            'action' => 'user.login_failed',
+            'description' => 'secret@example.test 203.0.113.44',
+            'ip_address' => '203.0.113.44',
+            'user_agent' => 'private-agent-value',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('failed_jobs')->insert([
+            'uuid' => 'safe-summary-job',
+            'connection' => 'database',
+            'queue' => 'default',
+            'payload' => 'serialized-private-payload',
+            'exception' => 'exception-private-text',
+            'failed_at' => now(),
+        ]);
+
+        $admin = $this->user('admin', [
+            'mfa_enabled' => true,
+            'mfa_secret' => 'encrypted-test-secret',
+        ]);
+        $response = $this->signIn($admin)->get('/dashboard?refresh=1')->assertOk();
+        $response->assertSee('Failed login')
+            ->assertSee('Queue job failed')
+            ->assertSee('A failed login attempt was recorded.')
+            ->assertDontSee('secret@example.test')
+            ->assertDontSee('203.0.113.44')
+            ->assertDontSee('private-agent-value')
+            ->assertDontSee('serialized-private-payload')
+            ->assertDontSee('exception-private-text');
     }
 
     public function test_paymongo_mismatch_check_extracts_only_payment_and_booking_ids(): void
@@ -353,6 +477,11 @@ class AdminSystemIntegrityTest extends TestCase
     private function check(string $section, string $name, bool $refresh = false): array
     {
         return $this->find(app(SystemIntegrityData::class)->get($refresh), $section, $name);
+    }
+
+    private function enableSharedCacheMetadata(): void
+    {
+        config(['cache.stores.array.driver' => 'database']);
     }
 
     private function find(array $data, string $section, string $name): array
