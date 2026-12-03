@@ -99,10 +99,13 @@ class MembershipCardGiveawayTest extends TestCase
         User $actor,
         MembershipPlan $plan,
         string $mode = 'selected',
-        string $emails = '',
+        string|array $emails = [],
         ?string $expiry = null
     ): TestResponse {
-        $payload = ['mode' => $mode, 'emails' => $emails];
+        $emailRows = is_array($emails)
+            ? $emails
+            : (preg_split('/[,\\r\\n]+/u', $emails, -1, PREG_SPLIT_NO_EMPTY) ?: []);
+        $payload = ['mode' => $mode, 'emails' => $emailRows];
         if ($expiry !== null) {
             $payload['expires_at'] = $expiry;
         }
@@ -160,10 +163,20 @@ class MembershipCardGiveawayTest extends TestCase
             ->assertOk()
             ->assertSee('Give card')
             ->assertSee('data-giveaway-preview-url="'.route('admin.memberships.giveaway.preview', ['membershipPlan' => $plan->id]).'"', false)
+            ->assertSee('data-giveaway-suggestions-url="'.route('admin.memberships.giveaway.suggestions').'"', false)
             ->assertSee('id="membershipGiveawayModal"', false)
             ->assertSee('Review giveaway')
-            ->assertSee('id="membershipGiveawayConfirm"', false);
+            ->assertSee('id="membershipGiveawayConfirm" hidden', false)
+            ->assertSee('name="emails[]"', false)
+            ->assertSee('role="combobox"', false)
+            ->assertSee('role="listbox"', false)
+            ->assertDontSee('<textarea id="membershipGiveawayEmails"', false);
         $this->assertStringContainsString('data-giveaway-preview-url', $adminPage->getContent());
+        $giveawayScript = file_get_contents(public_path('js/admin/memberships.js'));
+        $this->assertStringContainsString('giveawayCancelButton.hidden = true', $giveawayScript);
+        $this->assertStringContainsString('giveawayReviewButton.hidden = true', $giveawayScript);
+        $this->assertStringContainsString('This email is already listed.', $giveawayScript);
+        $this->assertStringContainsString('length >= 100', $giveawayScript);
 
         $adminPreview = $this->preview($admin, $plan, 'selected', $customerOne->email)->assertOk();
         $this->give($admin, $plan, $adminPreview->json('confirmation_token'))
@@ -174,7 +187,8 @@ class MembershipCardGiveawayTest extends TestCase
             ->get(route('owner.memberships.index'))
             ->assertOk()
             ->assertSee('Give card')
-            ->assertSee('data-giveaway-preview-url="'.route('owner.memberships.giveaway.preview', ['membershipPlan' => $plan->id]).'"', false);
+            ->assertSee('data-giveaway-preview-url="'.route('owner.memberships.giveaway.preview', ['membershipPlan' => $plan->id]).'"', false)
+            ->assertSee('data-giveaway-suggestions-url="'.route('owner.memberships.giveaway.suggestions').'"', false);
         $this->assertStringContainsString('data-giveaway-url', $ownerPage->getContent());
 
         $ownerPreview = $this->preview($owner, $plan, 'selected', $customerTwo->email)->assertOk();
@@ -191,7 +205,7 @@ class MembershipCardGiveawayTest extends TestCase
                 route('owner.memberships.giveaway', ['membershipPlan' => $plan->id]),
             ] as $url) {
                 $payload = str_contains($url, '/preview')
-                    ? ['mode' => 'selected', 'emails' => $customerOne->email]
+                    ? ['mode' => 'selected', 'emails' => [$customerOne->email]]
                     : ['confirmation_token' => 'invalid'];
                 $response = $this->signIn($unauthorized)->postJson($url, $payload);
                 $this->assertContains($response->getStatusCode(), [302, 401, 403, 404]);
@@ -276,6 +290,125 @@ class MembershipCardGiveawayTest extends TestCase
             ->assertJsonValidationErrors('recipients');
     }
 
+    public function test_customer_suggestions_are_private_limited_escaped_and_protected_in_both_route_lanes(): void
+    {
+        $admin = $this->user('admin', 'lookup-admin@example.test');
+        $owner = $this->user('owner', 'lookup-owner@example.test');
+        $staff = $this->user('staff', 'lookup-staff@example.test');
+        $customer = $this->user('user', 'lookup-customer@example.test');
+        $customer->update(['name' => 'Lookup Match Customer']);
+        for ($index = 0; $index < 10; $index++) {
+            $this->user('user', "lookup-{$index}@example.test");
+        }
+        $literalMatch = $this->user('user', 'wildcard-literal@example.test');
+        $literalMatch->update(['name' => 'literal%_pair']);
+        $wildcardLookalike = $this->user('user', 'wildcard-lookalike@example.test');
+        $wildcardLookalike->update(['name' => 'literalXXpair']);
+
+        $adminSuggestionsRoute = route('admin.memberships.giveaway.suggestions');
+        $ownerSuggestionsRoute = route('owner.memberships.giveaway.suggestions');
+        $adminResponse = $this->signIn($admin)->postJson($adminSuggestionsRoute, ['term' => 'LOOKUP'])
+            ->assertOk()
+            ->assertJsonCount(8, 'suggestions');
+        $ownerResponse = $this->signIn($owner)->postJson($ownerSuggestionsRoute, ['term' => 'LOOKUP'])
+            ->assertOk()
+            ->assertJsonCount(8, 'suggestions');
+        $this->assertStringContainsString('no-store', $adminResponse->headers->get('Cache-Control'));
+        $this->assertStringContainsString('no-store', $ownerResponse->headers->get('Cache-Control'));
+
+        foreach (array_merge($adminResponse->json('suggestions'), $ownerResponse->json('suggestions')) as $suggestion) {
+            $this->assertSame(['name', 'email'], array_keys($suggestion));
+            $this->assertStringNotContainsString('admin@example.test', $suggestion['email']);
+            $this->assertStringNotContainsString('owner@example.test', $suggestion['email']);
+            $this->assertStringNotContainsString('staff@example.test', $suggestion['email']);
+        }
+
+        $this->signIn($admin)
+            ->postJson($adminSuggestionsRoute, ['term' => 'L'])
+            ->assertOk()
+            ->assertJsonPath('suggestions', []);
+        $this->signIn($admin)
+            ->postJson($adminSuggestionsRoute, ['term' => '%_'])
+            ->assertOk()
+            ->assertJsonCount(1, 'suggestions')
+            ->assertJsonPath('suggestions.0.email', $literalMatch->email);
+        $this->assertNotSame($literalMatch->email, $wildcardLookalike->email);
+
+        foreach ([$staff, $this->user()] as $unauthorized) {
+            foreach ([$adminSuggestionsRoute, $ownerSuggestionsRoute] as $url) {
+                $response = $this->signIn($unauthorized)->postJson($url, ['term' => 'lookup']);
+                $this->assertContains($response->getStatusCode(), [302, 401, 403, 404]);
+            }
+        }
+        foreach ([$adminSuggestionsRoute, $ownerSuggestionsRoute] as $url) {
+            $response = $this->postJson($url, ['term' => 'lookup']);
+            $this->assertContains($response->getStatusCode(), [302, 401, 403]);
+        }
+
+        foreach ([
+            'admin.memberships.giveaway.suggestions',
+            'owner.memberships.giveaway.suggestions',
+        ] as $routeName) {
+            $middleware = Route::getRoutes()->getByName($routeName)->gatherMiddleware();
+            $this->assertContains('admin.mfa', $middleware);
+            $this->assertContains('throttle:30,1,membership-card-giveaway-suggestions', $middleware);
+        }
+    }
+
+    public function test_email_array_ignores_blank_rows_and_deduplicates_case_insensitively(): void
+    {
+        $admin = $this->user('admin');
+        $customer = $this->user('user', 'array-target@example.test');
+        $plan = $this->plan();
+
+        $preview = $this->preview($admin, $plan, 'selected', [
+            '',
+            '  ',
+            'ARRAY-TARGET@EXAMPLE.TEST',
+            $customer->email,
+        ])->assertOk();
+
+        $this->assertSame(1, $preview->json('recipient_count'));
+        $this->give($admin, $plan, $preview->json('confirmation_token'))
+            ->assertOk()
+            ->assertJsonPath('given', 1);
+        $this->assertDatabaseCount('memberships', 1);
+    }
+
+    public function test_give_button_is_available_for_active_inactive_and_valid_today_plans_but_not_expired_plans(): void
+    {
+        $admin = $this->user('admin');
+        $customer = $this->user();
+        $today = CarbonImmutable::now('Asia/Manila')->toDateString();
+        $activePlan = $this->plan(['name' => 'Visible Active Card']);
+        $inactivePlan = $this->plan(['name' => 'Visible Inactive Card', 'status' => 'inactive']);
+        $todayPlan = $this->plan(['name' => 'Valid Through Today Card', 'expiry_date' => $today]);
+        $expiredPlan = $this->plan([
+            'name' => 'Expired Card',
+            'expiry_date' => CarbonImmutable::parse($today, 'Asia/Manila')->subDay()->toDateString(),
+        ]);
+
+        $page = $this->signIn($admin)->get(route('admin.memberships.index'))->assertOk();
+        foreach ([$activePlan, $inactivePlan, $todayPlan] as $availablePlan) {
+            $page->assertSee('data-card-name="'.$availablePlan->name.'"', false);
+        }
+        $page->assertDontSee('data-card-name="'.$expiredPlan->name.'"', false);
+
+        $this->preview($admin, $todayPlan, 'selected', [$customer->email])->assertOk();
+        $this->preview($admin, $expiredPlan, 'selected', [$customer->email])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('expires_at');
+
+        $lateNight = CarbonImmutable::parse($today.' 23:59:00', 'Asia/Manila');
+        Carbon::setTestNow($lateNight);
+        $lastMinutePreview = $this->preview($admin, $todayPlan, 'selected', [$customer->email])->assertOk();
+        Carbon::setTestNow($lateNight->addMinutes(2));
+        $this->give($admin, $todayPlan, $lastMinutePreview->json('confirmation_token'))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('expires_at');
+        $this->assertDatabaseCount('memberships', 0);
+    }
+
     public function test_all_customers_counts_only_customer_accounts_and_caps_every_mode_at_one_hundred(): void
     {
         $admin = $this->user('admin');
@@ -302,7 +435,7 @@ class MembershipCardGiveawayTest extends TestCase
         }
         $capPlan = $this->plan();
 
-        $this->preview($capAdmin, $capPlan, 'selected', implode("\n", $addresses))
+        $this->preview($capAdmin, $capPlan, 'selected', $addresses)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('emails');
         $this->preview($capAdmin, $capPlan, 'all')
@@ -331,7 +464,7 @@ class MembershipCardGiveawayTest extends TestCase
         $otherCustomer = $this->user();
         $this->postJson($this->giveUrl($admin, $plan), [
             'confirmation_token' => $token,
-            'emails' => $otherCustomer->email,
+            'emails' => [$otherCustomer->email],
         ])->assertOk()->assertJsonPath('given', 1);
         $this->assertDatabaseMissing('memberships', [
             'user_id' => $otherCustomer->user_id,
@@ -448,7 +581,7 @@ class MembershipCardGiveawayTest extends TestCase
 
         $admin = $this->user('admin');
         $customer = $this->user();
-        $plan = $this->plan();
+        $plan = $this->plan(['status' => 'inactive']);
         $preview = $this->preview($admin, $plan, 'selected', $customer->email)->assertOk();
         $this->give($admin, $plan, $preview->json('confirmation_token'))->assertOk();
 

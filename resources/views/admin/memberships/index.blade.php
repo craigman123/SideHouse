@@ -42,6 +42,9 @@
                 @foreach ($membershipPlans as $membershipPlan)
                     @php
                         $currentMembersCount = (int) $membershipPlan->current_members_count;
+                        $planExpiryDate = $membershipPlan->expiry_date?->toDateString();
+                        $canGiveCard = $membershipPlan->type === 'card'
+                            && ($planExpiryDate === null || $planExpiryDate >= now('Asia/Manila')->toDateString());
                         $modalMembers = $membershipPlan->memberships
                             ->map(fn ($membership) => $membership->user?->name)
                             ->filter()
@@ -158,12 +161,13 @@
                                 </div>
                             @endif
                         </div>
-                        @if ($membershipPlan->type === 'card')
+                        @if ($canGiveCard)
                             <button
                                 class="memberships-button memberships-button-secondary membership-card-giveaway-trigger"
                                 type="button"
                                 data-giveaway-preview-url="{{ route($membershipGiveawayPreviewRoute, ['membershipPlan' => $membershipPlan->id]) }}"
                                 data-giveaway-url="{{ route($membershipGiveawayRoute, ['membershipPlan' => $membershipPlan->id]) }}"
+                                data-giveaway-suggestions-url="{{ route($membershipGiveawaySuggestionsRoute) }}"
                                 data-card-name="{{ $membershipPlan->name }}"
                                 aria-haspopup="dialog"
                                 aria-controls="membershipGiveawayModal"
@@ -243,9 +247,38 @@
                                 <option value="all">All customers</option>
                             </select>
                         </div>
-                        <div class="memberships-field" data-giveaway-emails-field>
-                            <label for="membershipGiveawayEmails">Customer email addresses</label>
-                            <textarea id="membershipGiveawayEmails" name="emails" rows="4" maxlength="26000" placeholder="Separate emails with commas or new lines"></textarea>
+                        <div class="memberships-field memberships-giveaway-email-field" data-giveaway-emails-field>
+                            <div class="memberships-giveaway-email-list" id="membershipGiveawayEmailList" data-giveaway-email-list>
+                                <div class="memberships-giveaway-email-row" data-giveaway-email-row>
+                                    <label for="membershipGiveawayEmail0">Customer email 1</label>
+                                    <div class="memberships-giveaway-email-control">
+                                        <input
+                                            id="membershipGiveawayEmail0"
+                                            type="email"
+                                            name="emails[]"
+                                            autocomplete="off"
+                                            role="combobox"
+                                            aria-autocomplete="list"
+                                            aria-expanded="false"
+                                            aria-controls="membershipGiveawaySuggestions0"
+                                            aria-describedby="membershipGiveawayEmailError0"
+                                            data-giveaway-email-input
+                                        >
+                                        <ul
+                                            class="memberships-giveaway-suggestions"
+                                            id="membershipGiveawaySuggestions0"
+                                            role="listbox"
+                                            aria-label="Customer suggestions"
+                                            hidden
+                                        ></ul>
+                                    </div>
+                                    <p class="memberships-field-error memberships-giveaway-email-error" id="membershipGiveawayEmailError0" data-giveaway-email-error role="alert"></p>
+                                </div>
+                            </div>
+                            <button type="button" class="memberships-button memberships-button-secondary memberships-giveaway-add-email" id="membershipGiveawayAddEmail">
+                                Add email
+                            </button>
+                            <span class="memberships-field-hint">Enter one customer email per field. Empty fields are ignored.</span>
                         </div>
                         <div class="memberships-field">
                             <label for="membershipGiveawayExpiry">Optional expiry date</label>
@@ -265,7 +298,7 @@
                         <button type="button" class="memberships-button memberships-button-secondary" id="membershipGiveawayCancel">Cancel</button>
                         <button type="button" class="memberships-button memberships-button-secondary" id="membershipGiveawayEdit" hidden>Change details</button>
                         <button type="button" class="memberships-button memberships-button-primary" id="membershipGiveawayReview">Review giveaway</button>
-                        <button type="button" class="memberships-button memberships-button-primary" id="membershipGiveawayConfirm" hidden>Confirm</button>
+                        <button type="button" class="memberships-button memberships-button-primary memberships-giveaway-confirm-button" id="membershipGiveawayConfirm" hidden>Confirm</button>
                     </div>
                 </form>
             </section>

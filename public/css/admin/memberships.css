@@ -162,6 +162,20 @@
     opacity: 0.62;
 }
 
+.membership-card--inactive.membership-card--card {
+    opacity: 1;
+}
+
+.membership-card--inactive.membership-card--card::after {
+    position: absolute;
+    z-index: 3;
+    inset: 0;
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--text-muted) 18%, transparent);
+    content: "";
+    pointer-events: none;
+}
+
 .membership-status-dot {
     display: inline-block;
     box-sizing: border-box;
@@ -689,7 +703,18 @@
 }
 
 .memberships-modal {
-    z-index: 1200;
+    position: fixed;
+    z-index: 1400;
+    isolation: isolate;
+}
+
+html.admin-layout-shell .modal-overlay.memberships-modal,
+html.owner-layout-shell .modal-overlay.memberships-modal {
+    z-index: 1400;
+}
+
+.memberships-giveaway-box [hidden] {
+    display: none !important;
 }
 
 html.admin-layout-shell .memberships-modal-box,
@@ -725,6 +750,153 @@ html.owner-layout-shell .membership-details-box {
 
 .memberships-field[hidden] {
     display: none;
+}
+
+.memberships-giveaway-email-field {
+    grid-column: 1 / -1;
+}
+
+.memberships-giveaway-email-list {
+    display: grid;
+    gap: var(--s3);
+}
+
+.memberships-giveaway-email-row {
+    display: grid;
+    gap: var(--s2);
+}
+
+.memberships-giveaway-email-row label {
+    color: var(--text);
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-button);
+}
+
+.memberships-giveaway-email-control {
+    position: relative;
+    min-width: 0;
+}
+
+.memberships-giveaway-email-control > input,
+.memberships-giveaway-email-input-row > input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    padding: var(--s2) var(--s3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+}
+
+.memberships-giveaway-email-control > input:focus-visible,
+.memberships-giveaway-email-input-row > input:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 1px;
+}
+
+.memberships-giveaway-email-control > input[aria-invalid="true"],
+.memberships-giveaway-email-input-row > input[aria-invalid="true"] {
+    border-color: var(--danger);
+}
+
+.memberships-giveaway-email-input-row {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+}
+
+.memberships-giveaway-email-input-row > input {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.memberships-giveaway-remove-email {
+    min-width: 44px;
+    min-height: 44px;
+    padding: var(--s1);
+}
+
+.memberships-giveaway-suggestions {
+    position: absolute;
+    z-index: 8;
+    top: calc(100% + var(--s1));
+    right: 0;
+    left: 0;
+    max-height: 220px;
+    margin: 0;
+    padding: var(--s1);
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+    box-shadow: var(--shadow-card);
+    color: var(--text);
+    list-style: none;
+    scrollbar-color: var(--text-muted) var(--surface);
+}
+
+.memberships-giveaway-suggestions[hidden] {
+    display: none !important;
+}
+
+.memberships-giveaway-suggestions::-webkit-scrollbar {
+    width: 8px;
+}
+
+.memberships-giveaway-suggestions::-webkit-scrollbar-track {
+    background: var(--surface);
+}
+
+.memberships-giveaway-suggestions::-webkit-scrollbar-thumb {
+    border-radius: var(--r-pill);
+    background: var(--text-muted);
+}
+
+.memberships-giveaway-suggestion {
+    padding: var(--s2) var(--s3);
+    border-radius: var(--r-sm);
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.memberships-giveaway-suggestion[aria-selected="true"],
+.memberships-giveaway-suggestion:hover {
+    background: color-mix(in srgb, var(--brand) 14%, var(--surface-2));
+}
+
+.memberships-giveaway-email-error {
+    min-height: 0;
+    margin: 0;
+}
+
+.memberships-giveaway-email-error:empty {
+    display: none;
+}
+
+.memberships-giveaway-add-email {
+    justify-self: start;
+    min-height: 38px;
+}
+
+.memberships-giveaway-confirm-button.is-loading {
+    cursor: wait;
+}
+
+.memberships-giveaway-confirm-button.is-loading::before {
+    width: 0.85em;
+    height: 0.85em;
+    margin-right: var(--s2);
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    content: "";
+    animation: memberships-giveaway-spin 700ms linear infinite;
+}
+
+@keyframes memberships-giveaway-spin {
+    to { transform: rotate(360deg); }
 }
 
 .memberships-field label {
@@ -1021,6 +1193,10 @@ html.owner-layout-shell .memberships-summary-box {
 @media (prefers-reduced-motion: reduce) {
     .memberships-button {
         transition: none;
+    }
+
+    .memberships-giveaway-confirm-button.is-loading::before {
+        animation: none;
     }
 }
 

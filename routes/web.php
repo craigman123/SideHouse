@@ -345,6 +345,9 @@ Route::middleware(['auth', 'admin', 'admin.mfa', 'throttle.admin-management:120,
     Route::post('/memberships/summary', [MembershipPlanController::class, 'adminSummary'])
         ->middleware('throttle:5,1,membership-plan-summary')
         ->name('admin.memberships.summary');
+    Route::post('/memberships/giveaway/customer-suggestions', [MembershipCardGiveawayController::class, 'suggestions'])
+        ->middleware('throttle:30,1,membership-card-giveaway-suggestions')
+        ->name('admin.memberships.giveaway.suggestions');
     Route::post('/memberships/{membershipPlan}/giveaway/preview', [MembershipCardGiveawayController::class, 'preview'])
         ->middleware('throttle:5,1,membership-card-giveaway')
         ->name('admin.memberships.giveaway.preview');
