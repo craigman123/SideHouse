@@ -211,7 +211,7 @@
 }
 
 #qrBox[data-state="error"] .wt-qr-error {
-    display: flex;
+    display: block;
 }
 
 .wt-qr-error { color: var(--wt-danger); }
