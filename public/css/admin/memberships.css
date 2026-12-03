@@ -171,7 +171,7 @@
     z-index: 3;
     inset: 0;
     border-radius: inherit;
-    background: color-mix(in srgb, var(--text-muted) 18%, transparent);
+    background: color-mix(in srgb, var(--bg) 18%, black 60%);
     content: "";
     pointer-events: none;
 }
