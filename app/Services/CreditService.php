@@ -10,6 +10,7 @@ use App\Models\CreditWallet;
 use App\Models\CreditPaymentHold;
 use App\Models\PaymentReference;
 use App\Models\User;
+use App\Support\ActivityLogger;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -208,32 +209,80 @@ class CreditService
         ];
     }
     /**
-     * Refund a cancelled paid booking as reserved credits.
+     * Refund a paid booking to the credit type from which it was paid.
      *
-     * Called only for bookings whose status was 'paid' (confirmed_at is set
-     * and cash_paid > 0, or credits fully covered the cost). The refund is
-     * always reserved credit — the user can spend it on the next booking.
-     *
-     * Refund amount = booking.given_used + booking.reserved_used + booking.cash_paid
-     * (i.e. everything the user actually spent on that specific booking row).
-     *
-     * This must be called INSIDE an existing DB transaction with the booking
-     * and wallet already locked. It does NOT open its own transaction.
-     *
-     * @param  User    $user     The booking owner.
-     * @param  int     $amount   Total pesos to credit back (must be > 0).
-     * @param  int     $bookingId  The cancelled booking's id (for the ledger).
-     * @return CreditTransaction  The credit ledger row that was written.
+     * This method locks the booking and is safe to call more than once.
+     * It must be called inside the caller's DB transaction.
      */
-    public function refundForCancellation(User $user, int $amount, int $bookingId): CreditTransaction
+    public function refundForCancellation(\App\Models\Booking $booking, ?User $user = null): array
     {
-        if ($amount <= 0) {
-            throw new InvalidArgumentException('Refund amount must be greater than zero.');
+        $locked = \App\Models\Booking::query()
+            ->whereKey($booking->id)
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        if ($locked->status === 'cancelled') {
+            return [
+                'refunded' => false,
+                'given' => 0,
+                'reserved' => 0,
+                'qrph' => 0,
+                'has_stored_split' => false,
+            ];
         }
 
-        // Lock and upsert the wallet so the method works even when the user
-        // has never had a wallet (edge case: fully-free booking via promo,
-        // then cancelled — wallet may not exist yet).
+        $givenUsed = (int) $locked->given_used;
+        $reservedUsed = (int) $locked->reserved_used;
+        $cashPaid = (int) $locked->cash_paid;
+        $cashDue = (int) $locked->cash_due;
+        $qrphUsed = $cashPaid > 0 ? $cashPaid : ($locked->status === 'paid' ? $cashDue : 0);
+
+        $hasStoredSplit = $givenUsed > 0 || $reservedUsed > 0 || $cashPaid > 0 || $cashDue > 0;
+        if (! $hasStoredSplit) {
+            // Old bookings had no usable split. Preserve the old behavior:
+            // the former total formula found no refundable amount.
+            return [
+                'refunded' => false,
+                'given' => 0,
+                'reserved' => 0,
+                'qrph' => 0,
+                'has_stored_split' => false,
+            ];
+        }
+
+        if (! $user) {
+            $userId = $locked->user_id;
+            if (! $userId && $locked->payment_reference_id) {
+                $userId = \App\Models\PaymentReference::query()
+                    ->whereKey($locked->payment_reference_id)
+                    ->value('matched_credit_user_id');
+            }
+            $user = $userId ? User::query()->whereKey($userId)->first() : null;
+        }
+
+        if (! $user) {
+            return [
+                'refunded' => false,
+                'given' => 0,
+                'reserved' => 0,
+                'qrph' => $qrphUsed,
+                'has_stored_split' => true,
+            ];
+        }
+
+        $givenRefund = $givenUsed;
+        $reservedRefund = $reservedUsed + $qrphUsed;
+
+        if ($givenRefund + $reservedRefund <= 0) {
+            return [
+                'refunded' => false,
+                'given' => 0,
+                'reserved' => 0,
+                'qrph' => $qrphUsed,
+                'has_stored_split' => true,
+            ];
+        }
+
         $wallet = CreditWallet::query()
             ->where('user_id', $user->user_id)
             ->lockForUpdate()
@@ -241,32 +290,69 @@ class CreditService
 
         if (! $wallet) {
             $wallet = CreditWallet::create([
-                'user_id'          => $user->user_id,
-                'given_balance'    => 0,
+                'user_id' => $user->user_id,
+                'given_balance' => 0,
                 'reserved_balance' => 0,
             ]);
-            // Re-fetch with a lock so the row is properly held.
             $wallet = CreditWallet::query()
-                ->where('user_id', $user->user_id)
+                ->whereKey($wallet->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
         }
 
-        $wallet->reserved_balance = (int) $wallet->reserved_balance + $amount;
-        $wallet->save();
+        if ($givenRefund > 0) {
+            $wallet->given_balance = (int) $wallet->given_balance + $givenRefund;
+            $wallet->save();
+            CreditTransaction::create([
+                'user_id' => $user->user_id,
+                'type' => CreditType::Given->value,
+                'direction' => CreditDirection::Credit->value,
+                'amount' => $givenRefund,
+                'reason' => CreditReason::BookingCancellation->value,
+                'note' => null,
+                'booking_id' => $locked->id,
+                'created_by' => $user->user_id,
+                'balance_after' => (int) $wallet->given_balance,
+                'created_at' => now(),
+            ]);
+        }
 
-        return CreditTransaction::create([
-            'user_id'      => $user->user_id,
-            'type'         => CreditType::Reserved->value,
-            'direction'    => CreditDirection::Credit->value,
-            'amount'       => $amount,
-            'reason'       => CreditReason::BookingCancellation->value,
-            'note'         => null,
-            'booking_id'   => $bookingId,
-            'created_by'   => $user->user_id,
-            'balance_after' => (int) $wallet->reserved_balance,
-            'created_at'   => now(),
-        ]);
+        if ($reservedRefund > 0) {
+            $wallet->reserved_balance = (int) $wallet->reserved_balance + $reservedRefund;
+            $wallet->save();
+            CreditTransaction::create([
+                'user_id' => $user->user_id,
+                'type' => CreditType::Reserved->value,
+                'direction' => CreditDirection::Credit->value,
+                'amount' => $reservedRefund,
+                'reason' => CreditReason::BookingCancellation->value,
+                'note' => null,
+                'booking_id' => $locked->id,
+                'created_by' => $user->user_id,
+                'balance_after' => (int) $wallet->reserved_balance,
+                'created_at' => now(),
+            ]);
+        }
+
+        ActivityLogger::log(
+            'booking.credit_refunded',
+            "Refunded credits for cancelled booking #{$locked->id}: given ₱{$givenRefund}, reserved ₱{$reservedRefund}.",
+            actor: $user,
+            subject: $locked,
+            properties: [
+                'given_refunded' => $givenRefund,
+                'reserved_refunded' => $reservedRefund,
+                'qrph_refunded_as_reserved' => $qrphUsed,
+            ],
+        );
+
+        return [
+            'refunded' => true,
+            'given' => $givenRefund,
+            'reserved' => $reservedRefund,
+            'qrph' => $qrphUsed,
+            'has_stored_split' => true,
+        ];
     }
 
     public function giveGivenCredit(

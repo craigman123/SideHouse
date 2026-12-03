@@ -236,6 +236,8 @@ class User_UserController extends Controller
             }
 
             $refundAmount = 0;
+            $refundGiven = 0;
+            $refundReserved = 0;
 
             if ($locked->status === 'pending') {
                 // Pending: release the credit hold (given → given, reserved →
@@ -250,22 +252,10 @@ class User_UserController extends Controller
                     }
                 }
             } else {
-                // Paid: refund everything the user actually paid for this
-                // specific booking row as reserved credits.
-                // Formula: given_used + reserved_used + cash_paid
-                // (cash_paid is set by PaymentReferenceObserver when the QR
-                // webhook confirms; for a fully-credit booking it is 0).
-                $refundAmount = (int) $locked->given_used
-                              + (int) $locked->reserved_used
-                              + (int) $locked->cash_paid;
-
-                if ($refundAmount > 0) {
-                    app(CreditService::class)->refundForCancellation(
-                        $user,
-                        $refundAmount,
-                        $locked->id
-                    );
-                }
+                $refund = app(CreditService::class)->refundForCancellation($locked, $user);
+                $refundAmount = (int) ($refund['given'] + $refund['reserved']);
+                $refundGiven = (int) $refund['given'];
+                $refundReserved = (int) $refund['reserved'];
 
                 // If every booking under this PaymentReference is now
                 // cancelled, mark the reference cancelled too.
@@ -291,7 +281,13 @@ class User_UserController extends Controller
             // Free the booked slots so the court is available again.
             $locked->slots()->update(['is_active' => false]);
 
-            return ['ok' => true, 'booking' => $locked, 'refundAmount' => $refundAmount];
+            return [
+                'ok' => true,
+                'booking' => $locked,
+                'refundAmount' => $refundAmount,
+                'refundGiven' => $refundGiven ?? 0,
+                'refundReserved' => $refundReserved ?? 0,
+            ];
         });
 
         if (! $result['ok']) {
@@ -306,6 +302,8 @@ class User_UserController extends Controller
 
         $booking      = $result['booking'];
         $refundAmount = $result['refundAmount'];
+        $refundGiven = $result['refundGiven'];
+        $refundReserved = $result['refundReserved'];
         app(LumiSuggestionService::class)->forgetForUser((int) $user->user_id);
         session()->forget(GuardSessionState::key('lumi_suggestions_seen'));
 
@@ -318,11 +316,13 @@ class User_UserController extends Controller
                 'date'         => (string) $booking->date,
                 'start_time'   => $booking->start_time,
                 'refund_amount' => $refundAmount,
+                'given_refunded' => $refundGiven,
+                'reserved_refunded' => $refundReserved,
             ],
         );
 
         $message = $refundAmount > 0
-            ? 'Booking cancelled. ₱' . number_format($refundAmount) . ' added to your reserved credits.'
+            ? 'Booking cancelled. ₱' . number_format($refundGiven) . ' returned as given credit and ₱' . number_format($refundReserved) . ' returned as reserved credit.'
             : 'Booking cancelled.';
 
         return response()->json(['message' => $message]);
