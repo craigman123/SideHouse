@@ -29,6 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\PreventBackHistory::class,
             \App\Http\Middleware\SelectRoleGuard::class,
             \App\Http\Middleware\EnsureAccessVersion::class,
+            \App\Http\Middleware\TrackSystemIntegrityOnlineUsers::class,
         ]);
         $middleware->prependToPriorityList(
             \Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests::class,

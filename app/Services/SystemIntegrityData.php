@@ -54,8 +54,7 @@ class SystemIntegrityData
         $traffic = $this->trafficStats();
         $usersOnline = $this->usersOnline();
         $metrics = $this->metrics();
-        $recentFails = $this->recentFails();
-        $warnings = $this->warnings($temporaryDisables, $traffic, array_merge($security, $health));
+        $recentFails = $this->recentFails(array_merge($security, $health), $traffic);
         $summary = $this->summary(
             array_merge($security, $health),
             $temporaryDisables,
@@ -75,7 +74,6 @@ class SystemIntegrityData
             'metrics' => $metrics,
             'errors' => $this->errorSummary($traffic),
             'recent_fails' => $recentFails,
-            'warnings' => $warnings,
         ];
     }
 
@@ -136,13 +134,18 @@ class SystemIntegrityData
         }
 
         try {
-            $nowMinute = (int) floor(microtime(true) / 60);
+            $nowTimestamp = (int) floor(microtime(true));
+            $nowMinute = (int) floor($nowTimestamp / 60);
+            $nowHour = (int) floor($nowTimestamp / 3600);
             $methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OTHER'];
             $classes = ['2xx', '3xx', '4xx', '5xx'];
             $methodTotals = array_fill_keys($methods, 0);
             $classTotals = array_fill_keys($classes, 0);
             $minuteTotals = [];
-            $counterKeys = ['system-integrity:traffic:since'];
+            $counterKeys = [
+                'system-integrity:traffic:since',
+                'system-integrity:traffic:hourly-since',
+            ];
 
             for ($offset = 0; $offset < 60; $offset++) {
                 $minute = $nowMinute - $offset;
@@ -160,8 +163,29 @@ class SystemIntegrityData
                 }
             }
 
+            for ($offset = 0; $offset < 24; $offset++) {
+                $hour = $nowHour - $offset;
+                foreach (['4xx', '5xx'] as $class) {
+                    $counterKeys[] = "system-integrity:traffic:hour:{$hour}:status:{$class}";
+                }
+            }
+
             $counterValues = Cache::many($counterKeys);
             $countingSince = $counterValues['system-integrity:traffic:since'] ?? null;
+            $hourlySince = $counterValues['system-integrity:traffic:hourly-since'] ?? null;
+            $sinceTimestamp = is_string($hourlySince) ? Carbon::parse($hourlySince)->timestamp : null;
+            $elapsedSeconds = $sinceTimestamp === null ? null : max(0, $nowTimestamp - $sinceTimestamp);
+            $hoursToInclude = $elapsedSeconds === null
+                ? 0
+                : min(24, max(1, $nowHour - (int) floor($sinceTimestamp / 3600) + 1));
+            $errors24h = ['4xx' => 0, '5xx' => 0];
+
+            for ($offset = 0; $offset < $hoursToInclude; $offset++) {
+                $hour = $nowHour - $offset;
+                foreach (['4xx', '5xx'] as $class) {
+                    $errors24h[$class] += (int) ($counterValues["system-integrity:traffic:hour:{$hour}:status:{$class}"] ?? 0);
+                }
+            }
 
             for ($offset = 0; $offset < 60; $offset++) {
                 $minute = $nowMinute - $offset;
@@ -218,7 +242,13 @@ class SystemIntegrityData
                     '4xx' => $classTotals['4xx'],
                     '5xx' => $classTotals['5xx'],
                 ],
-                'errors_24h' => ['available' => false, 'reason' => 'Traffic counters expire after about two hours.'],
+                'errors_24h' => [
+                    'available' => $sinceTimestamp !== null,
+                    '4xx' => $errors24h['4xx'],
+                    '5xx' => $errors24h['5xx'],
+                    'since' => $elapsedSeconds !== null && $elapsedSeconds < 86400 ? $hourlySince : null,
+                    'hours' => $hoursToInclude,
+                ],
                 'error_rate' => $totalRequests > 0
                     ? round(($classTotals['4xx'] + $classTotals['5xx']) / $totalRequests * 100, 1)
                     : 0,
@@ -244,43 +274,20 @@ class SystemIntegrityData
             'status_classes' => null,
             'trend' => [],
             'errors_15m' => null,
-            'errors_24h' => ['available' => false, 'reason' => 'Traffic counters are unavailable.'],
+            'errors_24h' => [
+                'available' => false,
+                '4xx' => null,
+                '5xx' => null,
+                'since' => null,
+                'hours' => 0,
+            ],
             'error_rate' => null,
         ];
     }
 
     private function usersOnline(): array
     {
-        if (config('session.driver') !== 'database') {
-            return ['available' => false, 'roles' => null, 'total' => null];
-        }
-
-        $result = $this->safeRead('users_online', function (): array {
-            if (! Schema::hasTable('sessions')) {
-                throw new \RuntimeException('Session table unavailable.');
-            }
-
-            $rows = DB::table('sessions')
-                ->join('users', 'users.user_id', '=', 'sessions.user_id')
-                ->where('sessions.last_activity', '>=', now()->subMinutes(5)->timestamp)
-                ->whereIn('users.role', ['user', 'staff', 'admin', 'owner'])
-                ->selectRaw('users.role, COUNT(DISTINCT sessions.user_id) AS aggregate')
-                ->groupBy('users.role')
-                ->pluck('aggregate', 'role');
-
-            $roles = [
-                'customer' => (int) $rows->get('user', 0),
-                'staff' => (int) $rows->get('staff', 0),
-                'admin' => (int) $rows->get('admin', 0),
-                'owner' => (int) $rows->get('owner', 0),
-            ];
-
-            return ['roles' => $roles, 'total' => array_sum($roles)];
-        });
-
-        return $result['available']
-            ? ['available' => true] + $result['data']
-            : ['available' => false, 'roles' => null, 'total' => null];
+        return app(SystemIntegrityOnlineUsers::class)->counts();
     }
 
     private function metrics(): array
@@ -323,6 +330,8 @@ class SystemIntegrityData
                 '5xx_15m' => null,
                 '4xx_24h' => null,
                 '5xx_24h' => null,
+                '24h_since' => null,
+                '24h_available' => false,
             ];
         }
 
@@ -330,30 +339,46 @@ class SystemIntegrityData
             'available' => true,
             '4xx_15m' => $traffic['errors_15m']['4xx'],
             '5xx_15m' => $traffic['errors_15m']['5xx'],
-            '4xx_24h' => null,
-            '5xx_24h' => null,
+            '4xx_24h' => $traffic['errors_24h']['4xx'],
+            '5xx_24h' => $traffic['errors_24h']['5xx'],
+            '24h_since' => $traffic['errors_24h']['since'],
+            '24h_available' => $traffic['errors_24h']['available'],
         ];
     }
 
-    private function recentFails(): array
+    private function recentFails(array $checks, array $traffic): array
     {
-        $result = $this->safeRead('recent_fails', function (): array {
+        $result = $this->safeRead('recent_fails', function () use ($checks, $traffic): array {
             $events = [];
 
             foreach (DB::table('activity_logs')
                 ->where('action', 'user.login_failed')
                 ->orderByDesc('created_at')
-                ->limit(10)
-                ->get(['created_at']) as $row) {
-                $events[] = $this->event('Failed login', $row->created_at, 'A failed login attempt was recorded.', 'warning');
+                ->limit(20)
+                ->get(['id', 'created_at']) as $row) {
+                $events[] = $this->event(
+                    'Failed login',
+                    $row->created_at,
+                    'A failed login attempt was recorded.',
+                    'warning',
+                    'Activity Logs',
+                    (int) $row->id,
+                    'user.login_failed'
+                );
             }
 
             if (Schema::hasTable(config('queue.failed.table', 'failed_jobs'))) {
                 foreach (DB::table(config('queue.failed.table', 'failed_jobs'))
                     ->orderByDesc('failed_at')
-                    ->limit(10)
+                    ->limit(20)
                     ->get(['failed_at']) as $row) {
-                    $events[] = $this->event('Queue job failed', $row->failed_at, 'A queued job failed.', 'critical');
+                    $events[] = $this->event(
+                        'Queue job failed',
+                        $row->failed_at,
+                        'A queued job failed. Source: failed_jobs; no Activity Log entry exists.',
+                        'critical',
+                        'failed_jobs'
+                    );
                 }
             }
 
@@ -362,29 +387,115 @@ class SystemIntegrityData
                     ->where('provider', 'paymongo')
                     ->where('error', 'Amount/currency mismatch')
                     ->orderByDesc('created_at')
-                    ->limit(10)
+                    ->limit(20)
                     ->get(['created_at']) as $row) {
-                    $events[] = $this->event('PayMongo mismatch', $row->created_at, 'A payment amount or currency did not match.', 'critical');
+                    $events[] = $this->event(
+                        'PayMongo mismatch',
+                        $row->created_at,
+                        'A payment amount or currency did not match. Source: payment_webhook_events; no Activity Log entry exists.',
+                        'critical',
+                        'payment_webhook_events'
+                    );
                 }
             }
 
-            foreach (DB::table('users')
-                ->whereIn('role', self::PRIVILEGED_ROLES)
-                ->whereNotNull('locked_at')
-                ->orderByDesc('locked_at')
-                ->limit(10)
-                ->get(['role', 'locked_at']) as $row) {
+            foreach (DB::table('activity_logs')
+                ->where('action', 'user_access.account_lock.success')
+                ->where('subject_type', 'User')
+                ->orderByDesc('created_at')
+                ->limit(20)
+                ->get(['id', 'created_at']) as $row) {
                 $events[] = $this->event(
-                    'Privileged account locked',
-                    $row->locked_at,
-                    ucfirst($row->role).' account is locked.',
-                    'warning'
+                    'Account lock recorded',
+                    $row->created_at,
+                    'An account lock was recorded. Source: Activity Logs.',
+                    'warning',
+                    'Activity Logs',
+                    (int) $row->id,
+                    'user_access.account_lock.success'
+                );
+            }
+
+            $activeDisabledUsers = User::query()
+                ->whereIn('role', self::PRIVILEGED_ROLES)
+                ->where('mfa_admin_disabled_until', '>', now())
+                ->orderByDesc('mfa_admin_disabled_until')
+                ->limit(20)
+                ->get(['user_id', 'role', 'updated_at']);
+            if ($activeDisabledUsers->isNotEmpty()) {
+                $userIds = $activeDisabledUsers->pluck('user_id')->map(fn ($id) => (string) $id)->all();
+                $disableLogs = DB::table('activity_logs')
+                    ->where('action', 'privileged_mfa.disabled')
+                    ->where('subject_type', 'User')
+                    ->whereIn('subject_id', $userIds)
+                    ->orderByDesc('created_at')
+                    ->limit(100)
+                    ->get(['id', 'subject_id', 'created_at'])
+                    ->groupBy('subject_id')
+                    ->map(fn ($logs) => $logs->first());
+
+                foreach ($activeDisabledUsers as $user) {
+                    $log = $disableLogs->get((string) $user->user_id);
+                    $events[] = $this->event(
+                        'Temporary MFA disable',
+                        $log?->created_at ?? $user->updated_at,
+                        ucfirst($user->role).' account has a temporary MFA disable.'
+                            .($log ? ' Source: Activity Logs.' : ' Source: MFA account settings; no Activity Log entry found.'),
+                        'warning',
+                        $log ? 'Activity Logs' : 'MFA account settings',
+                        $log ? (int) $log->id : null,
+                        $log ? 'privileged_mfa.disabled' : null
+                    );
+                }
+            }
+
+            foreach ($checks as $check) {
+                if ($check['status'] === 'problem' && $check['severity'] === 'warning'
+                    && ! in_array($check['name'], ['Failed login attempts', 'Locked privileged accounts'], true)) {
+                    $source = $check['name'] === 'Expired pending QR bookings'
+                        ? 'bookings table; no Activity Log entry is created for this state.'
+                        : 'account state; no Activity Log entry is created for this state.';
+                    $events[] = $this->event(
+                        $check['name'],
+                        now(),
+                        $check['message'].' Count: '.number_format((int) $check['count']).' Source: '.$source,
+                        'warning',
+                        $source
+                    );
+                } elseif ($check['status'] === 'unavailable') {
+                    $events[] = $this->event(
+                        'Check unavailable',
+                        now(),
+                        'Could not check '.$check['name'].'.',
+                        'warning',
+                        'System check'
+                    );
+                }
+            }
+
+            if (! $traffic['available']) {
+                $events[] = $this->event(
+                    'Traffic stats unavailable',
+                    now(),
+                    'The configured cache store cannot provide shared traffic counters.',
+                    'warning',
+                    'Traffic cache'
+                );
+            }
+
+            if (! $traffic['errors_24h']['available']) {
+                $events[] = $this->event(
+                    '24-hour response errors unavailable',
+                    now(),
+                    'No traffic recording start time is available yet.',
+                    'warning',
+                    'Traffic cache'
                 );
             }
 
             usort($events, static fn (array $a, array $b): int => $b['timestamp'] <=> $a['timestamp']);
 
-            return array_slice($events, 0, 10);
+            return array_slice($events, 0, 20);
         });
 
         return $result['available']
@@ -392,7 +503,15 @@ class SystemIntegrityData
             : ['available' => false, 'items' => []];
     }
 
-    private function event(string $type, mixed $timestamp, string $note, string $severity): array
+    private function event(
+        string $type,
+        mixed $timestamp,
+        string $note,
+        string $severity,
+        string $source,
+        ?int $activityLogId = null,
+        ?string $activityLogAction = null,
+    ): array
     {
         $date = Carbon::parse($timestamp);
 
@@ -402,48 +521,10 @@ class SystemIntegrityData
             'relative_time' => $date->diffForHumans(),
             'note' => $note,
             'severity' => $severity,
+            'source' => $source,
+            'activity_log_id' => $activityLogId,
+            'activity_log_action' => $activityLogAction,
         ];
-    }
-
-    private function warnings(array $temporaryDisables, array $traffic, array $checks): array
-    {
-        $items = [];
-        foreach ($temporaryDisables as $role => $disable) {
-            $items[] = [
-                'type' => 'Temporary MFA disable',
-                'note' => ucfirst($role).' account(s): '.(int) $disable['count']
-                    .' temporarily authorized disable(s); latest expiry '
-                    .Carbon::parse($disable['latest_until'])->format('M j, Y g:i A').'.',
-            ];
-        }
-
-        foreach ($checks as $check) {
-            if ($check['status'] === 'problem' && $check['severity'] === 'warning') {
-                $items[] = [
-                    'type' => $check['name'],
-                    'note' => $check['message'].' Count: '.number_format((int) $check['count']).'.',
-                ];
-            } elseif ($check['status'] === 'unavailable') {
-                $items[] = [
-                    'type' => 'Check unavailable',
-                    'note' => 'Could not check '.$check['name'].'.',
-                ];
-            }
-        }
-
-        if (! $traffic['available']) {
-            $items[] = [
-                'type' => 'Traffic stats unavailable',
-                'note' => 'The configured cache store cannot provide shared traffic counters.',
-            ];
-        } elseif (! $traffic['errors_24h']['available']) {
-            $items[] = [
-                'type' => '24-hour response errors',
-                'note' => 'The traffic recorder retains about two hours, so a 24-hour total is unavailable.',
-            ];
-        }
-
-        return $items;
     }
 
     private function mfaCheck(): array
