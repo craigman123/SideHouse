@@ -211,7 +211,7 @@
     gap: var(--s4);
     padding: var(--coupon-pad-top) var(--s4) var(--coupon-pad-bottom);
     flex: 0 1 464px;
-    max-width: 350px;
+    max-width: 400px;
     border: 0;
     border-radius: 0;
     background: transparent;
@@ -257,7 +257,7 @@
 .membership-card--card {
     min-height: 176px;
     flex: 1 1 560px;
-    max-width: 400px;
+    max-width: 500px;
 }
 
 .membership-card--card::before {
