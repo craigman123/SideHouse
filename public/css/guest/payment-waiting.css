@@ -359,6 +359,7 @@
 .wt-cancel-actions {
     display: flex;
     flex-direction: row-reverse;
+    justify-content: center;
     gap: 10px;
 }
 
