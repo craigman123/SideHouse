@@ -21,7 +21,7 @@ Money-related items (5, 9, 11) need a review pass before production. Item 7 is c
 - Shown on the bookings calendar.
 
 ## 4. Shared: Text alignment on tables
-- All tables in the app.
+- All tables in the app.git 
 - Headers centered, cells centered too.
 
 ## 5. Owner and Admin: Giveaway card and coupon
