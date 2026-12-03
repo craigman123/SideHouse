@@ -29,14 +29,39 @@ class AdminSystemIntegrityTest extends TestCase
 
     public function test_admin_can_view_the_integrity_page_but_other_roles_cannot_and_owner_overview_is_unchanged(): void
     {
+        config(['cache.default' => 'database']);
+        Cache::flush();
+
         $admin = $this->user('admin', ['mfa_enabled' => true, 'mfa_secret' => 'encrypted-test-secret']);
         $response = $this->signIn($admin)->get('/dashboard')->assertOk();
         $response->assertSee('Overview')
             ->assertSee('Security')
             ->assertSee('System health')
             ->assertSee('Updated at')
-            ->assertSee('Refresh')
+            ->assertSee('aria-label="Refresh"', false)
+            ->assertSee('title="Refresh"', false)
+            ->assertSee('refresh=1', false)
+            ->assertSee('data-icon="refresh"', false)
+            ->assertSee('data-icon="gauge"', false)
+            ->assertSee('data-icon="trending-up"', false)
+            ->assertSee('data-icon="alert"', false)
+            ->assertSee('data-icon="people"', false)
+            ->assertSee('data-icon="clock"', false)
+            ->assertSee('data-icon="bar-chart"', false)
+            ->assertSee('data-icon="pie"', false)
+            ->assertSee('data-icon="shield"', false)
+            ->assertSee('data-icon="database"', false)
+            ->assertSee('data-icon="hourglass"', false)
+            ->assertSee('Mean response · 5 min')
+            ->assertDontSee('>Refresh</a>', false)
+            ->assertDontSee('<script src="https://', false)
+            ->assertDontSee('<link rel="stylesheet" href="https://', false)
             ->assertDontSee('Total Income');
+
+        $styles = file_get_contents(public_path('css/admin/system-integrity.css'));
+        $this->assertIsString($styles);
+        $this->assertStringContainsString('@media (prefers-reduced-motion: reduce)', $styles);
+        $this->assertStringContainsString('animation: none !important', $styles);
 
         foreach (['staff', 'user'] as $role) {
             $user = $this->user($role);
@@ -71,6 +96,9 @@ class AdminSystemIntegrityTest extends TestCase
             ->assertSee('Staff 1')
             ->assertSee('Temporary MFA disable')
             ->assertDontSee('hidden-admin@example.test');
+        $response->assertSee('class="system-integrity-severity"', false)
+            ->assertSee('data-icon="alert"', false)
+            ->assertSee('Critical');
     }
 
     public function test_failed_login_check_is_clear_at_ten_and_warns_above_ten(): void

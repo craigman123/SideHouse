@@ -71,6 +71,18 @@ class SystemIntegrityTrafficRecorderTest extends TestCase
         $this->assertNull(Cache::get('system-integrity:traffic:since'));
     }
 
+    public function test_web_requests_increment_integrity_traffic_counters(): void
+    {
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.10'])->get('/login');
+
+        $minute = (int) floor(microtime(true) / 60);
+        $this->assertNotNull(Cache::get('system-integrity:traffic:since'));
+        $this->assertGreaterThan(
+            0,
+            Cache::get("system-integrity:traffic:{$minute}:method:GET", 0)
+        );
+    }
+
     public function test_cache_failure_never_breaks_the_response(): void
     {
         Cache::shouldReceive('add')->andThrow(new RuntimeException('Cache error must not escape.'));
