@@ -40,6 +40,10 @@
     min-width: 180px;
 }
 
+.system-integrity-summary-state > .icon-chip {
+    margin-inline-start: auto;
+}
+
 .system-integrity-status-mark {
     width: 14px;
     height: 14px;
@@ -118,26 +122,60 @@
 }
 
 .system-integrity-refresh {
-    display: inline-flex;
-    min-height: 44px;
+    display: inline-grid;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
     align-items: center;
     justify-content: center;
-    padding-inline: var(--s4);
-    border: 1px solid var(--brand);
-    border-radius: var(--r-pill);
-    color: var(--text);
-    font-weight: var(--font-weight-button);
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-md);
+    color: var(--brand);
     text-decoration: none;
-    transition: background-color 150ms ease, border-color 150ms ease;
 }
 
-.system-integrity-refresh:hover {
-    background: color-mix(in srgb, var(--brand) 12%, transparent);
+.system-integrity-refresh .icon-chip {
+    pointer-events: none;
 }
 
 .system-integrity-refresh:focus-visible {
     outline: 2px solid var(--brand);
     outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .system-integrity-refresh:not(.is-loading):hover .icon-chip svg,
+    .system-integrity-refresh:not(.is-loading):focus-visible .icon-chip svg {
+        animation: system-integrity-refresh-turn 450ms ease;
+    }
+
+    .system-integrity-refresh.is-loading .icon-chip svg {
+        animation: system-integrity-refresh-turn 900ms linear infinite;
+    }
+}
+
+@keyframes system-integrity-refresh-turn {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .system-integrity-refresh .icon-chip {
+        transition: background-color 150ms ease, opacity 150ms ease;
+        background: color-mix(in srgb, var(--brand) 14%, transparent);
+    }
+
+    .system-integrity-refresh:hover .icon-chip,
+    .system-integrity-refresh:focus-visible .icon-chip {
+        background: color-mix(in srgb, var(--brand) 22%, transparent);
+        opacity: 0.9;
+    }
+
+    .system-integrity-refresh .icon-chip svg {
+        animation: none !important;
+    }
 }
 
 .system-integrity-kpis {
@@ -152,6 +190,24 @@
     flex-direction: column;
     justify-content: center;
     padding: var(--s4);
+}
+
+.system-integrity-kpi-heading,
+.system-integrity-method-heading,
+.system-integrity-panel-title,
+.system-integrity-subheading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s2);
+}
+
+.system-integrity-kpi-heading {
+    margin-bottom: var(--s1);
+}
+
+.system-integrity-kpi-heading .system-integrity-eyebrow {
+    margin: 0;
 }
 
 .system-integrity-kpi > strong {
@@ -243,11 +299,15 @@
     box-shadow: none;
 }
 
-.system-integrity-method > span:first-child {
+.system-integrity-method-heading > span {
     color: var(--text-muted);
     font-size: 0.75rem;
     font-weight: var(--font-weight-button);
     letter-spacing: 0.05em;
+}
+
+.system-integrity-method-heading .icon-chip {
+    color: var(--brand);
 }
 
 .system-integrity-method strong {
@@ -276,6 +336,22 @@
     border-top: 1px solid var(--border);
 }
 
+.system-integrity-panel-title {
+    justify-content: flex-start;
+}
+
+.system-integrity-panel-title > .icon-chip {
+    margin-inline-start: var(--s2);
+}
+
+.system-integrity-subheading {
+    justify-content: flex-start;
+}
+
+.system-integrity-subheading .icon-chip {
+    color: var(--brand);
+}
+
 .system-integrity-status-shares h3,
 .system-integrity-sparkline-heading h3 {
     margin: 0;
@@ -283,7 +359,7 @@
     font-weight: var(--font-weight-button);
 }
 
-.system-integrity-status-shares > div {
+.system-integrity-status-shares > .system-integrity-status-share {
     display: flex;
     justify-content: space-between;
     gap: var(--s3);
@@ -421,7 +497,10 @@
 }
 
 .system-integrity-severity {
+    display: inline-flex;
     flex: 0 0 auto;
+    align-items: center;
+    gap: var(--s1);
     padding: var(--s1) var(--s2);
     border: 1px solid currentColor;
     border-radius: var(--r-pill);
@@ -429,6 +508,11 @@
     font-size: 0.65rem;
     font-weight: var(--font-weight-button);
     text-transform: uppercase;
+}
+
+.system-integrity-severity .icon-chip {
+    color: currentColor;
+    background: color-mix(in srgb, currentColor 14%, transparent);
 }
 
 .system-integrity-check--critical .system-integrity-severity {
