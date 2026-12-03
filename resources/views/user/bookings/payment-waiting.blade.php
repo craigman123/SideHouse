@@ -41,7 +41,7 @@
         data-initial-status="{{ $booking->status }}"
         data-expires-at="{{ $booking->expires_at?->toIso8601String() }}"
         data-payment-method="{{ $booking->payment_method }}"
-        data-create-qr-url="{{ route('guest.book.payment.qrph') }}"
+        data-create-qr-url="{{ route('book.payment.qrph') }}"
         data-landing-url="{{ route('user.bookings.index') }}"
     >
         <a href="{{ $bookUrl }}?openBooking=1&amp;court_id={{ $booking->court_id }}" class="wt-back btn-ghost-danger" id="backToHome">&larr; Back to booking</a>
