@@ -45,7 +45,7 @@ Money-related items (5, 9, 11) need a review pass before production. Item 7 is c
 ## 7. Owner and Admin: Disable Membership Purchasing
 - CANCELLED by user. Do not build.
 
-## 8. Owner and Admin: Add Absolute and Minimal announcements
+## 8. Owner and Admin: Add Absolute and Minimal announcements ---- ✅
 - Two announcement types, audience: customers only.
 - Absolute: shown directly on the user overview (dashboard) in the empty space, and also listed in Announcements.
 - Minimal: only appears inside Announcements (not on the dashboard).
@@ -65,7 +65,7 @@ Money-related items (5, 9, 11) need a review pass before production. Item 7 is c
 - Launch categories: highest purchase, highest bookings, highest wins, longest playtime.
 - Rankings cover all time.
 
-## 10. User: Add User Ads
+## 10. User: Add User Ads ---- ✅
 - Same feature as the Absolute announcements in item 8 (not a separate system, no third-party ads).
 - Absolute announcements show on the user dashboard styled like ads.
 - Dashboard only. Owner and admin only can create and manage.
