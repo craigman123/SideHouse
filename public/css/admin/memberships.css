@@ -35,6 +35,98 @@
     gap: var(--s2);
 }
 
+.memberships-giveaway-mode-backdrop {
+    position: fixed;
+    z-index: 1190;
+    inset: 0;
+    background: color-mix(in srgb, var(--bg) 62%, transparent);
+}
+
+.memberships-giveaway-mode-backdrop[hidden] {
+    display: none;
+}
+
+.memberships-page--giveaway-mode .memberships-header,
+.memberships-page--giveaway-mode .memberships-grid {
+    position: relative;
+    z-index: 1191;
+}
+
+.memberships-giveaway-mode-panel {
+    position: fixed;
+    z-index: 1192;
+    top: var(--s4);
+    right: var(--s4);
+    display: grid;
+    width: min(360px, calc(100vw - var(--s5)));
+    gap: var(--s3);
+    padding: var(--s4);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+    color: var(--text);
+}
+
+.memberships-giveaway-mode-panel[hidden],
+.memberships-no-give-plans[hidden] {
+    display: none;
+}
+
+.memberships-giveaway-mode-count {
+    margin: 0;
+    font-weight: var(--font-weight-button);
+}
+
+.memberships-giveaway-mode-actions {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: var(--s2);
+}
+
+.memberships-page--giveaway-mode .membership-card:not(.membership-card--giveaway-selected) {
+    opacity: 0.48;
+    filter: grayscale(0.7);
+}
+
+.memberships-page--giveaway-mode .membership-card--giveaway-selected {
+    z-index: 2;
+    opacity: 1;
+    filter: none;
+    outline: 2px solid var(--info);
+    outline-offset: 3px;
+}
+
+.memberships-page--giveaway-mode .membership-card--card.membership-card--giveaway-selected {
+    box-shadow: 0 0 0 2px var(--info), 0 0 24px color-mix(in srgb, var(--info) 52%, transparent);
+}
+
+.memberships-page--giveaway-mode .membership-card--coupon.membership-card--giveaway-selected::before {
+    filter: drop-shadow(0 0 12px var(--brand));
+}
+
+.memberships-page--giveaway-mode .membership-card--coupon.membership-card--giveaway-selected {
+    outline-color: var(--brand);
+}
+
+.memberships-page--giveaway-mode .membership-card:focus-visible {
+    outline: 3px solid var(--brand-hover);
+    outline-offset: 4px;
+}
+
+.memberships-page--giveaway-mode .membership-card-details-trigger {
+    pointer-events: none;
+}
+
+.membership-card-giveaway-trigger[hidden] {
+    display: none !important;
+}
+
+.memberships-no-give-plans .memberships-button {
+    margin-left: var(--s2);
+}
+
 .memberships-filter-toggle {
     gap: var(--s2);
 }
@@ -881,6 +973,41 @@ html.owner-layout-shell .modal-overlay.membership-plan-confirm-modal {
     display: none !important;
 }
 
+.memberships-giveaway-selected-plans {
+    margin: 0 0 var(--s4);
+    padding: var(--s3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+}
+
+.memberships-giveaway-selected-plans h3 {
+    margin: 0 0 var(--s2);
+    color: var(--text);
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-button);
+}
+
+.memberships-giveaway-selected-plans ul,
+.memberships-giveaway-review-pairs {
+    display: grid;
+    max-height: 150px;
+    gap: var(--s1);
+    margin: 0;
+    padding-left: var(--s5);
+    overflow-y: auto;
+    color: var(--text-muted);
+}
+
+.memberships-giveaway-review-pairs {
+    max-height: 180px;
+    margin-top: var(--s2);
+}
+
+.memberships-giveaway-review-pairs[hidden] {
+    display: none;
+}
+
 html.admin-layout-shell .memberships-modal-box,
 html.owner-layout-shell .memberships-modal-box {
     width: min(100%, 720px);
@@ -1388,6 +1515,14 @@ html.owner-layout-shell .memberships-summary-box {
 }
 
 @media (max-width: 640px) {
+    .memberships-giveaway-mode-panel {
+        top: 0;
+        right: 0;
+        left: 0;
+        width: auto;
+        border-radius: 0 0 var(--r-lg) var(--r-lg);
+    }
+
     .memberships-giveaway-list-header {
         align-items: flex-start;
         flex-direction: column;

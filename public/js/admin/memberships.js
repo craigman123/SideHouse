@@ -62,6 +62,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const giveawaySummary = document.getElementById('membershipGiveawaySummary');
     const giveawayPreflight = document.getElementById('membershipGiveawayPreflight');
     const giveawayResult = document.getElementById('membershipGiveawayResult');
+    const giveawaySelectedPlanList = document.getElementById('membershipGiveawaySelectedPlanList');
+    const giveawaySelectedPlans = document.getElementById('membershipGiveawaySelectedPlans');
+    const giveawayReviewPairs = document.getElementById('membershipGiveawayReviewPairs');
     const giveawayReviewButton = document.getElementById('membershipGiveawayReview');
     const giveawayConfirmButton = document.getElementById('membershipGiveawayConfirm');
     const giveawayEditButton = document.getElementById('membershipGiveawayEdit');
@@ -77,6 +80,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const clearFiltersButton = document.getElementById('membershipFiltersClear');
     const noMatchesClearButton = document.getElementById('membershipNoMatchesClear');
     const noMatchesMessage = document.getElementById('membershipNoMatches');
+    const giveawayModeToggle = document.getElementById('membershipGiveawayModeToggle');
+    const giveawayModePanel = document.getElementById('membershipGiveawayModePanel');
+    const giveawayModeBackdrop = document.getElementById('membershipGiveawayModeBackdrop');
+    const giveawayModeCount = document.getElementById('membershipGiveawayModeCount');
+    const giveawayModeCancel = document.getElementById('membershipGiveawayModeCancel');
+    const giveawayModeConfirm = document.getElementById('membershipGiveawayModeConfirm');
+    const noGivePlansMessage = document.getElementById('membershipNoGivePlans');
+    const noGivePlansCancel = document.getElementById('membershipNoGivePlansCancel');
     const resultsCount = document.getElementById('membershipFilterResultsCount');
     const planGrid = document.querySelector('.memberships-grid');
 
@@ -102,6 +113,11 @@ document.addEventListener('DOMContentLoaded', () => {
     let originalPlanHasMembers = form.dataset.initialHasMembers === 'true';
     let activePlanTrigger = null;
     let activeGiveawayTrigger = null;
+    let activeGiveawayPlanIds = null;
+    let multiGiveawayActive = false;
+    let giveawayModeActive = false;
+    let restoreExpiredFilter = false;
+    let planFilterController = null;
     let giveawayToken = null;
     let giveawaySession = 0;
     let giveawayListLoaded = false;
@@ -110,6 +126,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const giveawayEmailStates = new WeakMap();
     const giveawayListCheckboxEmails = new WeakMap();
     const selectedGiveawayEmails = new Set();
+    const selectedGiveawayPlans = new Map();
 
     function showToast(message, type = 'success') {
         if (!toastContainer || !message) return;
@@ -203,13 +220,17 @@ document.addEventListener('DOMContentLoaded', () => {
         function applyFilters() {
             const today = manilaToday();
             const titleQuery = filterTitle.value.trim().toLocaleLowerCase();
+            const statusFilter = giveawayModeActive && filterStatus.value === 'expired'
+                ? 'all'
+                : filterStatus.value;
             const matchingCards = cards.filter((card) => {
                 if (filterType.value !== 'all' && card.dataset.type !== filterType.value) return false;
                 if (titleQuery && !(card.dataset.name || '').toLocaleLowerCase().includes(titleQuery)) return false;
 
-                if (filterStatus.value === 'expired') return isExpired(card, today);
-                if (filterStatus.value !== 'all') {
-                    return !isExpired(card, today) && card.dataset.status === filterStatus.value;
+                if (giveawayModeActive && isExpired(card, today)) return false;
+                if (statusFilter === 'expired') return isExpired(card, today);
+                if (statusFilter !== 'all') {
+                    return !isExpired(card, today) && card.dataset.status === statusFilter;
                 }
 
                 return true;
@@ -221,8 +242,10 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
             const hasMatches = matchingCards.length > 0;
+            const hasGiveablePlans = cards.some((card) => !isExpired(card, today));
             planGrid.hidden = !hasMatches;
-            noMatchesMessage.hidden = hasMatches;
+            noMatchesMessage.hidden = hasMatches || (giveawayModeActive && !hasGiveablePlans);
+            if (noGivePlansMessage) noGivePlansMessage.hidden = !giveawayModeActive || hasGiveablePlans;
             resultsCount.textContent = `${matchingCards.length} ${matchingCards.length === 1 ? 'plan' : 'plans'}`;
             updateActiveFilterCount();
         }
@@ -232,6 +255,7 @@ document.addEventListener('DOMContentLoaded', () => {
             filterStatus.value = 'all';
             filterTitle.value = '';
             sortSelect.value = 'newest';
+            if (giveawayModeActive) restoreExpiredFilter = false;
             applyFilters();
         }
 
@@ -246,7 +270,10 @@ document.addEventListener('DOMContentLoaded', () => {
             setFilterPanelOpen(filterPanel.hidden, filterPanel.hidden);
         });
         filterType.addEventListener('change', applyFilters);
-        filterStatus.addEventListener('change', applyFilters);
+        filterStatus.addEventListener('change', () => {
+            if (giveawayModeActive) restoreExpiredFilter = false;
+            applyFilters();
+        });
         filterTitle.addEventListener('input', applyFilters);
         sortSelect.addEventListener('change', applyFilters);
         clearFiltersButton.addEventListener('click', clearFilters);
@@ -256,6 +283,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (event.key === 'Escape' && !filterPanel.hidden) {
                 event.preventDefault();
                 setFilterPanelOpen(false, true);
+                event.stopImmediatePropagation();
             }
         });
         document.addEventListener('pointerdown', (event) => {
@@ -269,6 +297,139 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         updateActiveFilterCount();
+        return {
+            cards,
+            applyFilters,
+            isExpired,
+            manilaToday,
+        };
+    }
+
+    function updateGiveawayModeSelection() {
+        if (!giveawayModeCount || !giveawayModeConfirm) return;
+        const count = selectedGiveawayPlans.size;
+        giveawayModeCount.textContent = `${count} ${count === 1 ? 'plan' : 'plans'} selected`;
+        giveawayModeConfirm.disabled = count === 0;
+        selectedGiveawayPlans.forEach((card) => {
+            card.classList.add('membership-card--giveaway-selected');
+            card.setAttribute('aria-pressed', 'true');
+        });
+    }
+
+    function toggleGiveawayPlan(card) {
+        const planId = card.dataset.planId;
+        if (!planId) return;
+
+        if (selectedGiveawayPlans.has(planId)) {
+            selectedGiveawayPlans.delete(planId);
+            card.classList.remove('membership-card--giveaway-selected');
+            card.setAttribute('aria-pressed', 'false');
+        } else {
+            selectedGiveawayPlans.set(planId, card);
+            card.classList.add('membership-card--giveaway-selected');
+            card.setAttribute('aria-pressed', 'true');
+        }
+
+        updateGiveawayModeSelection();
+    }
+
+    function enterGiveawayMode() {
+        if (!giveawayModeToggle || !giveawayModePanel || !giveawayModeBackdrop || !planFilterController) return;
+
+        giveawayModeActive = true;
+        restoreExpiredFilter = filterStatus.value === 'expired';
+        if (restoreExpiredFilter) filterStatus.value = 'all';
+        const expiredOption = filterStatus.querySelector('option[value="expired"]');
+        if (expiredOption) expiredOption.disabled = true;
+
+        document.querySelector('.memberships-page')?.classList.add('memberships-page--giveaway-mode');
+        giveawayModeBackdrop.hidden = false;
+        giveawayModePanel.hidden = false;
+        giveawayModeToggle.setAttribute('aria-pressed', 'true');
+
+        planFilterController.cards.forEach((card) => {
+            const detailsTrigger = card.querySelector('.membership-card-details-trigger');
+            const giveTrigger = card.querySelector('.membership-card-giveaway-trigger');
+            card.setAttribute('role', 'button');
+            card.setAttribute('tabindex', '0');
+            card.setAttribute('aria-pressed', 'false');
+            card.setAttribute('aria-label', `Select plan ${card.dataset.name || ''}`);
+            if (detailsTrigger) {
+                detailsTrigger.disabled = true;
+                detailsTrigger.tabIndex = -1;
+                detailsTrigger.setAttribute('aria-hidden', 'true');
+            }
+            if (giveTrigger) giveTrigger.hidden = true;
+        });
+
+        planFilterController.applyFilters();
+        updateGiveawayModeSelection();
+        giveawayModeCancel?.focus();
+    }
+
+    function exitGiveawayMode(restoreFocus = true) {
+        if (!giveawayModeActive) return;
+        giveawayModeActive = false;
+        document.querySelector('.memberships-page')?.classList.remove('memberships-page--giveaway-mode');
+        if (giveawayModeBackdrop) giveawayModeBackdrop.hidden = true;
+        if (giveawayModePanel) giveawayModePanel.hidden = true;
+        giveawayModeToggle?.setAttribute('aria-pressed', 'false');
+
+        const expiredOption = filterStatus?.querySelector('option[value="expired"]');
+        if (expiredOption) expiredOption.disabled = false;
+        if (restoreExpiredFilter && filterStatus?.value === 'all') filterStatus.value = 'expired';
+        restoreExpiredFilter = false;
+
+        planFilterController?.cards.forEach((card) => {
+            card.classList.remove('membership-card--giveaway-selected');
+            card.removeAttribute('role');
+            card.removeAttribute('tabindex');
+            card.removeAttribute('aria-pressed');
+            card.removeAttribute('aria-label');
+            const detailsTrigger = card.querySelector('.membership-card-details-trigger');
+            const giveTrigger = card.querySelector('.membership-card-giveaway-trigger');
+            if (detailsTrigger) {
+                detailsTrigger.disabled = false;
+                detailsTrigger.removeAttribute('tabindex');
+                detailsTrigger.removeAttribute('aria-hidden');
+            }
+            if (giveTrigger) giveTrigger.hidden = false;
+        });
+        selectedGiveawayPlans.clear();
+        planFilterController?.applyFilters();
+        updateGiveawayModeSelection();
+        if (restoreFocus && giveawayModeToggle && !giveawayModeToggle.disabled) giveawayModeToggle.focus();
+    }
+
+    function initializeGiveawayMode() {
+        if (!giveawayModeToggle || !planGrid || !planFilterController) return;
+
+        planFilterController.cards.forEach((card) => {
+            card.addEventListener('click', (event) => {
+                if (!giveawayModeActive || event.target.closest('button')) return;
+                toggleGiveawayPlan(card);
+            });
+            card.addEventListener('keydown', (event) => {
+                if (!giveawayModeActive || event.target !== card) return;
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    toggleGiveawayPlan(card);
+                }
+            });
+        });
+
+        giveawayModeToggle.addEventListener('click', () => {
+            if (giveawayModeActive) exitGiveawayMode();
+            else enterGiveawayMode();
+        });
+        giveawayModeCancel?.addEventListener('click', () => exitGiveawayMode());
+        noGivePlansCancel?.addEventListener('click', () => exitGiveawayMode());
+        giveawayModeConfirm?.addEventListener('click', () => {
+            if (!selectedGiveawayPlans.size) return;
+            const selectedCards = Array.from(selectedGiveawayPlans.values());
+            giveawayModePanel.hidden = true;
+            openGiveawayModal(giveawayModeConfirm, Array.from(selectedGiveawayPlans.keys()), selectedCards);
+        });
     }
 
     function configureDiscountValue() {
@@ -986,9 +1147,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     initializeGiveawayEmailRow(giveawayEmailList.querySelector('[data-giveaway-email-row]'));
 
-    function openGiveawayModal(trigger) {
+    function openGiveawayModal(trigger, planIds = null, planCards = []) {
         giveawaySession++;
         activeGiveawayTrigger = trigger;
+        multiGiveawayActive = Array.isArray(planIds) && planIds.length > 0;
+        activeGiveawayPlanIds = multiGiveawayActive ? planIds : null;
         giveawayToken = null;
         giveawayForm.reset();
         resetGiveawayList();
@@ -1012,8 +1175,24 @@ document.addEventListener('DOMContentLoaded', () => {
         giveawayCancelButton.textContent = 'Cancel';
         updateGiveawayRecipientMode();
         validateGiveawayEmailDuplicates();
-        const itemLabel = trigger.dataset.planType === 'coupon' ? 'coupon' : 'card';
-        document.getElementById('membershipGiveawayTitle').textContent = `Give ${trigger.dataset.cardName} ${itemLabel}`;
+        while (giveawaySelectedPlans?.firstChild) giveawaySelectedPlans.removeChild(giveawaySelectedPlans.firstChild);
+        if (giveawayReviewPairs) {
+            giveawayReviewPairs.hidden = true;
+            while (giveawayReviewPairs.firstChild) giveawayReviewPairs.removeChild(giveawayReviewPairs.firstChild);
+        }
+        if (multiGiveawayActive) {
+            planCards.forEach((card) => {
+                const item = document.createElement('li');
+                item.textContent = card.dataset.name || '';
+                giveawaySelectedPlans?.appendChild(item);
+            });
+            if (giveawaySelectedPlanList) giveawaySelectedPlanList.hidden = false;
+            document.getElementById('membershipGiveawayTitle').textContent = `Give ${planIds.length} ${planIds.length === 1 ? 'plan' : 'plans'}`;
+        } else {
+            if (giveawaySelectedPlanList) giveawaySelectedPlanList.hidden = true;
+            const itemLabel = trigger.dataset.planType === 'coupon' ? 'coupon' : 'card';
+            document.getElementById('membershipGiveawayTitle').textContent = `Give ${trigger.dataset.cardName} ${itemLabel}`;
+        }
 
         if (!activeModal) {
             previousBodyOverflow = document.body.style.overflow;
@@ -1030,17 +1209,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function closeGiveawayModal() {
         if (activeModal !== giveawayModal) return;
+        const wasMultiGiveaway = multiGiveawayActive;
         giveawaySession++;
         if (giveawayListController) giveawayListController.abort();
         giveawayListController = null;
         giveawayEmailInputs().forEach((input) => closeGiveawaySuggestions(input.closest('[data-giveaway-email-row]')));
         setModalVisible(giveawayModal, false);
         activeModal = null;
+        if (wasMultiGiveaway && giveawayModeActive && giveawayModePanel) giveawayModePanel.hidden = false;
         document.body.style.overflow = previousBodyOverflow;
-        if (activeGiveawayTrigger instanceof HTMLElement && activeGiveawayTrigger.isConnected) {
-            activeGiveawayTrigger.focus();
-        }
+        const focusTarget = wasMultiGiveaway
+            ? (giveawayModeActive ? giveawayModeConfirm : giveawayModeToggle)
+            : activeGiveawayTrigger;
+        if (focusTarget instanceof HTMLElement && focusTarget.isConnected && !focusTarget.hidden) focusTarget.focus();
         activeGiveawayTrigger = null;
+        activeGiveawayPlanIds = null;
+        multiGiveawayActive = false;
         giveawayToken = null;
     }
 
@@ -1087,7 +1271,17 @@ document.addEventListener('DOMContentLoaded', () => {
         giveawayReviewButton.setAttribute('aria-busy', 'true');
 
         try {
-            const response = await fetch(activeGiveawayTrigger.dataset.giveawayPreviewUrl, {
+            const previewUrl = multiGiveawayActive
+                ? giveawayForm.dataset.multiPreviewUrl
+                : activeGiveawayTrigger.dataset.giveawayPreviewUrl;
+            const requestBody = {
+                mode: giveawayMode.value,
+                emails,
+                expires_at: giveawayExpiry.value || null,
+            };
+            if (multiGiveawayActive) requestBody.plan_ids = activeGiveawayPlanIds;
+
+            const response = await fetch(previewUrl, {
                 method: 'POST',
                 headers: {
                     'Accept': 'application/json',
@@ -1095,11 +1289,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     'X-CSRF-TOKEN': giveawayForm.querySelector('input[name="_token"]').value,
                 },
                 credentials: 'same-origin',
-                body: JSON.stringify({
-                    mode: giveawayMode.value,
-                    emails,
-                    expires_at: giveawayExpiry.value || null,
-                }),
+                body: JSON.stringify(requestBody),
             });
             const data = await response.json();
             if (session !== giveawaySession) return;
@@ -1115,8 +1305,24 @@ document.addEventListener('DOMContentLoaded', () => {
             const recipientLabel = giveawayMode.value === 'all'
                 ? `${data.recipient_count} customers`
                 : `${data.recipient_count} entered email addresses`;
-            const itemLabel = data.plan_type === 'coupon' ? 'coupon' : 'card';
-            giveawaySummary.textContent = `Give ${data.card.name} ${itemLabel} to ${recipientLabel}? Expiry: ${formatDate(data.expires_at)}.`;
+            if (giveawayReviewPairs) {
+                giveawayReviewPairs.hidden = !multiGiveawayActive;
+                while (giveawayReviewPairs.firstChild) giveawayReviewPairs.removeChild(giveawayReviewPairs.firstChild);
+            }
+            if (multiGiveawayActive) {
+                giveawaySummary.textContent = `${data.total_grants} of ${data.requested_grants} plan/recipient pairs are eligible for ${recipientLabel}.`;
+                (data.review_items || []).forEach((reviewItem) => {
+                    const item = document.createElement('li');
+                    const outcome = reviewItem.status === 'grant'
+                        ? 'Will give'
+                        : `Skipped${reviewItem.reason ? `: ${skipReasonSummary({ [reviewItem.reason]: 1 })}` : ''}`;
+                    item.textContent = `${reviewItem.plan_name} — ${reviewItem.recipient_name}: ${outcome}`;
+                    giveawayReviewPairs?.appendChild(item);
+                });
+            } else {
+                const itemLabel = data.plan_type === 'coupon' ? 'coupon' : 'card';
+                giveawaySummary.textContent = `Give ${data.card.name} ${itemLabel} to ${recipientLabel}? Expiry: ${formatDate(data.expires_at)}.`;
+            }
             const preflightSkips = skipReasonSummary(data.preflight_skipped);
             giveawayPreflight.textContent = preflightSkips
                 ? `Some recipients will be skipped: ${preflightSkips}.`
@@ -1146,6 +1352,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function confirmGiveaway() {
         if (!giveawayToken || !activeGiveawayTrigger) return;
         const session = giveawaySession;
+        const isMultiGiveaway = multiGiveawayActive;
         let completed = false;
         giveawayError.hidden = true;
         giveawayError.textContent = '';
@@ -1156,7 +1363,10 @@ document.addEventListener('DOMContentLoaded', () => {
         giveawayEditButton.disabled = true;
 
         try {
-            const response = await fetch(activeGiveawayTrigger.dataset.giveawayUrl, {
+            const giveUrl = isMultiGiveaway
+                ? giveawayForm.dataset.multiGiveUrl
+                : activeGiveawayTrigger.dataset.giveawayUrl;
+            const response = await fetch(giveUrl, {
                 method: 'POST',
                 headers: {
                     'Accept': 'application/json',
@@ -1187,6 +1397,7 @@ document.addEventListener('DOMContentLoaded', () => {
             giveawayCancelButton.focus();
             giveawayToken = null;
             completed = true;
+            if (isMultiGiveaway) exitGiveawayMode(false);
         } catch {
             if (session === giveawaySession) {
                 giveawayError.textContent = 'Unable to confirm this giveaway. Check your connection and try again.';
@@ -1511,10 +1722,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     openButton.addEventListener('click', openCreateForm);
-    initializePlanFilters();
+    planFilterController = initializePlanFilters();
+    initializeGiveawayMode();
     document.querySelectorAll('.membership-card').forEach((trigger) => {
         trigger.querySelector('.membership-card-details-trigger')
-            ?.addEventListener('click', () => openPlanDetails(trigger));
+            ?.addEventListener('click', () => {
+                if (!giveawayModeActive) openPlanDetails(trigger);
+            });
     });
     document.querySelectorAll('.membership-card-giveaway-trigger').forEach((trigger) => {
         trigger.addEventListener('click', () => openGiveawayModal(trigger));
@@ -1608,6 +1822,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (activeConfirmationModal && event.key === 'Escape') {
             event.preventDefault();
             closePlanConfirmation();
+            return;
+        }
+
+        if (!activeModal && giveawayModeActive && event.key === 'Escape') {
+            event.preventDefault();
+            exitGiveawayMode();
             return;
         }
 
