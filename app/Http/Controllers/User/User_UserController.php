@@ -9,12 +9,14 @@ use App\Models\BusinessSetting;
 use App\Models\Court;
 use App\Models\CourtBlock;
 use App\Models\CourtClosure;
+use App\Models\CustomerCoupon;
 use App\Models\CreditWallet;
 use App\Models\Equipment;
 use App\Models\Membership;
 use App\Models\PaymentReference as PaymentReferenceModel;
 use App\Services\CreditService;
 use App\Services\BookingAvailabilityService;
+use App\Services\CouponRedemptionService;
 use App\Services\LumiSuggestionService;
 use App\Support\ActivityLogger;
 use App\Support\BookingHours;
@@ -22,6 +24,7 @@ use App\Support\GuardSessionState;
 use App\Support\PaymentWindows;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -93,6 +96,19 @@ class User_UserController extends Controller
             'total'    => (int) $creditWallet->given_balance + (int) $creditWallet->reserved_balance,
         ] : null;
 
+        $couponsEnabled = (bool) config('coupons.enabled');
+        $availableCoupons = collect();
+        if ($couponsEnabled) {
+            $availableCoupons = CustomerCoupon::query()
+                ->with('plan')
+                ->where('user_id', auth()->id())
+                ->where('status', CustomerCoupon::STATUS_AVAILABLE)
+                ->whereDate('expires_at', '>=', Carbon::now('Asia/Manila')->toDateString())
+                ->orderBy('expires_at')
+                ->orderBy('id')
+                ->get();
+        }
+
         $deepLink = $this->bookingDeepLink($request, $courts);
         if ($request->query('source') === 'lumi') {
             $request->session()->put(GuardSessionState::key('lumi_suggestions_seen'), true);
@@ -114,6 +130,8 @@ class User_UserController extends Controller
             'peakAdjustmentType'  => $settings->hasPeakPricing() ? $settings->peak_adjustment_type : null,
             'peakAdjustmentValue' => $settings->hasPeakPricing() ? $settings->peak_adjustment_value : null,
             'creditBalance'       => $creditBalance,
+            'couponsEnabled'      => $couponsEnabled,
+            'availableCoupons'    => $availableCoupons,
             'deepLink'            => $deepLink,
         ]);
     }
@@ -370,18 +388,24 @@ class User_UserController extends Controller
     }
 
     /**
-     * Creates one Booking per distinct calendar date the user selected,
-     * all sharing a single PaymentReference. Credits are applied when the
-     * user checks "Use my credits" — the server recomputes the split from
-     * the wallet (never trusting browser-sent amounts), holds/debits the
-     * wallet inside the same DB transaction as the booking rows, and
-     * returns status='paid' when credits cover the full total so the JS
-     * can redirect straight to the receipt page.
-     *
-     * See GuestBookingController::store()'s docblock — this is the same
-     * fix, applied to the signed-in flow.
+     * Computes a display-only quote with the same validation and pricing path
+     * as checkout, without creating bookings, payment references, or holds.
      */
-    public function storeBooking(Request $request)
+    public function quoteBooking(Request $request): JsonResponse
+    {
+        return $this->processBookingRequest($request, true);
+    }
+
+    /**
+     * Creates the selected-date bookings and payment reference in one
+     * transaction, recomputing the credit split and selected discount.
+     */
+    public function storeBooking(Request $request): JsonResponse
+    {
+        return $this->processBookingRequest($request, false);
+    }
+
+    private function processBookingRequest(Request $request, bool $quoteOnly): JsonResponse
     {
         $validated = $request->validate([
             'court_id'          => ['required', 'integer', 'exists:courts,id'],
@@ -390,18 +414,28 @@ class User_UserController extends Controller
             'slots'             => ['required', 'array', 'min:1', 'max:60'],
             'slots.*'           => ['required', 'date_format:Y-m-d H:i', 'distinct'],
             'payment_method'    => ['nullable', 'in:qrph'],
-            'contact_number'    => ['required', 'string', 'max:30', 'regex:/^[0-9+\-\s()]{7,30}$/'],
+            'contact_number'    => $quoteOnly
+                ? ['nullable', 'string', 'max:30', 'regex:/^[0-9+\-\s()]{7,30}$/']
+                : ['required', 'string', 'max:30', 'regex:/^[0-9+\-\s()]{7,30}$/'],
             // use_credit: 1/0 from the browser. The server recomputes the
             // actual split — this is only the user's intent toggle.
             'use_credit'        => ['nullable', 'boolean'],
             // idempotency_token: a random key the browser generates once
             // per checkout session. Used to deduplicate double-submits
             // the same way the guest flow does.
-            'idempotency_token' => ['required', 'string', 'min:32', 'max:128'],
+            'idempotency_token' => $quoteOnly
+                ? ['nullable', 'string', 'min:32', 'max:128']
+                : ['required', 'string', 'min:32', 'max:128'],
             'equipment'            => ['array'],
             'equipment.*.id'       => ['required_with:equipment', 'integer', 'exists:equipment,id'],
             'equipment.*.quantity' => ['required_with:equipment', 'integer', 'min:1', 'max:20'],
+            'customer_coupon_id'   => ['nullable', 'integer'],
         ]);
+
+        $couponId = isset($validated['customer_coupon_id']) ? (int) $validated['customer_coupon_id'] : null;
+        if ($couponId !== null && ! config('coupons.enabled')) {
+            return response()->json(['message' => 'Coupons are not currently available.'], 422);
+        }
 
         $court = Court::findOrFail($validated['court_id']);
         $user  = auth()->user();
@@ -469,6 +503,15 @@ class User_UserController extends Controller
         }
         ksort($groups);
 
+        if ($couponId !== null) {
+            if ($openPlay) {
+                return response()->json(['message' => 'Coupons cannot be used for open play.'], 422);
+            }
+            if (count($groups) !== 1) {
+                return response()->json(['message' => 'Coupons can only be used for a single-date checkout.'], 422);
+            }
+        }
+
         // Same formula as GuestBookingController::resolveSlotGroups() —
         // derived from the admin-configured min/max duration rather than
         // a fixed 1–3hr range, so the two flows agree on what's bookable.
@@ -522,14 +565,20 @@ class User_UserController extends Controller
                     * ($stepMinutes / 60) * (1 - $discountPercent / 100), 2
             );
         };
-        $totalSlotCount = count($slotWindows);
+        $slotBaseAmountFor = function (Carbon $start) use ($court, $settings, $stepMinutes) {
+            return round(
+                $settings->applyPeakAdjustment($court->hourly_rate, $start->hour)
+                    * ($stepMinutes / 60),
+                2
+            );
+        };
 
         $expiresAt = now()->addMinutes(PaymentWindows::BOOKING_EXPIRY_MINUTES);
 
         try {
             $result = DB::transaction(function () use (
                 $validated, $court, $user, $groups, $slotWindows, $slotAmountFor,
-                $discountPercent, $expiresAt
+                $slotBaseAmountFor, $discountPercent, $expiresAt, $couponId, $quoteOnly
             ) {
                 // See GuestBookingController::store() for why this lock
                 // is needed (closes the double-booking race between the
@@ -540,11 +589,13 @@ class User_UserController extends Controller
                 // (e.g. a double-click or a network retry), return the
                 // original bookings without creating duplicates or debiting
                 // credits again. Same pattern as the guest flow.
-                $checkoutKey = hash('sha256', $validated['idempotency_token']);
-                $existingReference = PaymentReferenceModel::query()
-                    ->where('credit_checkout_key', $checkoutKey)
-                    ->lockForUpdate()
-                    ->first();
+                $checkoutKey = $quoteOnly ? null : hash('sha256', $validated['idempotency_token']);
+                $existingReference = $checkoutKey === null
+                    ? null
+                    : PaymentReferenceModel::query()
+                        ->where('credit_checkout_key', $checkoutKey)
+                        ->lockForUpdate()
+                        ->first();
                 if ($existingReference) {
                     $existingBookings = Booking::where('payment_reference_id', $existingReference->id)
                         ->orderBy('date')
@@ -570,6 +621,24 @@ class User_UserController extends Controller
                     $openPlay = CourtBlock::query()->whereKey($openPlay->id)->lockForUpdate()->first();
                     if (! $openPlay || ! $openPlayAvailability->selectionMatchesEvent($openPlay, (int) $court->id, $slotWindows)) {
                         throw new \RuntimeException('This open play changed while you were booking. Please refresh and try again.');
+                    }
+                }
+
+                $customerCoupon = null;
+                if ($couponId !== null) {
+                    $today = Carbon::now('Asia/Manila')->toDateString();
+                    $customerCoupon = CustomerCoupon::query()
+                        ->whereKey($couponId)
+                        ->where('user_id', $user->user_id)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (
+                        ! $customerCoupon
+                        || $customerCoupon->status !== CustomerCoupon::STATUS_AVAILABLE
+                        || $customerCoupon->expires_at->toDateString() < $today
+                    ) {
+                        throw new \RuntimeException('This coupon is no longer available. Choose another coupon or remove it.');
                     }
                 }
 
@@ -645,6 +714,37 @@ class User_UserController extends Controller
                 $courtAmount = $openPlay
                     ? (float) $openPlay->price_per_player
                     : collect($groups)->flatten(1)->sum(fn ($window) => $slotAmountFor($window[0]));
+                $eligibleCourtSubtotal = $courtAmount;
+                $cardSaving = 0.0;
+                $couponSaving = 0.0;
+                $appliedDiscount = 'none';
+                $appliedSaving = 0.0;
+
+                if (config('coupons.enabled')) {
+                    $eligibleCourtSubtotal = $openPlay
+                        ? (float) $openPlay->price_per_player
+                        : collect($groups)->flatten(1)->sum(fn ($window) => $slotBaseAmountFor($window[0]));
+                    $cardSaving = round(max(0, $eligibleCourtSubtotal - $courtAmount), 2);
+
+                    if ($customerCoupon) {
+                        $couponSaving = $customerCoupon->discount_type === 'percentage'
+                            ? round($eligibleCourtSubtotal * (float) $customerCoupon->discount_value / 100, 2)
+                            : min($eligibleCourtSubtotal, (float) $customerCoupon->discount_value);
+                        $couponSaving = round(max(0, $couponSaving), 2);
+                    }
+
+                    if ($couponSaving > $cardSaving) {
+                        $courtAmount = round($eligibleCourtSubtotal - $couponSaving, 2);
+                        $appliedDiscount = 'coupon';
+                        $appliedSaving = $couponSaving;
+                    } elseif ($cardSaving > 0) {
+                        $appliedDiscount = 'card';
+                        $appliedSaving = $cardSaving;
+                    }
+                } elseif ($discountPercent > 0) {
+                    $appliedDiscount = 'card';
+                }
+
                 $equipmentAmount = collect($resolvedEquipment)
                     ->sum(fn ($line) => $line['item']->price * $line['quantity']);
                 $totalAmount = round($courtAmount + $equipmentAmount, 2);
@@ -667,6 +767,25 @@ class User_UserController extends Controller
                 }
                 $isPaid = $split['cash_due'] === 0;
 
+                if ($quoteOnly) {
+                    return [
+                        'quoteOnly' => true,
+                        'quote' => [
+                            'court_subtotal' => round($eligibleCourtSubtotal, 2),
+                            'card_saving' => round($cardSaving, 2),
+                            'coupon_saving' => round($couponSaving, 2),
+                            'applied_discount' => $appliedDiscount,
+                            'applied_saving' => round($appliedSaving, 2),
+                            'court_total' => round($courtAmount, 2),
+                            'equipment_subtotal' => round($equipmentAmount, 2),
+                            'total' => round($totalAmount, 2),
+                            'given_used' => (int) $split['given_used'],
+                            'reserved_used' => (int) $split['reserved_used'],
+                            'qr_amount' => (int) $split['cash_due'],
+                        ],
+                    ];
+                }
+
                 $paymentReference = PaymentReferenceModel::create([
                     'payment_method'         => 'qrph',
                     'amount'                 => $split['cash_due'],
@@ -684,8 +803,34 @@ class User_UserController extends Controller
                         : null,
                 ]);
 
+                if ($customerCoupon && $appliedDiscount === 'coupon') {
+                    app(CouponRedemptionService::class)->reserve(
+                        $customerCoupon,
+                        $paymentReference,
+                        $eligibleCourtSubtotal,
+                        $couponSaving,
+                        $isPaid,
+                    );
+                }
+
                 $bookings = [];
                 $isFirstGroup = true;
+                $netCourtSlotPrices = [];
+                if ($appliedDiscount === 'coupon') {
+                    $remainingCouponSavingsCents = (int) round($couponSaving * 100);
+                    foreach ($slotWindows as [$slotStart]) {
+                        $slotKey = $slotStart->format('Y-m-d H:i');
+                        $baseSlotCents = (int) round($slotBaseAmountFor($slotStart) * 100);
+                        $slotSavingCents = min($baseSlotCents, $remainingCouponSavingsCents);
+                        $netCourtSlotPrices[$slotKey] = ($baseSlotCents - $slotSavingCents) / 100;
+                        $remainingCouponSavingsCents -= $slotSavingCents;
+                    }
+
+                    if ($remainingCouponSavingsCents !== 0) {
+                        throw new \RuntimeException('The coupon discount could not be applied to the selected court slots.');
+                    }
+                }
+
                 // Running totals for distributing the credit split across
                 // multiple booking rows — same bucketing as the guest flow.
                 $remainingGiven    = (int) $split['given_used'];
@@ -697,7 +842,9 @@ class User_UserController extends Controller
                     $envelopeEnd   = $windows[count($windows) - 1][1];
                     $dateAmount    = $openPlay
                         ? (float) $openPlay->price_per_player
-                        : round(collect($windows)->sum(fn ($window) => $slotAmountFor($window[0])), 2);
+                        : round(collect($windows)->sum(fn ($window) => $appliedDiscount === 'coupon'
+                            ? $netCourtSlotPrices[$window[0]->format('Y-m-d H:i')]
+                            : $slotAmountFor($window[0])), 2);
                     $grossBookingAmount = $isFirstGroup
                         ? round($dateAmount + ($totalAmount - $courtAmount), 2)
                         : $dateAmount;
@@ -750,7 +897,9 @@ class User_UserController extends Controller
                             'date'       => $start->toDateString(),
                             'start_time' => $start->format('H:i:s'),
                             'end_time'   => $end->format('H:i:s'),
-                            'price'      => $slotAmountFor($start),
+                            'price'      => $appliedDiscount === 'coupon'
+                                ? $netCourtSlotPrices[$start->format('Y-m-d H:i')]
+                                : $slotAmountFor($start),
                         ]);
                     }
 
@@ -785,10 +934,15 @@ class User_UserController extends Controller
                     'bookings'         => $bookings,
                     'paymentReference' => $paymentReference,
                     'isPaid'           => $isPaid,
+                    'applied_discount' => $appliedDiscount,
                 ];
             });
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        if ($quoteOnly) {
+            return response()->json(['quote' => $result['quote']]);
         }
 
         [$bookings, $isPaid] = [$result['bookings'], $result['isPaid']];
@@ -810,7 +964,7 @@ class User_UserController extends Controller
                     'end_time'         => $booking->end_time,
                     'amount'           => $booking->amount,
                     'payment_method'   => 'qrph',
-                    'discount_percent' => $discountPercent,
+                    'discount_percent' => $result['applied_discount'] === 'card' ? $discountPercent : 0,
                     'given_used'       => $result['paymentReference']->given_used,
                     'reserved_used'    => $result['paymentReference']->reserved_used,
                     'cash_due'         => $result['paymentReference']->cash_due,
@@ -944,10 +1098,15 @@ class User_UserController extends Controller
             ->orderBy('date')
             ->orderBy('start_time')
             ->get();
+        $couponRedemption = $paymentReference->couponRedemption()
+            ->with('coupon.plan')
+            ->where('status', \App\Models\CouponRedemption::STATUS_REDEEMED)
+            ->first();
 
         return view('user.bookings.receipt', [
             'paymentReference' => $paymentReference,
             'bookings'         => $bookings,
+            'couponRedemption' => $couponRedemption,
         ]);
     }
 

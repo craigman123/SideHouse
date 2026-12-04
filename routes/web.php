@@ -475,6 +475,9 @@ Route::middleware(['auth', 'admin.mfa', 'customer.only', 'customer.mfa', 'thrott
     Route::post('/book/payment/qrph', [PaymongoQrPhController::class, 'createQr'])
         ->middleware('throttle:40,1,customer-booking-qrph')
         ->name('book.payment.qrph');
+    Route::post('/book/quote', [User_UserController::class, 'quoteBooking'])
+        ->middleware('throttle:30,1,customer-booking-quote')
+        ->name('book.quote');
     // Full-page "waiting for payment" step — see
     // User_UserController::waitingForPayment()'s docblock.
     Route::get('/book/bookings/{booking}/waiting', [User_UserController::class, 'waitingForPayment'])->name('book.waiting');

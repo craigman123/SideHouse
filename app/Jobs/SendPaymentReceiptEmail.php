@@ -26,7 +26,7 @@ class SendPaymentReceiptEmail implements ShouldQueue
     public function handle(): void
     {
         $receipt = Receipt::query()
-            ->with('paymentReference')
+            ->with('paymentReference.couponRedemption.coupon.plan')
             ->find($this->receiptId);
 
         if (! $receipt || $receipt->email_sent_at !== null) {

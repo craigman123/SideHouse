@@ -116,6 +116,10 @@
                                     <td style="padding:14px 18px; font-size:13px; color:#D6D6D6; line-height:1.7;">
                                         <strong style="color:#FFFFFF;">Booking total</strong>
                                         <span style="float:right; color:#FFFFFF;">&#8369;{{ number_format((float) $bookings->sum('amount'), 2) }}</span><br>
+                                        @if ($couponRedemption)
+                                            <strong style="color:#FFFFFF;">Coupon{{ $couponRedemption->coupon?->plan?->name ? ' — '.$couponRedemption->coupon->plan->name : '' }}</strong>
+                                            <span style="float:right; color:#FFFFFF;">−&#8369;{{ number_format((float) $couponRedemption->discount_amount, 2) }}</span><br>
+                                        @endif
                                         <strong style="color:#FFFFFF;">Credits applied</strong>
                                         <span style="float:right; color:#FFFFFF;">&#8369;{{ number_format((float) $paymentReference->given_used + (float) $paymentReference->reserved_used, 2) }}</span><br>
                                         <span>Given credits: &#8369;{{ number_format((float) $paymentReference->given_used, 2) }}</span><br>

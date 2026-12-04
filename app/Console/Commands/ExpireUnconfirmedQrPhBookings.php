@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\BookingSlot;
 use App\Models\PaymentReference;
 use App\Services\CreditService;
+use App\Services\CouponRedemptionService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -42,12 +43,17 @@ class ExpireUnconfirmedQrPhBookings extends Command
                 $reference = PaymentReference::whereKey($referenceId)->lockForUpdate()->first();
                 if (! $reference) return;
 
-                app(CreditService::class)->releasePaymentHold($reference);
-
                 $bookings = Booking::where('payment_reference_id', $referenceId)
                     ->where('status', 'pending')
+                    ->whereNotNull('expires_at')
+                    ->where('expires_at', '<=', now())
                     ->lockForUpdate()
                     ->get();
+                if ($bookings->isNotEmpty()) {
+                    app(CreditService::class)->releasePaymentHold($reference);
+                    app(CouponRedemptionService::class)->releaseForUnpaidPayment($reference);
+                }
+
                 foreach ($bookings as $booking) {
                     $booking->update(['status' => 'cancelled']);
                     $booking->slots()->update(['is_active' => false]);
