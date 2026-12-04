@@ -20,10 +20,13 @@ function manilaDate(offsetDays = 0) {
 
 function cardMarkup({ id, name, type = 'card', status = 'active', discountType = 'percentage', discountValue = '10', expiryDate = '', created = id }) {
     return `
-        <article class="membership-card" data-plan-id="${id}" data-name="${name}"
+        <article class="membership-card" data-plan-id="${id}" data-name="${name}" data-title="${name}"
             data-type="${type}" data-status="${status}" data-discount-type="${discountType}"
             data-discount-value="${discountValue}" data-expiry-date="${expiryDate}"
-            data-created="2026-01-01 00:00:0${created}.000000">
+            data-created="2026-01-01 00:00:0${created}.000000" data-price="500"
+            data-players="1" data-expiry-status="active" data-expiry-label="Active"
+            data-status-label="Active" data-members-count="0" data-members="[]"
+            data-deactivate-url="/deactivate/${id}" data-delete-url="/delete/${id}">
             <button type="button" class="membership-card-details-trigger"></button>
             <button type="button" class="membership-card-giveaway-trigger"
                 data-giveaway-preview-url="/preview" data-giveaway-url="/give"
@@ -39,7 +42,55 @@ async function setup(cards) {
             <button id="openMembershipModal"></button>
             <div id="membershipModal"></div>
             <div id="membershipSummaryModal"></div>
-            <div id="membershipDetailsModal"></div>
+            <div id="membershipDetailsModal" hidden>
+                <button id="membershipDetailsClose"></button>
+                <span id="membershipDetailsType"></span>
+                <h3 id="membershipDetailsName"></h3>
+                <p id="membershipDetailsDescription"></p>
+                <span id="membershipDetailsDiscount"></span>
+                <div id="membershipDetailsPriceRow"><span id="membershipDetailsPrice"></span></div>
+                <span id="membershipDetailsPlayers"></span>
+                <span id="membershipDetailsExpiry"></span>
+                <div id="membershipDetailsStatus">
+                    <span id="membershipDetailsStatusDot"></span>
+                    <span id="membershipDetailsStatusLabel"></span>
+                </div>
+                <span id="membershipDetailsMembersCount"></span>
+                <p id="membershipDetailsNoMembers"></p>
+                <ul id="membershipDetailsMembers"></ul>
+                <img id="membershipDetailsQr">
+                <button type="button" id="membershipDetailsEdit"></button>
+                <button type="button" id="membershipDetailsDelete">Delete</button>
+                <form id="membershipDetailsDeactivateForm" class="membership-deactivate-form">
+                    <button type="submit" id="membershipDetailsDeactivate">Deactivate</button>
+                </form>
+                <button type="button" id="membershipDetailsReactivate"></button>
+            </div>
+            <div id="membershipDeactivateConfirmModal" hidden>
+                <section role="alertdialog" aria-modal="true" aria-labelledby="membershipDeactivateConfirmTitle"
+                    aria-describedby="membershipDeactivateConfirmDescription" tabindex="-1">
+                    <h2 id="membershipDeactivateConfirmTitle">Deactivate plan?</h2>
+                    <p id="membershipDeactivateConfirmName"></p>
+                    <p id="membershipDeactivateConfirmDescription">Existing member records will be kept.</p>
+                    <button type="button" id="membershipDeactivateConfirmCancel" data-plan-confirm-cancel>Cancel</button>
+                    <button type="button" id="membershipDeactivateConfirmAction">Deactivate</button>
+                </section>
+            </div>
+            <div id="membershipDeleteConfirmModal" hidden>
+                <section role="alertdialog" aria-modal="true" aria-labelledby="membershipDeleteConfirmTitle"
+                    aria-describedby="membershipDeleteConfirmDescription" tabindex="-1">
+                    <h2 id="membershipDeleteConfirmTitle">Delete plan permanently?</h2>
+                    <p id="membershipDeleteConfirmName"></p>
+                    <p id="membershipDeleteConfirmDescription">This cannot be undone.</p>
+                    <p id="membershipDeleteConfirmError" role="alert" hidden></p>
+                    <button type="button" id="membershipDeleteConfirmCancel" data-plan-confirm-cancel>Cancel</button>
+                    <form id="membershipDetailsDeleteForm">
+                        <input type="hidden" name="_token" value="token">
+                        <input type="hidden" name="_method" value="DELETE">
+                        <button type="submit" id="membershipDeleteConfirmAction">Delete</button>
+                    </form>
+                </section>
+            </div>
             <div id="membershipGiveawayModal" hidden>
                 <section tabindex="-1">
                     <h2 id="membershipGiveawayTitle"></h2>
@@ -232,6 +283,83 @@ test('shows an empty state and announces result count; Escape closes the panel a
     document.querySelector('#membershipNoMatchesClear').click();
     assert.equal(document.querySelector('#membershipNoMatches').hidden, true);
     assert.deepEqual(visiblePlanNames(document), ['One Plan']);
+});
+
+test('plan confirmation dialogs default to Cancel, preserve detail focus, and keep delete errors open', async (t) => {
+    const dom = await setup([{ id: 1, name: 'Plan With & Symbols' }]);
+    t.after(() => dom.window.close());
+    const { document } = dom.window;
+    let fetchCalls = 0;
+    dom.window.confirm = () => {
+        throw new Error('The browser confirm dialog must not be used.');
+    };
+
+    const card = document.querySelector('.membership-card');
+    const detailTrigger = card.querySelector('.membership-card-details-trigger');
+    detailTrigger.click();
+    const detailsModal = document.querySelector('#membershipDetailsModal');
+    assert.equal(detailsModal.hidden, false);
+
+    const deactivateForm = document.querySelector('#membershipDetailsDeactivateForm');
+    const deactivateButton = document.querySelector('#membershipDetailsDeactivate');
+    const deactivateSubmit = new dom.window.Event('submit', { bubbles: true, cancelable: true });
+    deactivateForm.dispatchEvent(deactivateSubmit);
+    const deactivateModal = document.querySelector('#membershipDeactivateConfirmModal');
+    const deactivateCancel = document.querySelector('#membershipDeactivateConfirmCancel');
+    assert.equal(deactivateSubmit.defaultPrevented, true);
+    assert.equal(deactivateModal.hidden, false);
+    assert.equal(detailsModal.hidden, false);
+    assert.equal(detailsModal.getAttribute('aria-hidden'), 'true');
+    assert.equal(document.activeElement, deactivateCancel);
+    assert.equal(document.querySelector('#membershipDeactivateConfirmName').textContent, 'Plan With & Symbols');
+    assert.equal(document.querySelector('#membershipDeactivateConfirmDescription').textContent, 'Existing member records will be kept.');
+
+    document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(deactivateModal.hidden, true);
+    assert.equal(detailsModal.hidden, false);
+    assert.equal(detailsModal.getAttribute('aria-hidden'), 'false');
+    assert.equal(document.activeElement, deactivateButton);
+
+    const deleteButton = document.querySelector('#membershipDetailsDelete');
+    deleteButton.click();
+    const deleteModal = document.querySelector('#membershipDeleteConfirmModal');
+    const deleteCancel = document.querySelector('#membershipDeleteConfirmCancel');
+    const deleteAction = document.querySelector('#membershipDeleteConfirmAction');
+    assert.equal(deleteModal.hidden, false);
+    assert.equal(document.activeElement, deleteCancel);
+    assert.equal(deleteModal.querySelector('[role="alertdialog"]').getAttribute('aria-labelledby'), 'membershipDeleteConfirmTitle');
+    assert.equal(document.querySelector('#membershipDeleteConfirmName').textContent, 'Plan With & Symbols');
+    assert.equal(deleteAction.type, 'submit');
+
+    deleteCancel.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    assert.equal(fetchCalls, 0);
+    assert.equal(deleteModal.hidden, false);
+
+    dom.window.fetch = async (url, options) => {
+        fetchCalls++;
+        assert.match(url, /\/delete\/1$/);
+        assert.equal(options.method, 'DELETE');
+        assert.equal(options.credentials, 'same-origin');
+        assert.equal(options.headers['X-CSRF-TOKEN'], 'token');
+        return {
+            ok: false,
+            status: 422,
+            json: async () => ({ message: "This plan has history and can't be deleted. Deactivate it instead." }),
+        };
+    };
+    deleteAction.click();
+    await waitFor(() => document.querySelector('#membershipDeleteConfirmError').hidden === false);
+
+    assert.equal(fetchCalls, 1);
+    assert.equal(deleteModal.hidden, false);
+    assert.equal(detailsModal.hidden, false);
+    assert.equal(document.querySelector('#membershipDeleteConfirmError').textContent, "This plan has history and can't be deleted. Deactivate it instead.");
+
+    deleteCancel.click();
+    assert.equal(deleteModal.hidden, true);
+    assert.equal(detailsModal.hidden, false);
+    assert.equal(detailsModal.getAttribute('aria-hidden'), 'false');
+    assert.equal(document.activeElement, deleteButton);
 });
 
 function giveawayListPayload(customerEmail = 'top@example.test') {

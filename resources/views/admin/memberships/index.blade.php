@@ -159,6 +159,7 @@
                         data-has-members="{{ $planData['hasMembers'] ? 'true' : 'false' }}"
                         data-update-url="{{ route($membershipUpdateRoute, ['membershipPlan' => $membershipPlan->id]) }}"
                         data-deactivate-url="{{ route($membershipDeactivateRoute, ['membershipPlan' => $membershipPlan->id]) }}"
+                        data-delete-url="{{ route($membershipDestroyRoute, ['membershipPlan' => $membershipPlan->id]) }}"
                     >
                         <button class="membership-card-details-trigger" type="button" aria-label="View details for {{ $membershipPlan->name }}" aria-haspopup="dialog" aria-controls="membershipDetailsModal"></button>
                         <span
@@ -288,12 +289,46 @@
 
                 <div class="memberships-form-actions membership-details-actions">
                     <button type="button" class="memberships-button memberships-button-secondary" id="membershipDetailsEdit">Edit</button>
+                    <button type="button" class="memberships-button memberships-button-danger" id="membershipDetailsDelete">Delete</button>
                     <form method="POST" id="membershipDetailsDeactivateForm" class="membership-deactivate-form">
                         @csrf
                         @method('PATCH')
                         <button type="submit" class="memberships-button memberships-button-danger" id="membershipDetailsDeactivate">Deactivate</button>
                     </form>
                     <button type="button" class="memberships-button memberships-button-primary" id="membershipDetailsReactivate" hidden>Reactivate</button>
+                </div>
+            </section>
+        </div>
+
+        <div class="modal-overlay memberships-modal membership-plan-confirm-modal" id="membershipDeactivateConfirmModal" role="presentation" aria-hidden="true" hidden>
+            <section class="modal-box memberships-modal-box membership-plan-confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="membershipDeactivateConfirmTitle" aria-describedby="membershipDeactivateConfirmDescription" tabindex="-1">
+                <header class="modal-header">
+                    <h2 id="membershipDeactivateConfirmTitle">Deactivate plan?</h2>
+                </header>
+                <p class="membership-plan-confirm-name" id="membershipDeactivateConfirmName"></p>
+                <p class="membership-plan-confirm-description" id="membershipDeactivateConfirmDescription">Existing member records will be kept.</p>
+                <div class="membership-plan-confirm-actions">
+                    <button type="button" class="memberships-button memberships-button-secondary" id="membershipDeactivateConfirmCancel" data-plan-confirm-cancel>Cancel</button>
+                    <button type="button" class="memberships-button memberships-button-danger" id="membershipDeactivateConfirmAction">Deactivate</button>
+                </div>
+            </section>
+        </div>
+
+        <div class="modal-overlay memberships-modal membership-plan-confirm-modal" id="membershipDeleteConfirmModal" role="presentation" aria-hidden="true" hidden>
+            <section class="modal-box memberships-modal-box membership-plan-confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="membershipDeleteConfirmTitle" aria-describedby="membershipDeleteConfirmDescription" tabindex="-1">
+                <header class="modal-header">
+                    <h2 id="membershipDeleteConfirmTitle">Delete plan permanently?</h2>
+                </header>
+                <p class="membership-plan-confirm-name" id="membershipDeleteConfirmName"></p>
+                <p class="membership-plan-confirm-description" id="membershipDeleteConfirmDescription">This cannot be undone.</p>
+                <p class="membership-plan-confirm-error" id="membershipDeleteConfirmError" role="alert" hidden></p>
+                <div class="membership-plan-confirm-actions">
+                    <button type="button" class="memberships-button memberships-button-secondary" id="membershipDeleteConfirmCancel" data-plan-confirm-cancel>Cancel</button>
+                    <form id="membershipDetailsDeleteForm" method="POST" class="membership-plan-confirm-delete-form">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="memberships-button memberships-button-danger" id="membershipDeleteConfirmAction">Delete</button>
+                    </form>
                 </div>
             </section>
         </div>
