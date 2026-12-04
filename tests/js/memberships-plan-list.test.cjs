@@ -291,7 +291,13 @@ test('giveaway list toggles by recipient mode, safely adds and removes unique em
     assert.doesNotMatch(panel.textContent, /top@example\.test/);
 
     const checkboxes = Array.from(panel.querySelectorAll('[data-giveaway-list-checkbox]'));
-    checkboxes[0].click();
+    const rowLabel = checkboxes[0].closest('.memberships-giveaway-list-row');
+    assert.equal(rowLabel.tagName, 'LABEL');
+    assert.equal(rowLabel.contains(checkboxes[0]), true);
+    assert.equal(rowLabel.querySelector('.memberships-giveaway-list-name').textContent, '<img src=x onerror=alert(1)>');
+    assert.equal(rowLabel.querySelector('.memberships-giveaway-list-value').textContent, '₱500.00 purchased');
+    rowLabel.querySelector('.memberships-giveaway-list-name').click();
+    assert.equal(checkboxes[0].checked, true);
     const emailInputs = Array.from(document.querySelectorAll('[data-giveaway-email-input]'));
     assert.equal(emailInputs.filter((input) => input.value.toLowerCase() === 'top@example.test').length, 1);
     assert.equal(checkboxes[1].checked, true);

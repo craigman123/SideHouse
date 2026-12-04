@@ -888,11 +888,13 @@ html.owner-layout-shell .membership-details-box {
 
 .memberships-giveaway-list-panel {
     display: grid;
-    max-height: min(45vh, 420px);
+    box-sizing: border-box;
+    max-height: 260px;
     grid-column: 1 / -1;
     gap: var(--s3);
     padding: var(--s3);
-    overflow: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
     border: 1px solid var(--border);
     border-radius: var(--r-md);
     background: var(--surface);
@@ -932,8 +934,8 @@ html.owner-layout-shell .membership-details-box {
 }
 
 .memberships-giveaway-list-category > summary {
-    min-height: 44px;
-    padding: var(--s3);
+    min-height: 36px;
+    padding: var(--s2) var(--s3);
     color: var(--text);
     font-weight: var(--font-weight-button);
     cursor: pointer;
@@ -947,34 +949,56 @@ html.owner-layout-shell .membership-details-box {
     list-style: none;
 }
 
+.memberships-giveaway-list-item {
+    min-width: 0;
+    border-radius: var(--r-sm);
+}
+
 .memberships-giveaway-list-row {
     display: flex;
+    box-sizing: border-box;
+    width: 100%;
     min-height: 44px;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--s3);
+    gap: 10px;
     padding: var(--s2);
     border-radius: var(--r-sm);
     color: var(--text);
+    cursor: pointer;
 }
 
-.memberships-giveaway-list-row:hover {
+.memberships-giveaway-list-item:hover .memberships-giveaway-list-row {
     background: color-mix(in srgb, var(--brand) 10%, var(--surface-2));
 }
 
-.memberships-giveaway-list-customer {
+.memberships-giveaway-list-customer-details {
     display: flex;
+    flex: 1 1 auto;
     min-width: 0;
     align-items: center;
-    gap: var(--s2);
-    overflow-wrap: anywhere;
+    justify-content: space-between;
+    gap: 10px;
 }
 
-.memberships-giveaway-list-customer input {
-    flex: 0 0 auto;
-    width: 18px;
-    height: 18px;
+#membershipGiveawayModal .memberships-giveaway-list-row > input[type="checkbox"] {
+    box-sizing: border-box !important;
+    width: 18px !important;
+    height: 18px !important;
+    min-width: 18px !important;
+    min-height: 18px !important;
+    max-width: 18px !important;
+    max-height: 18px !important;
+    flex: 0 0 18px !important;
+    margin: 0 !important;
+    padding: 0 !important;
     accent-color: var(--brand);
+}
+
+.memberships-giveaway-list-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: normal;
 }
 
 .memberships-giveaway-list-value {
@@ -982,6 +1006,13 @@ html.owner-layout-shell .membership-details-box {
     color: var(--text-muted);
     font-size: var(--font-size-small);
     text-align: right;
+    white-space: nowrap;
+}
+
+.memberships-giveaway-list-empty {
+    min-height: 44px;
+    padding: var(--s2);
+    color: var(--text-muted);
 }
 
 .memberships-giveaway-list-limit {
@@ -1315,12 +1346,25 @@ html.owner-layout-shell .memberships-summary-box {
     }
 
     .memberships-giveaway-list-panel {
-        max-height: 42vh;
         padding: var(--s2);
     }
 
     .memberships-giveaway-list-row {
         align-items: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .memberships-giveaway-list-customer-details {
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .memberships-giveaway-list-name {
+        flex: 1 1 100%;
+    }
+
+    .memberships-giveaway-list-value {
+        margin-left: auto;
     }
 
     .memberships-grid {
@@ -1460,8 +1504,9 @@ html.owner-layout-shell .memberships-summary-box {
     }
 }
 
-.memberships-giveaway-box {
-    max-width: 680px;
+html.admin-layout-shell .memberships-giveaway-box,
+html.owner-layout-shell .memberships-giveaway-box {
+    max-width: 620px;
 }
 
 .memberships-giveaway-confirmation,

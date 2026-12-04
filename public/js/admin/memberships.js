@@ -431,9 +431,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 const item = document.createElement('li');
-                item.className = 'memberships-giveaway-list-row';
+                item.className = 'memberships-giveaway-list-item';
                 const label = document.createElement('label');
-                label.className = 'memberships-giveaway-list-customer';
+                label.className = 'memberships-giveaway-list-row';
 
                 const checkbox = document.createElement('input');
                 checkbox.type = 'checkbox';
@@ -446,20 +446,26 @@ document.addEventListener('DOMContentLoaded', () => {
                     else removeGiveawayListEmail(email);
                 });
 
+                const customerDetails = document.createElement('span');
+                customerDetails.className = 'memberships-giveaway-list-customer-details';
+
                 const name = document.createElement('span');
+                name.className = 'memberships-giveaway-list-name';
                 name.textContent = customer.name;
-                label.append(checkbox, name);
 
                 const value = document.createElement('span');
                 value.className = 'memberships-giveaway-list-value';
                 value.textContent = customer.value;
-                item.append(label, value);
+
+                customerDetails.append(name, value);
+                label.append(checkbox, customerDetails);
+                item.appendChild(label);
                 rows.appendChild(item);
             });
 
             if (!rows.childElementCount) {
                 const empty = document.createElement('li');
-                empty.className = 'memberships-giveaway-list-row';
+                empty.className = 'memberships-giveaway-list-empty';
                 empty.textContent = 'No customers in this category.';
                 rows.appendChild(empty);
             }
