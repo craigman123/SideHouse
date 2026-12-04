@@ -6,12 +6,35 @@ use App\Http\Controllers\Controller;
 use App\Models\MembershipPlan;
 use App\Models\User;
 use App\Services\MembershipCardGiveawayService;
+use App\Services\MembershipGiveawayLeaderboardService;
+use App\Services\UserAccessService;
 use App\Support\LikePattern;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class MembershipCardGiveawayController extends Controller
 {
+    public function leaderboard(Request $request, MembershipGiveawayLeaderboardService $leaderboard): JsonResponse
+    {
+        $actor = $request->user();
+        if (! $actor) {
+            throw new AuthorizationException('Authentication is required to view giveaway customers.');
+        }
+
+        $access = app(UserAccessService::class);
+        $realRole = $access->realRole($actor);
+        $effectiveRole = $access->effectiveRole($actor, $request);
+
+        if (! in_array($realRole, ['admin', 'owner'], true) || $effectiveRole !== $realRole) {
+            throw new AuthorizationException('Only admins and owners can view giveaway customers.');
+        }
+
+        return response()
+            ->json($leaderboard->get())
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function preview(Request $request, MembershipPlan $membershipPlan, MembershipCardGiveawayService $giveaways): JsonResponse
     {
         $validated = $request->validate([
