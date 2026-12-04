@@ -1,6 +1,6 @@
 .data-table th,
 .data-table td {
-    text-align: left;
+    text-align: center;
 }
 
 .data-table th.col-num,
