@@ -175,14 +175,14 @@ class MembershipCardController extends Controller
 
     private function logCardAction(User $actor, Membership $membership, string $action): void
     {
-        $actionLabel = match ($action) {
-            'deactivate' => 'deactivated',
-            'activate' => 'activated',
-            'neglect' => 'neglected',
+        [$event, $actionLabel] = match ($action) {
+            'deactivate' => ['membership.card_deactivated', 'deactivated'],
+            'activate' => ['membership.card_activated', 'activated'],
+            'neglect' => ['membership.card_neglected', 'neglected'],
         };
 
         ActivityLogger::logStrict(
-            'membership.card_'.$action.'d',
+            $event,
             "Customer {$actionLabel} membership #{$membership->id} for plan #{$membership->membership_plan_id}.",
             actor: $actor,
             subject: $membership,
