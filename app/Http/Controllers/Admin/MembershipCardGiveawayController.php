@@ -7,7 +7,9 @@ use App\Models\MembershipPlan;
 use App\Models\User;
 use App\Services\MembershipCardGiveawayService;
 use App\Services\MembershipGiveawayLeaderboardService;
+use App\Services\MembershipMultiPlanGiveawayService;
 use App\Services\UserAccessService;
+use App\Support\GuardSessionState;
 use App\Support\LikePattern;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
@@ -51,6 +53,65 @@ class MembershipCardGiveawayController extends Controller
             $validated['emails'] ?? [],
             $validated['expires_at'] ?? null,
         ));
+    }
+
+    public function multiPreview(Request $request, MembershipMultiPlanGiveawayService $giveaways): JsonResponse
+    {
+        $actor = $this->authorizedGiveawayActor($request);
+        $validated = $request->validate([
+            'plan_ids' => ['required', 'array', 'min:1', 'max:100'],
+            'plan_ids.*' => ['required', 'integer', 'distinct', 'min:1'],
+            'mode' => ['required', 'in:selected,all'],
+            'emails' => ['nullable', 'array', 'max:100'],
+            'emails.*' => ['nullable', 'string', 'max:255'],
+            'expires_at' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        return response()
+            ->json($giveaways->preview(
+                $actor,
+                $validated['plan_ids'],
+                $validated['mode'],
+                $validated['emails'] ?? [],
+                $validated['expires_at'] ?? null,
+            ))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function multiGive(Request $request, MembershipMultiPlanGiveawayService $giveaways): JsonResponse
+    {
+        $actor = $this->authorizedGiveawayActor($request);
+        $validated = $request->validate([
+            'confirmation_token' => ['required', 'string', 'max:60000'],
+        ]);
+
+        return response()
+            ->json($giveaways->give(
+                $actor,
+                $validated['confirmation_token'],
+            ))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    private function authorizedGiveawayActor(Request $request): User
+    {
+        $actor = $request->user();
+        if (! $actor) {
+            throw new AuthorizationException('Authentication is required to manage membership giveaways.');
+        }
+
+        $access = app(UserAccessService::class);
+        $realRole = $access->realRole($actor);
+        $effectiveRole = $access->effectiveRole($actor, $request);
+        if (
+            $request->session()->has(GuardSessionState::key('view_as'))
+            || ! in_array($realRole, ['admin', 'owner'], true)
+            || $effectiveRole !== $realRole
+        ) {
+            throw new AuthorizationException('Only admins and owners can manage membership giveaways.');
+        }
+
+        return $actor;
     }
 
     public function suggestions(Request $request): JsonResponse
