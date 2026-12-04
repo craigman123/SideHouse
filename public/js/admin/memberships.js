@@ -52,6 +52,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const giveawayEditButton = document.getElementById('membershipGiveawayEdit');
     const giveawayCancelButton = document.getElementById('membershipGiveawayCancel');
     const giveawayCloseButton = document.getElementById('membershipGiveawayClose');
+    const filterToggle = document.getElementById('membershipFiltersToggle');
+    const filterPanel = document.getElementById('membershipFiltersPanel');
+    const filterType = document.getElementById('membershipFilterType');
+    const filterStatus = document.getElementById('membershipFilterStatus');
+    const filterTitle = document.getElementById('membershipFilterTitle');
+    const filterCount = document.getElementById('membershipFilterCount');
+    const sortSelect = document.getElementById('membershipSort');
+    const clearFiltersButton = document.getElementById('membershipFiltersClear');
+    const noMatchesClearButton = document.getElementById('membershipNoMatchesClear');
+    const noMatchesMessage = document.getElementById('membershipNoMatches');
+    const resultsCount = document.getElementById('membershipFilterResultsCount');
+    const planGrid = document.querySelector('.memberships-grid');
 
     if (!modal || !summaryModal || !openButton || !form || !previewButton || !confirmButton) return;
 
@@ -87,6 +99,154 @@ document.addEventListener('DOMContentLoaded', () => {
         toast.appendChild(text);
         toastContainer.appendChild(toast);
         window.setTimeout(() => toast.remove(), 4000);
+    }
+
+    function initializePlanFilters() {
+        if (
+            !filterToggle || !filterPanel || !filterType || !filterStatus || !filterTitle
+            || !filterCount || !sortSelect || !clearFiltersButton || !planGrid || !noMatchesMessage || !resultsCount
+        ) {
+            return;
+        }
+
+        const cards = Array.from(planGrid.querySelectorAll('.membership-card'));
+        const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+
+        function manilaToday() {
+            const parts = new Intl.DateTimeFormat('en', {
+                timeZone: 'Asia/Manila',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+            }).formatToParts(new Date());
+            const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+            return `${values.year}-${values.month}-${values.day}`;
+        }
+
+        function isExpired(card, today) {
+            return Boolean(card.dataset.expiryDate && card.dataset.expiryDate < today);
+        }
+
+        function newestFirst(left, right) {
+            return (right.dataset.created || '').localeCompare(left.dataset.created || '')
+                || Number(right.dataset.planId || 0) - Number(left.dataset.planId || 0);
+        }
+
+        function compareDiscount(left, right) {
+            const unitRank = (card) => card.dataset.discountType === 'percentage' ? 0
+                : card.dataset.discountType === 'fixed' ? 1
+                    : 2;
+            const unitDifference = unitRank(left) - unitRank(right);
+            if (unitDifference !== 0) return unitDifference;
+
+            const valueDifference = Number(right.dataset.discountValue || 0)
+                - Number(left.dataset.discountValue || 0);
+            return valueDifference || newestFirst(left, right);
+        }
+
+        function sortCards(cardsToSort) {
+            return cardsToSort.sort((left, right) => {
+                if (sortSelect.value === 'name') {
+                    return collator.compare(left.dataset.name || '', right.dataset.name || '')
+                        || newestFirst(left, right);
+                }
+
+                if (sortSelect.value === 'discount') {
+                    return compareDiscount(left, right);
+                }
+
+                if (sortSelect.value === 'expiry') {
+                    const leftExpiry = left.dataset.expiryDate || '';
+                    const rightExpiry = right.dataset.expiryDate || '';
+                    if (!leftExpiry && rightExpiry) return 1;
+                    if (leftExpiry && !rightExpiry) return -1;
+                    return leftExpiry.localeCompare(rightExpiry) || newestFirst(left, right);
+                }
+
+                return newestFirst(left, right);
+            });
+        }
+
+        function updateActiveFilterCount() {
+            const count = Number(filterType.value !== 'all')
+                + Number(filterStatus.value !== 'all')
+                + Number(Boolean(filterTitle.value.trim()));
+            filterCount.textContent = String(count);
+            filterCount.hidden = count === 0;
+            filterToggle.setAttribute('aria-label', count
+                ? `Filter plans, ${count} active filters`
+                : 'Filter plans');
+        }
+
+        function applyFilters() {
+            const today = manilaToday();
+            const titleQuery = filterTitle.value.trim().toLocaleLowerCase();
+            const matchingCards = cards.filter((card) => {
+                if (filterType.value !== 'all' && card.dataset.type !== filterType.value) return false;
+                if (titleQuery && !(card.dataset.name || '').toLocaleLowerCase().includes(titleQuery)) return false;
+
+                if (filterStatus.value === 'expired') return isExpired(card, today);
+                if (filterStatus.value !== 'all') {
+                    return !isExpired(card, today) && card.dataset.status === filterStatus.value;
+                }
+
+                return true;
+            });
+            const matchingSet = new Set(matchingCards);
+            sortCards(matchingCards).forEach((card) => planGrid.appendChild(card));
+            cards.forEach((card) => {
+                card.hidden = !matchingSet.has(card);
+            });
+
+            const hasMatches = matchingCards.length > 0;
+            planGrid.hidden = !hasMatches;
+            noMatchesMessage.hidden = hasMatches;
+            resultsCount.textContent = `${matchingCards.length} ${matchingCards.length === 1 ? 'plan' : 'plans'}`;
+            updateActiveFilterCount();
+        }
+
+        function clearFilters() {
+            filterType.value = 'all';
+            filterStatus.value = 'all';
+            filterTitle.value = '';
+            sortSelect.value = 'newest';
+            applyFilters();
+        }
+
+        function setFilterPanelOpen(isOpen, restoreFocus = false) {
+            filterPanel.hidden = !isOpen;
+            filterToggle.setAttribute('aria-expanded', String(isOpen));
+            if (isOpen) filterType.focus();
+            else if (restoreFocus) filterToggle.focus();
+        }
+
+        filterToggle.addEventListener('click', () => {
+            setFilterPanelOpen(filterPanel.hidden, filterPanel.hidden);
+        });
+        filterType.addEventListener('change', applyFilters);
+        filterStatus.addEventListener('change', applyFilters);
+        filterTitle.addEventListener('input', applyFilters);
+        sortSelect.addEventListener('change', applyFilters);
+        clearFiltersButton.addEventListener('click', clearFilters);
+        noMatchesClearButton?.addEventListener('click', clearFilters);
+
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && !filterPanel.hidden) {
+                event.preventDefault();
+                setFilterPanelOpen(false, true);
+            }
+        });
+        document.addEventListener('pointerdown', (event) => {
+            if (
+                !filterPanel.hidden
+                && !filterPanel.contains(event.target)
+                && !filterToggle.contains(event.target)
+            ) {
+                setFilterPanelOpen(false);
+            }
+        });
+
+        updateActiveFilterCount();
     }
 
     function configureDiscountValue() {
@@ -985,6 +1145,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     openButton.addEventListener('click', openCreateForm);
+    initializePlanFilters();
     document.querySelectorAll('.membership-card').forEach((trigger) => {
         trigger.querySelector('.membership-card-details-trigger')
             ?.addEventListener('click', () => openPlanDetails(trigger));

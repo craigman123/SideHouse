@@ -36,14 +36,71 @@
                     Create Card plans. Each QR contains plan information only; it is not a redemption code.
                 @endif
             </p>
-            <button type="button" class="memberships-button memberships-button-primary" id="openMembershipModal" aria-haspopup="dialog" aria-controls="membershipModal">
-                Add membership
-            </button>
+            <div class="memberships-header-actions">
+                <button type="button" class="memberships-button memberships-button-primary" id="openMembershipModal" aria-haspopup="dialog" aria-controls="membershipModal">
+                    Add membership
+                </button>
+                <button
+                    type="button"
+                    class="memberships-button memberships-button-secondary memberships-filter-toggle"
+                    id="membershipFiltersToggle"
+                    aria-expanded="false"
+                    aria-controls="membershipFiltersPanel"
+                    @disabled($membershipPlans->isEmpty())
+                >
+                    Filter <span class="memberships-filter-count" id="membershipFilterCount" hidden>0</span>
+                </button>
+                <label class="memberships-sort-control" for="membershipSort">
+                    <span>Sort</span>
+                    <select id="membershipSort" aria-label="Sort plans" @disabled($membershipPlans->isEmpty())>
+                        <option value="newest">Newest first</option>
+                        <option value="name">Name A-Z</option>
+                        <option value="discount">Highest discount (%, then PHP)</option>
+                        <option value="expiry">Expiry soonest</option>
+                    </select>
+                </label>
+                <div class="memberships-filter-panel" id="membershipFiltersPanel" hidden>
+                    <div class="memberships-field">
+                        <label for="membershipFilterType">Type</label>
+                        <select id="membershipFilterType" @disabled($membershipPlans->isEmpty())>
+                            <option value="all">All</option>
+                            <option value="card">Card</option>
+                            @if ($couponsEnabled)
+                                <option value="coupon">Coupon</option>
+                            @endif
+                        </select>
+                    </div>
+                    <div class="memberships-field">
+                        <label for="membershipFilterStatus">Status</label>
+                        <select id="membershipFilterStatus" @disabled($membershipPlans->isEmpty())>
+                            <option value="all">All</option>
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                            <option value="expired">Expired</option>
+                        </select>
+                    </div>
+                    <div class="memberships-field">
+                        <label for="membershipFilterTitle">Title</label>
+                        <input id="membershipFilterTitle" type="search" autocomplete="off" @disabled($membershipPlans->isEmpty())>
+                    </div>
+                    <p class="memberships-field-hint memberships-sort-hint">
+                        Percentage plans sort by percent, then fixed amounts sort by PHP value.
+                    </p>
+                    <button type="button" class="memberships-button memberships-button-secondary memberships-filter-clear" id="membershipFiltersClear" @disabled($membershipPlans->isEmpty())>
+                        Clear
+                    </button>
+                </div>
+            </div>
         </header>
 
         @if ($membershipPlans->isEmpty())
             <p class="memberships-empty">No memberships have been created yet.</p>
         @else
+            <span class="memberships-filter-results-count" id="membershipFilterResultsCount" aria-live="polite" aria-atomic="true"></span>
+            <p class="memberships-empty memberships-no-matches" id="membershipNoMatches" hidden>
+                No plans match these filters.
+                <button type="button" class="memberships-button memberships-button-secondary" id="membershipNoMatchesClear">Clear</button>
+            </p>
             <div class="memberships-grid">
                 @foreach ($membershipPlans as $membershipPlan)
                     @php
@@ -83,11 +140,13 @@
                     ])
                         data-plan-id="{{ $planData['id'] }}"
                         data-type="{{ $planData['type'] }}"
+                        data-name="{{ $planData['title'] }}"
                         data-title="{{ $planData['title'] }}"
                         data-description="{{ $planData['description'] }}"
                         data-price="{{ $planData['price'] }}"
                         data-discount-type="{{ $planData['discountType'] }}"
                         data-discount-value="{{ $planData['discountValue'] }}"
+                        data-created="{{ $membershipPlan->created_at?->format('Y-m-d H:i:s.u') ?? '' }}"
                         data-players="{{ $planData['players'] }}"
                         data-expiry-date="{{ $planData['expiryDate'] }}"
                         data-expiry-status="{{ $membershipPlan->expiry_status }}"
