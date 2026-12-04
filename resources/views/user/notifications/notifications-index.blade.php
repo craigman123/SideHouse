@@ -111,7 +111,7 @@
                 @endforeach
             </div>
 
-            <div class="pagination-wrapper">
+            <div class="pagination-wrapper shared-pagination">
                 {{ $notifications->links() }}
             </div>
         @endif

@@ -30,6 +30,7 @@
     @endpush
     @stack('styles')
     <link rel="stylesheet" href="{{ asset('css/shared/table-alignment.css') . '?v=' . filemtime(public_path('css/shared/table-alignment.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/shared/pagination.css') . '?v=' . filemtime(public_path('css/shared/pagination.css')) }}">
 </head>
 <body>
     @include('partials.card-icon-sprite')
