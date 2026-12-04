@@ -21,7 +21,8 @@
 .user-membership-page .membership-summary,
 .user-membership-page .open-plays,
 .user-membership-page .membership-empty-state,
-.user-membership-page .membership-gifted-cards {
+.user-membership-page .membership-gifted-cards,
+.user-membership-page .membership-held-coupons {
     box-sizing: border-box;
     border: 1px solid transparent;
     border-radius: var(--r-lg);
@@ -38,6 +39,83 @@
 .user-membership-page .open-plays,
 .user-membership-page .membership-gifted-cards {
     padding: clamp(var(--s4), 3vw, var(--s6));
+}
+
+.user-membership-page .membership-held-coupons {
+    display: grid;
+    gap: var(--s3);
+    padding: clamp(var(--s4), 3vw, var(--s6));
+}
+
+.user-membership-page .membership-held-coupons-heading h2 {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--font-size-h2);
+    font-weight: var(--font-weight-h2);
+}
+
+.user-membership-page .membership-held-coupon-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    gap: var(--s3);
+}
+
+.user-membership-page .membership-held-coupon {
+    display: grid;
+    gap: var(--s2);
+    min-width: 0;
+    padding: var(--s4);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+}
+
+.user-membership-page .membership-held-coupon-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--s2);
+}
+
+.user-membership-page .membership-held-coupon-heading h3 {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--font-size-h3);
+    font-weight: var(--font-weight-h3);
+    overflow-wrap: anywhere;
+}
+
+.user-membership-page .membership-held-coupon-status {
+    flex: 0 0 auto;
+    padding: 2px var(--s2);
+    border: 1px solid var(--border);
+    border-radius: var(--r-pill);
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+}
+
+.user-membership-page .membership-held-coupon-status--available {
+    border-color: color-mix(in srgb, var(--brand) 50%, var(--border));
+    color: var(--brand-hover);
+}
+
+.user-membership-page .membership-held-coupon-status--reserved {
+    border-color: color-mix(in srgb, var(--warning) 50%, var(--border));
+    color: var(--warning);
+}
+
+.user-membership-page .membership-held-coupon-discount {
+    margin: 0;
+    color: var(--brand-hover);
+    font-size: var(--font-size-h3);
+    font-weight: var(--font-weight-h3);
+}
+
+.user-membership-page .membership-held-coupon-expiry,
+.user-membership-page .membership-held-coupons-empty {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
 }
 
 .user-membership-page .membership-gifted-cards-heading {

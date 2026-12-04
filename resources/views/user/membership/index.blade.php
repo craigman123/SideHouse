@@ -43,6 +43,37 @@
             </section>
         @endif
 
+        @if ($showHeldCoupons)
+            <section class="membership-held-coupons" aria-labelledby="membership-held-coupons-title">
+                <div class="membership-held-coupons-heading">
+                    <div>
+                        <p class="membership-eyebrow">Given to you</p>
+                        <h2 id="membership-held-coupons-title">Held coupons</h2>
+                    </div>
+                </div>
+
+                @if ($heldCoupons->isEmpty())
+                    <p class="membership-held-coupons-empty">You do not have any coupons yet.</p>
+                @else
+                    <div class="membership-held-coupon-grid">
+                        @foreach ($heldCoupons as $heldCoupon)
+                            <article class="membership-held-coupon">
+                                <div class="membership-held-coupon-heading">
+                                    <h3>{{ $heldCoupon->plan->name }}</h3>
+                                    <span
+                                        class="membership-held-coupon-status membership-held-coupon-status--{{ $heldCoupon->display_status }}"
+                                        data-coupon-status="{{ $heldCoupon->display_status }}"
+                                    >{{ $heldCoupon->status_label }}</span>
+                                </div>
+                                <p class="membership-held-coupon-discount">{{ $heldCoupon->discount_label }}</p>
+                                <p class="membership-held-coupon-expiry">{{ $heldCoupon->expiry_label }}</p>
+                            </article>
+                        @endforeach
+                    </div>
+                @endif
+            </section>
+        @endif
+
         @if ($profile)
             <div class="membership-perks-row">
                 <p class="membership-eyebrow">Your membership</p>
