@@ -128,7 +128,6 @@ html.owner-layout-shell .customers-table th,
 html.owner-layout-shell .customers-table td {
     padding: var(--s3) var(--s4);
     border-bottom: 1px solid var(--border);
-    text-align: left;
     vertical-align: middle;
 }
 
@@ -153,7 +152,6 @@ html.owner-layout-shell .customers-table .col-rank {
 }
 
 html.owner-layout-shell .customers-table .col-num {
-    text-align: right;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }

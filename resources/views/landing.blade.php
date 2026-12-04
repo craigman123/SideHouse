@@ -20,6 +20,7 @@
     <link rel="stylesheet" href="{{ asset('css/guest/guest-booking.css') }}">
     <link rel="stylesheet" href="{{ asset('css/guest/theme-toggle.css') }}">
     <link rel="stylesheet" href="{{ asset('css/shared/page-glow.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/shared/table-alignment.css') . '?v=' . filemtime(public_path('css/shared/table-alignment.css')) }}">
     <script src="{{ asset('js/shared/google-button-renderer.js') }}?v={{ filemtime(public_path('js/shared/google-button-renderer.js')) }}"></script>
     <script src="{{ asset('js/guest/google-credit-account.js') }}?v={{ filemtime(public_path('js/guest/google-credit-account.js')) }}"></script>
     <script id="googleIdentityServicesScript" src="https://accounts.google.com/gsi/client" async defer></script>
@@ -320,14 +321,14 @@
                     <div class="weekly-schedule-block">
                         <h4 class="weekly-schedule-label">This Week</h4>
                         <div class="schedule-table-wrapper">
-                            <table class="schedule-table">
+                            <table class="schedule-table data-table">
                                 <thead>
                                     <tr>
                                         <th>Date</th>
                                         <th>Opens at</th>
                                         <th>Closes at</th>
-                                        <th>Average</th>
-                                        <th>Peak</th>
+                                        <th class="col-num">Average</th>
+                                        <th class="col-num">Peak</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -350,8 +351,8 @@
                                                     @endif
                                                 </div>
                                             </td>
-                                            <td>₱{{ number_format($day['average'], 2) }}</td>
-                                            <td>
+                                            <td class="col-num">₱{{ number_format($day['average'], 2) }}</td>
+                                            <td class="col-num">
                                                 @if($day['peak'])
                                                     ₱{{ number_format($day['peak'], 2) }}
                                                 @else
@@ -368,14 +369,14 @@
                     <div class="weekly-schedule-block">
                         <h4 class="weekly-schedule-label">Next Week</h4>
                         <div class="schedule-table-wrapper">
-                            <table class="schedule-table">
+                            <table class="schedule-table data-table">
                                 <thead>
                                     <tr>
                                         <th>Date</th>
                                         <th>Opens at</th>
                                         <th>Closes at</th>
-                                        <th>Average</th>
-                                        <th>Peak</th>
+                                        <th class="col-num">Average</th>
+                                        <th class="col-num">Peak</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -398,8 +399,8 @@
                                                     @endif
                                                 </div>
                                             </td>
-                                            <td>₱{{ number_format($day['average'], 2) }}</td>
-                                            <td>
+                                            <td class="col-num">₱{{ number_format($day['average'], 2) }}</td>
+                                            <td class="col-num">
                                                 @if($day['peak'])
                                                     ₱{{ number_format($day['peak'], 2) }}
                                                 @else

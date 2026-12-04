@@ -180,7 +180,6 @@ html.owner-layout-shell .customers-table th {
     color: var(--text-muted);
     font-size: var(--font-size-small);
     font-weight: var(--font-weight-button);
-    text-align: left;
     text-transform: uppercase;
 }
 

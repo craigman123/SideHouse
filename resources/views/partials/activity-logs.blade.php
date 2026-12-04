@@ -23,7 +23,7 @@
             <button type="button" data-activity-retry>Retry</button>
         </div>
         <div class="table-responsive">
-            <table>
+            <table class="data-table">
                 <thead><tr>
                     <th>When</th><th>User</th><th>Action</th><th>Description</th><th>Subject</th>
                     @unless ($isStaff)<th>IP Address</th>@endunless

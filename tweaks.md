@@ -21,8 +21,8 @@ Money-related items (5, 9, 11) need a review pass before production. Item 7 is c
 - Shown on the bookings calendar.
 
 ## 4. Shared: Text alignment on tables
-- All tables in the app.git 
-- Headers centered, cells centered too.
+- Data tables use the Customers table as the reference: text columns are left-aligned, numeric columns are right-aligned in both headers and cells, and the row-number column stays left-aligned.
+- Use a shared opt-in table class and numeric-column modifier. Keep mixed text-and-number columns left-aligned.
 
 ## 5. Owner and Admin: Giveaway card and coupon ---- ✅
 - Admin and owner can give away cards and coupons using the member's email.

@@ -29,6 +29,7 @@
         <script src="{{ asset('js/user/user-shell.js') }}" defer></script>
     @endpush
     @stack('styles')
+    <link rel="stylesheet" href="{{ asset('css/shared/table-alignment.css') . '?v=' . filemtime(public_path('css/shared/table-alignment.css')) }}">
 </head>
 <body>
     @include('partials.card-icon-sprite')

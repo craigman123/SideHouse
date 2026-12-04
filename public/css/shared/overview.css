@@ -185,7 +185,6 @@ html.admin-layout-shell .admin-overview-page .empty-row {
         gap: var(--s3);
         padding: var(--s2);
         border-bottom: 1px solid var(--text-muted);
-        text-align: left;
         overflow-wrap: anywhere;
     }
 
@@ -200,9 +199,6 @@ html.admin-layout-shell .admin-overview-page .empty-row {
         font-weight: 600;
     }
 
-    html.admin-layout-shell .admin-overview-page td:nth-child(4) {
-        text-align: left;
-    }
 }
 
 /* Staff uses the shared dashboard components, with its widget grid kept local. */

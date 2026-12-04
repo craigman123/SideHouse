@@ -105,14 +105,14 @@
                 <h2>All Bookings <span class="count-badge">{{ $bookings->total() }}</span></h2>
 
                 <div class="table-responsive">
-                    <table>
+                    <table class="data-table">
                 <thead>
                     <tr>
                         <th>Customer</th>
                         <th>Court</th>
                         <th>Date</th>
                         <th>Time</th>
-                        @if ($showFinancials)<th class="booking-amount-heading">Amount</th>@endif
+                        @if ($showFinancials)<th class="booking-amount-heading col-num">Amount</th>@endif
                         <th>Payment method</th>
                         <th>Status</th>
                     </tr>
@@ -124,7 +124,7 @@
                             <td data-label="Court">{{ $booking->court_id ? 'Court ' . $booking->court_id : '—' }}</td>
                             <td data-label="Date">{{ \Carbon\Carbon::parse($booking->date)->format('M d, Y') }}</td>
                             <td data-label="Time">{{ \Carbon\Carbon::parse($booking->start_time)->format('g:i A') }} - {{ \Carbon\Carbon::parse($booking->end_time)->format('g:i A') }}</td>
-                            @if ($showFinancials)<td class="booking-amount" data-label="Amount">₱{{ number_format($booking->amount, 2) }}</td>@endif
+                            @if ($showFinancials)<td class="booking-amount col-num" data-label="Amount">₱{{ number_format($booking->amount, 2) }}</td>@endif
                             <td data-label="Payment method"><span class="payment-method-badge">{{ $booking->payment_method ?: 'Not recorded' }}</span></td>
                             <td data-label="Status">
                                 <span class="status status-{{ $booking->status }}">
@@ -690,15 +690,15 @@
                 <h3 id="openPlayStandingsRankedTitle">Leaderboard</h3>
                 <div class="open-play-standings-table-wrap" role="region" tabindex="0"
                      aria-label="Ranked leaderboard table">
-                    <table class="open-play-standings-table" aria-label="Finalized open-play leaderboard">
+                    <table class="open-play-standings-table data-table" aria-label="Finalized open-play leaderboard">
                         <thead>
                             <tr>
                                 <th scope="col">Place</th>
                                 <th scope="col">Player</th>
                                 <th scope="col">Type</th>
-                                <th scope="col">Wins</th>
-                                <th scope="col">Losses</th>
-                                <th scope="col">Tokens</th>
+                                <th scope="col" class="col-num">Wins</th>
+                                <th scope="col" class="col-num">Losses</th>
+                                <th scope="col" class="col-num">Tokens</th>
                             </tr>
                         </thead>
                         <tbody data-standings-ranked></tbody>
@@ -709,15 +709,15 @@
                 <h3 id="openPlayStandingsAlsoTitle">Also played</h3>
                 <div class="open-play-standings-table-wrap" role="region" tabindex="0"
                      aria-label="Also played table">
-                    <table class="open-play-standings-table" aria-label="Players without a placement">
+                    <table class="open-play-standings-table data-table" aria-label="Players without a placement">
                         <thead>
                             <tr>
                                 <th scope="col">Place</th>
                                 <th scope="col">Player</th>
                                 <th scope="col">Type</th>
-                                <th scope="col">Wins</th>
-                                <th scope="col">Losses</th>
-                                <th scope="col">Tokens</th>
+                                <th scope="col" class="col-num">Wins</th>
+                                <th scope="col" class="col-num">Losses</th>
+                                <th scope="col" class="col-num">Tokens</th>
                             </tr>
                         </thead>
                         <tbody data-standings-also></tbody>

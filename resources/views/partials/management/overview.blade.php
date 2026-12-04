@@ -27,13 +27,13 @@
     <h2>Upcoming Bookings</h2>
 
     <div class="table-responsive">
-        <table>
+        <table class="data-table">
             <thead>
                 <tr>
                     <th>Customer</th>
                     <th>Date</th>
                     <th>Time</th>
-                    <th>Amount</th>
+                    <th class="col-num">Amount</th>
                     <th>Status</th>
                 </tr>
             </thead>
@@ -43,7 +43,7 @@
                         <td data-label="Customer">{{ $booking->customer_name }}</td>
                         <td data-label="Date">{{ \Illuminate\Support\Carbon::parse($booking->date)->format('M j, Y') }}</td>
                         <td data-label="Time">{{ \Illuminate\Support\Carbon::parse($booking->start_time)->format('g:i A') }} - {{ \Illuminate\Support\Carbon::parse($booking->end_time)->format('g:i A') }}</td>
-                        <td data-label="Amount">₱{{ number_format($booking->amount, 2) }}</td>
+                        <td class="col-num" data-label="Amount">₱{{ number_format($booking->amount, 2) }}</td>
                         <td data-label="Status">
                             <span class="status {{ $booking->status === 'paid' ? 'status-paid' : 'status-pending' }} {{ $booking->status === 'confirmed' ? 'status-confirmed' : '' }} {{ $booking->status === 'cancelled' ? 'status-cancelled' : '' }} {{ $booking->status === 'expired' ? 'status-expired' : '' }}">
                                 {{ ucfirst($booking->status) }}

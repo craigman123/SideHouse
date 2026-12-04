@@ -276,7 +276,6 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
     color: var(--text);
     font-size: var(--font-size-small);
     font-weight: 600;
-    text-align: left;
     white-space: nowrap;
 }
 
@@ -303,7 +302,6 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
 
 .admin-bookings-page .table-responsive .booking-amount,
 .admin-bookings-page .table-responsive .booking-amount-heading {
-    text-align: right;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
@@ -1526,8 +1524,6 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
     .admin-bookings-page .table-responsive tbody td { display: grid; grid-template-columns: minmax(6rem, .7fr) minmax(0, 1.3fr); gap: var(--s2); min-height: 44px; padding: var(--s2) 0; border-bottom: 1px solid var(--border); }
     .admin-bookings-page .table-responsive tbody td::before { content: attr(data-label); color: var(--text-muted); font-size: var(--font-size-small); font-weight: 600; }
     .admin-bookings-page .table-responsive tbody td:last-child { border-bottom: 0; }
-    .admin-bookings-page .table-responsive .booking-amount,
-    .admin-bookings-page .table-responsive .booking-amount-heading { text-align: left; }
     .admin-bookings-page .table-responsive .empty-row { display: block; }
     .admin-bookings-page .table-responsive .empty-row::before { content: none; }
     .admin-bookings-page .court-board-toolbar { flex-direction: column; }
@@ -1743,13 +1739,13 @@ html[data-theme="light"] {
 .open-play-results-roster-table th:first-child,
 .open-play-results-roster-table td:first-child { width: 14%; }
 .open-play-results-roster-table th:nth-child(2),
-.open-play-results-roster-table td:nth-child(2) { width: 36%; text-align: center; }
+.open-play-results-roster-table td:nth-child(2) { width: 36%; }
 .open-play-results-roster-table th:nth-child(3),
-.open-play-results-roster-table td:nth-child(3) { width: 11%; text-align: center; }
+.open-play-results-roster-table td:nth-child(3) { width: 11%; }
 .open-play-results-roster-table th:nth-child(4),
-.open-play-results-roster-table td:nth-child(4) { width: 11%; text-align: center; }
+.open-play-results-roster-table td:nth-child(4) { width: 11%; }
 .open-play-results-roster-table th:nth-child(5),
-.open-play-results-roster-table td:nth-child(5) { width: 28%; text-align: center; }
+.open-play-results-roster-table td:nth-child(5) { width: 28%; }
 .open-play-results-roster-table thead th {
     color: var(--text-muted);
     font-size: var(--font-size-small);

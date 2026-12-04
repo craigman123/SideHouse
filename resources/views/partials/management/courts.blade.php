@@ -18,14 +18,14 @@
         </div>
 
         <div class="table-responsive">
-            <table>
+            <table class="data-table">
                 <thead>
                     <tr>
                         <th>Name</th>
                         <th>Dimensions (W x L)</th>
                         <th>Area</th>
                         <th>Surface</th>
-                        <th>Hourly Rate</th>
+                        <th class="col-num">Hourly Rate</th>
                         <th>Status</th>
                         <th>Actions</th>
                     </tr>
@@ -37,7 +37,7 @@
                             <td>{{ number_format($court->width, 2) }}m x {{ number_format($court->length, 2) }}m</td>
                             <td>{{ number_format($court->area, 2) }} m&sup2;</td>
                             <td>{{ $court->surface_type ?: '—' }}</td>
-                            <td>₱{{ number_format($court->hourly_rate, 2) }}</td>
+                            <td class="col-num">₱{{ number_format($court->hourly_rate, 2) }}</td>
                             <td>
                                 <span class="status status-{{ $court->status }}">
                                     {{ ucfirst($court->status) }}
