@@ -299,7 +299,11 @@
                                 @endphp
                                 <option value="{{ $availableCoupon->id }}">
                                     {{ $availableCoupon->plan->name }} — {{ $couponDiscountLabel }}
-                                    (valid through {{ $availableCoupon->expires_at->format('M j, Y') }})
+                                    @if ($availableCoupon->expires_at)
+                                        (valid through {{ $availableCoupon->expires_at->format('M j, Y') }})
+                                    @else
+                                        (No expiry)
+                                    @endif
                                 </option>
                             @endforeach
                         </select>

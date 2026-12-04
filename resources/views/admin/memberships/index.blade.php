@@ -403,8 +403,8 @@
 
                         <div class="memberships-field">
                             <label for="membershipExpiry">Expiry</label>
-                            <input type="date" id="membershipExpiry" name="expiry_date" value="{{ old('expiry_date', $editingPlan?->expiry_date?->toDateString()) }}" min="{{ now()->addDay()->toDateString() }}" @if ($formType === 'coupon') required @endif aria-invalid="{{ $errors->has('expiry_date') ? 'true' : 'false' }}">
-                            <span class="memberships-field-hint" id="membershipExpiryHint">Coupons require an expiry. Cards may have no expiry.</span>
+                            <input type="date" id="membershipExpiry" name="expiry_date" value="{{ old('expiry_date', $editingPlan?->expiry_date?->toDateString()) }}" min="{{ $formType === 'coupon' ? now('Asia/Manila')->toDateString() : now('Asia/Manila')->addDay()->toDateString() }}" data-min-date="{{ now('Asia/Manila')->toDateString() }}" aria-invalid="{{ $errors->has('expiry_date') ? 'true' : 'false' }}">
+                            <span class="memberships-field-hint" id="membershipExpiryHint">{{ $formType === 'coupon' ? 'Leave empty for no expiry.' : 'Cards may have no expiry.' }}</span>
                             <span class="memberships-field-error" data-membership-error="expiry_date" role="alert">@error('expiry_date'){{ $message }}@enderror</span>
                         </div>
 

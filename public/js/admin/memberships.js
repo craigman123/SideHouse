@@ -114,18 +114,19 @@ document.addEventListener('DOMContentLoaded', () => {
         playersField.hidden = !isCard;
         playersInput.disabled = !isCard;
         playersInput.required = isCard;
-        expiryInput.required = isCoupon;
-        expiryHint.textContent = isCoupon
-            ? 'Coupons require a future expiry date.'
-            : 'Cards may have no expiry.';
-
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        const defaultMinimum = localDateString(tomorrow);
-        const originalExpiry = originalPlan?.expiryDate || '';
-        expiryInput.min = originalExpiry && originalExpiry < defaultMinimum
-            ? originalExpiry
-            : defaultMinimum;
+        if (isCoupon) {
+            expiryHint.textContent = 'Leave empty for no expiry.';
+            expiryInput.min = expiryInput.dataset.minDate || localDateString(new Date());
+        } else {
+            expiryHint.textContent = 'Cards may have no expiry.';
+            const tomorrow = new Date();
+            tomorrow.setDate(tomorrow.getDate() + 1);
+            const defaultMinimum = localDateString(tomorrow);
+            const originalExpiry = originalPlan?.expiryDate || '';
+            expiryInput.min = originalExpiry && originalExpiry < defaultMinimum
+                ? originalExpiry
+                : defaultMinimum;
+        }
     }
 
     function setModalVisible(target, visible) {

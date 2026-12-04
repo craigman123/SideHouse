@@ -10,7 +10,11 @@
         <h1 style="margin:0 0 16px;font-size:24px;">You received a membership {{ $itemLabel }}</h1>
         <p>Hello {{ $customerName }},</p>
         <p>{{ $cardName }} has been added to your Side House membership.</p>
-        <p>Your {{ $itemLabel }} is valid through {{ \Carbon\CarbonImmutable::parse($expiresAt)->format('M j, Y') }}.</p>
+        @if ($expiresAt)
+            <p>Your {{ $itemLabel }} is valid through {{ \Carbon\CarbonImmutable::parse($expiresAt)->format('M j, Y') }}.</p>
+        @else
+            <p>Your {{ $itemLabel }} has no expiry.</p>
+        @endif
         <p><a href="{{ route('user.membership') }}">View it in My membership</a></p>
     </main>
 </body>
