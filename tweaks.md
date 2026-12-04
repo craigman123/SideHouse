@@ -72,7 +72,7 @@ Money-related items (5, 9, 11) need a review pass before production. Item 7 is c
 - Look: wide banner card with the icon on the left (title and message beside it), inside the 5-second carousel from item 8.
 - Customers can't close it.
 
-## 11. Bookings: Manual Booking and Closed Dates deletion (= remove the old config panels)
+## 11. Bookings: Manual Booking and Closed Dates deletion (= remove the old config panels) ---- ✅
 - Remove the Manual Booking and Closed Dates panels from the owner/admin configuration; they are useless now.
 - Reason: on the Bookings page, walk-ins and closed dates/times can be made directly on the calendar.
 - Manual bookings have no payment, so nothing is refunded or credited back.
