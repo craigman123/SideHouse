@@ -9,6 +9,7 @@ use App\Models\Court;
 use App\Models\CourtBlock;
 use App\Models\CourtClosure;
 use App\Services\AdminBookingsCalendarData;
+use App\Services\OverviewMetricsService;
 use App\Services\UserAccessService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -17,25 +18,43 @@ use Illuminate\View\View;
 
 class OverviewController extends Controller
 {
-    public function index(Request $request, UserAccessService $access, AdminBookingsCalendarData $calendarData): View
+    public function index(
+        Request $request,
+        UserAccessService $access,
+        AdminBookingsCalendarData $calendarData,
+        OverviewMetricsService $metrics,
+    ): View
     {
         $canViewBookings = $access->allows($request->user(), 'bookings.view');
+        $overviewData = $canViewBookings ? $this->todayData($calendarData) : [];
+        if ($canViewBookings) {
+            $overviewData['metrics'] = $metrics->forDashboard();
+        }
 
         return view('staff.overview', [
             'user' => $request->user(),
             'canViewBookings' => $canViewBookings,
             'canCreateOpenPlay' => $access->allows($request->user(), 'calendar_events.open_play'),
-            'overviewData' => $canViewBookings ? $this->todayData($calendarData) : [],
+            'overviewData' => $overviewData,
         ]);
     }
 
-    public function data(Request $request, UserAccessService $access, AdminBookingsCalendarData $calendarData): JsonResponse
+    public function data(
+        Request $request,
+        UserAccessService $access,
+        AdminBookingsCalendarData $calendarData,
+        OverviewMetricsService $metrics,
+    ): JsonResponse
     {
         if (! $access->allows($request->user(), 'bookings.view')) {
-            return response()->json(['message' => 'You are not allowed to view booking data.'], 403);
+            return response()->json(['message' => 'You are not allowed to view booking data.'], 403)
+                ->header('Cache-Control', 'private, no-store');
         }
 
-        return response()->json($this->todayData($calendarData));
+        $data = $this->todayData($calendarData);
+        $data['metrics'] = $metrics->forDashboard();
+
+        return response()->json($data)->header('Cache-Control', 'private, no-store');
     }
 
     private function todayData(AdminBookingsCalendarData $calendarData): array
@@ -110,7 +129,7 @@ class OverviewController extends Controller
                 default => 'Available',
             };
 
-            return ['name' => $court->name, 'status' => $status];
+            return ['court_id' => (int) $court->id, 'name' => $court->name, 'status' => $status];
         })->values();
 
         return [

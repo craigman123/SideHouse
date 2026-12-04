@@ -13,7 +13,10 @@ use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\EquipmentAvailabilityController;
 use App\Http\Controllers\Admin\UserAccessController;
 use App\Services\DashboardOverviewData;
+use App\Services\OverviewMetricsService;
+use App\Services\UserAccessService;
 use App\Support\GuardSessionState;
+use Illuminate\Http\JsonResponse;
 use Illuminate\View\View;
 use Illuminate\Http\Request;
 
@@ -22,6 +25,17 @@ class OwnerPageController
     public function dashboard(DashboardOverviewData $overview): View
     {
         return view('owner.dashboard', $overview->forOwner() + ['ownerView' => true]);
+    }
+
+    public function overviewData(Request $request, UserAccessService $access, OverviewMetricsService $metrics): JsonResponse
+    {
+        if (! $access->allows($request->user(), 'bookings.view')) {
+            return response()->json(['message' => 'You are not allowed to view booking data.'], 403)
+                ->header('Cache-Control', 'private, no-store');
+        }
+
+        return response()->json($metrics->forDashboard())
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function bookings(): View

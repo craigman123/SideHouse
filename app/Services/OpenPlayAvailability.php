@@ -65,6 +65,77 @@ class OpenPlayAvailability
     }
 
     /**
+     * @return array<int, int>
+     */
+    public function participantCountsForEvents(Collection $events): array
+    {
+        if ($events->isEmpty()) {
+            return [];
+        }
+
+        $eventIds = $events->map(fn (CourtBlock $event) => $event->getKey())->all();
+        $from = $events->min(fn (CourtBlock $event) => $event->block_date->toDateString());
+        $to = $events->map(fn (CourtBlock $event) =>
+            app(CourtBlockClosureAvailability::class)->blockInterval($event)[1]->toDateString()
+        )->max();
+        $fromDate = CarbonImmutable::parse($from, 'Asia/Manila')->subDay()->toDateString();
+
+        $bookingRows = Booking::query()
+            ->select([
+                'id', 'user_id', 'customer_name', 'court_id', 'court_block_id',
+                'payment_reference_id', 'date', 'start_time', 'end_time',
+                'status', 'source', 'created_at',
+            ])
+            ->with(['slots' => fn ($query) => $query->select([
+                'id', 'booking_id', 'date', 'start_time', 'end_time', 'is_active',
+            ])])
+            ->whereNotIn('status', ['cancelled', 'expired'])
+            ->where(function ($query) use ($eventIds, $fromDate, $to) {
+                $query->whereIn('court_block_id', $eventIds)
+                    ->orWhere(function ($legacy) use ($fromDate, $to) {
+                        $legacy->whereNull('court_block_id')
+                            ->where(fn ($source) => $source
+                                ->whereNotNull('payment_reference_id')
+                                ->orWhereIn('source', ['online', 'walk_in']))
+                            ->where(function ($intervals) use ($fromDate, $to) {
+                                $intervals->whereHas('slots', fn ($slots) => $slots
+                                    ->where('is_active', true)
+                                    ->whereDate('date', '>=', $fromDate)
+                                    ->whereDate('date', '<=', $to))
+                                    ->orWhere(fn ($envelope) => $envelope
+                                        ->whereDoesntHave('slots')
+                                        ->whereDate('date', '>=', $fromDate)
+                                        ->whereDate('date', '<=', $to));
+                            });
+                    });
+            })
+            ->get();
+
+        $results = OpenPlayResult::query()
+            ->whereIn('court_block_id', $eventIds)
+            ->with([
+                'players' => fn ($query) => $query->select([
+                    'id', 'open_play_result_id', 'booking_id', 'user_id', 'player_type',
+                    'display_name', 'guest_email', 'payment_status', 'is_active', 'created_at',
+                ]),
+                'players.user' => fn ($query) => $query->select(['user_id', 'email']),
+            ])
+            ->get()
+            ->keyBy('court_block_id');
+
+        $counts = [];
+        foreach ($events as $event) {
+            $counts[$event->getKey()] = count($this->participantsForResult(
+                $event,
+                $bookingRows,
+                $results->get($event->getKey()),
+            ));
+        }
+
+        return $counts;
+    }
+
+    /**
      * Resolve an exact event selection to its open-play block. Partial
      * overlaps are rejected so a normal court booking cannot reserve
      * time that belongs to an open play.
@@ -213,6 +284,20 @@ class OpenPlayAvailability
 
     public function participants(CourtBlock $event, Collection $bookings, ?int $courtId = null): array
     {
+        $result = OpenPlayResult::query()
+            ->where('court_block_id', $event->getKey())
+            ->with('players.user')
+            ->first();
+
+        return $this->participantsForResult($event, $bookings, $result, $courtId);
+    }
+
+    private function participantsForResult(
+        CourtBlock $event,
+        Collection $bookings,
+        ?OpenPlayResult $result,
+        ?int $courtId = null,
+    ): array {
         $date = $event->block_date->toDateString();
         $start = substr((string) $event->start_time, 0, 8);
         $end = substr((string) $event->end_time, 0, 8);
@@ -264,11 +349,6 @@ class OpenPlayAvailability
                 'payment_reference_id' => $booking->payment_reference_id,
             ]);
         }
-
-        $result = OpenPlayResult::query()
-            ->where('court_block_id', $event->getKey())
-            ->with('players.user')
-            ->first();
 
         foreach ($result?->players ?? [] as $player) {
             if ($player->booking_id !== null
