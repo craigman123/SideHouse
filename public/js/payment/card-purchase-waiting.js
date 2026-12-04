@@ -22,9 +22,15 @@
     const retryButton = document.getElementById('qrRetryBtn');
     const testPaymentLink = document.getElementById('qrTestPaymentLink');
     const isTestMode = page.dataset.paymongoTestMode === 'true';
+    const pollIntervalMs = 4000;
+    const pollBackoffBaseMs = 1000;
+    const pollBackoffMaxMs = 8000;
     let statusTimer;
     let countdownTimer;
     let qrLoadingInFlight = false;
+    let statusPollInFlight = false;
+    let immediatePollRequested = false;
+    let consecutivePollFailures = 0;
     let resolved = page.dataset.initialStatus !== 'pending';
 
     function csrfHeaders() {
@@ -35,6 +41,12 @@
     function formatCountdown(milliseconds) {
         const seconds = Math.max(0, Math.floor(milliseconds / 1000));
         return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    }
+
+    function setStatusText(message) {
+        if (statusText && statusText.textContent !== message) {
+            statusText.textContent = message;
+        }
     }
 
     function safePaymongoTestUrl(value) {
@@ -175,27 +187,66 @@
         }
     }
 
-    async function pollStatus() {
+    function scheduleStatusPoll(delay) {
+        window.clearTimeout(statusTimer);
+        statusTimer = window.setTimeout(pollStatus, delay);
+    }
+
+    function pollStatusNow() {
         if (resolved) return;
+        window.clearTimeout(statusTimer);
+        if (statusPollInFlight) {
+            immediatePollRequested = true;
+            return;
+        }
+        pollStatus();
+    }
+
+    async function pollStatus() {
+        if (resolved || statusPollInFlight) return;
+        statusPollInFlight = true;
+        let nextPollDelay = pollIntervalMs;
+
         try {
             const response = await fetch(statusUrl, {
                 headers: { Accept: 'application/json' },
                 credentials: 'same-origin',
             });
-            const result = response.ok ? await response.json() : {};
+            if (!response.ok) throw new Error('Unable to check payment status.');
+
+            const result = await response.json();
             if (['paid', 'expired', 'needs_review'].includes(result.status)) {
                 resolveStatus(result.status);
                 return;
             }
-            if (!response.ok) throw new Error('Unable to check payment status.');
-            statusText.textContent = 'We will update this page when your payment is confirmed.';
+            consecutivePollFailures = 0;
+            setStatusText('We will update this page when your payment is confirmed.');
         } catch (error) {
-            statusText.textContent = 'Unable to check payment status right now. Retrying…';
+            consecutivePollFailures++;
+            nextPollDelay = Math.min(
+                pollBackoffBaseMs * (2 ** (consecutivePollFailures - 1)),
+                pollBackoffMaxMs,
+            );
+            setStatusText('Unable to check payment status right now. Retrying…');
+        } finally {
+            statusPollInFlight = false;
+            if (!resolved) {
+                if (immediatePollRequested) {
+                    immediatePollRequested = false;
+                    pollStatus();
+                } else {
+                    scheduleStatusPoll(nextPollDelay);
+                }
+            }
         }
-        statusTimer = window.setTimeout(pollStatus, 4000);
     }
 
     if (retryButton) retryButton.addEventListener('click', loadQr);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') pollStatusNow();
+    });
+    window.addEventListener('focus', pollStatusNow);
+    window.addEventListener('online', pollStatusNow);
     if (page.dataset.initialStatus === 'paid' && confirmationUrl) {
         window.location.replace(confirmationUrl);
     }

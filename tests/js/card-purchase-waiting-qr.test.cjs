@@ -66,67 +66,53 @@ test('card waiting page hides and clears the test link when payment expires', as
     assert.equal(testPaymentLink.hasAttribute('href'), false);
 });
 
-test('card waiting page redirects to confirmation when the status poll reports paid', async (t) => {
-    let redirectedTo = null;
-    const dom = new JSDOM(`<!doctype html>
-        <html>
-            <head><meta name="csrf-token" content="csrf-token"></head>
-            <body>
-                <main id="waitingPage" data-status-url="/status" data-qr-url="/qr"
-                      data-confirmation-url="/confirmation" data-initial-status="pending"
-                      data-paymongo-test-mode="false">
-                    <h1 id="waitTitle"></h1>
-                    <p id="waitStatus"></p>
-                    <div id="waitCountdownRow"><span id="waitCountdown"></span></div>
-                    <section class="wt-section">
-                        <div id="qrBox">
-                            <div id="qrLoading"></div>
-                            <div id="qrImageWrap" hidden><img id="qrImage"></div>
-                            <div id="qrError" hidden><span id="qrErrorMessage"></span></div>
-                            <div id="qrStatusLine" hidden></div>
-                            <a id="qrTestPaymentLink" hidden></a>
-                        </div>
-                    </section>
-                    <button id="qrRetryBtn" type="button">Try again</button>
-                </main>
-            </body>
-        </html>`, {
-        url: 'https://sidehouse.test/card-purchase/waiting',
+test('card waiting page retries failed polls with backoff and resumes four-second polling', async (t) => {
+    const poller = await createPoller(async (call) => {
+        if (call === 1) throw new Error('network unavailable');
+        if (call === 2) return jsonResponse(503, {});
+        return jsonResponse(200, { status: 'pending' });
     });
-    t.after(() => dom.window.close());
+    t.after(() => poller.dom.window.close());
 
-    const window = new Proxy(dom.window, {
-        get(target, property) {
-            if (property === 'location') {
-                return { replace: (url) => { redirectedTo = url; } };
-            }
-            if (property === 'setInterval' || property === 'setTimeout') return () => 1;
-            if (property === 'clearInterval' || property === 'clearTimeout') return () => {};
-            const value = Reflect.get(target, property, target);
-            return typeof value === 'function' ? value.bind(target) : value;
-        },
-    });
-    const context = {
-        window,
-        document: dom.window.document,
-        URL,
-        URLSearchParams,
-        Promise,
-        Date,
-        String,
-        console,
-        setTimeout: () => 1,
-        setInterval: () => 1,
-        clearTimeout: () => {},
-        clearInterval: () => {},
-        fetch: async (url) => url === '/status'
-            ? jsonResponse(200, { status: 'paid' })
-            : jsonResponse(200, { qr_image_url: 'https://paymongo.example/qr.png' }),
-    };
+    assert.equal(poller.nextTimeoutDelay(), 1000);
+    await poller.runNextTimeout();
+    assert.equal(poller.statusCalls, 2);
+    assert.equal(poller.nextTimeoutDelay(), 2000);
+    await poller.runNextTimeout();
+    assert.equal(poller.statusCalls, 3);
+    assert.equal(poller.nextTimeoutDelay(), 4000);
+});
 
-    vm.runInNewContext(script, context);
-    await waitFor(() => redirectedTo !== null);
-    assert.equal(redirectedTo, '/confirmation');
+test('card waiting page polls immediately when visible, focused, or online', async (t) => {
+    const poller = await createPoller(async () => jsonResponse(200, { status: 'pending' }));
+    t.after(() => poller.dom.window.close());
+
+    assert.equal(poller.statusCalls, 1);
+    assert.equal(poller.dom.window.document.visibilityState, 'visible');
+    poller.dom.window.document.dispatchEvent(new poller.dom.window.Event('visibilitychange'));
+    await poller.waitForNextPoll(2);
+    poller.dom.window.dispatchEvent(new poller.dom.window.Event('focus'));
+    await poller.waitForNextPoll(3);
+    poller.dom.window.dispatchEvent(new poller.dom.window.Event('online'));
+    await poller.waitForNextPoll(4);
+});
+
+test('card waiting page redirects immediately on paid and stops on terminal statuses', async (t) => {
+    const paid = await createPoller(async () => jsonResponse(200, { status: 'paid' }));
+    t.after(() => paid.dom.window.close());
+    await waitFor(() => paid.redirectedTo !== null);
+    assert.equal(paid.redirectedTo, '/confirmation');
+
+    for (const status of ['expired', 'needs_review']) {
+        const poller = await createPoller(async () => jsonResponse(200, { status }));
+        t.after(() => poller.dom.window.close());
+        assert.equal(poller.statusCalls, 1);
+        assert.equal(poller.timeoutCount(), 0);
+
+        poller.dom.window.dispatchEvent(new poller.dom.window.Event('focus'));
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(poller.statusCalls, 1);
+    }
 });
 
 test('card waiting page rejects non-HTTPS URLs and non-PNG data URIs', async (t) => {
@@ -227,6 +213,113 @@ async function loadQr(qrImageUrl, options = {}) {
     await waitFor(() => image.getAttribute('src') !== null || !error.hidden);
 
     return { dom, image, error, testPaymentLink, qrSection };
+}
+
+async function createPoller(statusResponse) {
+    const dom = new JSDOM(`<!doctype html>
+        <html>
+            <head><meta name="csrf-token" content="csrf-token"></head>
+            <body>
+                <main id="waitingPage" data-status-url="/status" data-qr-url="/qr"
+                      data-confirmation-url="/confirmation" data-initial-status="pending"
+                      data-paymongo-test-mode="false">
+                    <h1 id="waitTitle"></h1>
+                    <p id="waitStatus">We will update this page when your payment is confirmed.</p>
+                    <div id="waitCountdownRow"><span id="waitCountdown"></span></div>
+                    <section class="wt-section">
+                        <div id="qrBox">
+                            <div id="qrLoading"></div>
+                            <div id="qrImageWrap" hidden><img id="qrImage"></div>
+                            <div id="qrError" hidden><span id="qrErrorMessage"></span></div>
+                            <div id="qrStatusLine" hidden></div>
+                            <a id="qrTestPaymentLink" hidden></a>
+                        </div>
+                    </section>
+                    <button id="qrRetryBtn" type="button">Try again</button>
+                </main>
+            </body>
+        </html>`, {
+        pretendToBeVisual: true,
+        url: 'https://sidehouse.test/card-purchase/waiting',
+    });
+    let redirectedTo = null;
+    let nextTimerId = 0;
+    let statusCalls = 0;
+    const timers = new Map();
+    const window = new Proxy(dom.window, {
+        get(target, property) {
+            if (property === 'location') {
+                return { replace: (url) => { redirectedTo = url; } };
+            }
+            if (property === 'setTimeout') {
+                return (callback, delay) => {
+                    const id = ++nextTimerId;
+                    timers.set(id, { callback, delay });
+                    return id;
+                };
+            }
+            if (property === 'clearTimeout') return (id) => timers.delete(id);
+            if (property === 'setInterval') return () => ++nextTimerId;
+            if (property === 'clearInterval') return () => {};
+            const value = Reflect.get(target, property, target);
+            return typeof value === 'function' ? value.bind(target) : value;
+        },
+    });
+    const context = {
+        window,
+        document: dom.window.document,
+        URL,
+        URLSearchParams,
+        Promise,
+        Date,
+        String,
+        console,
+        setTimeout,
+        setInterval,
+        clearTimeout,
+        clearInterval,
+        fetch: async (url) => {
+            if (url === '/status') {
+                statusCalls++;
+                return statusResponse(statusCalls);
+            }
+            return jsonResponse(200, { qr_image_url: 'https://paymongo.example/qr.png' });
+        },
+    };
+
+    vm.runInNewContext(script, context);
+    await waitFor(() => statusCalls > 0 && (
+        timers.size > 0
+        || redirectedTo !== null
+        || dom.window.document.getElementById('waitTitle').textContent !== ''
+    ));
+
+    return {
+        dom,
+        get redirectedTo() {
+            return redirectedTo;
+        },
+        get statusCalls() {
+            return statusCalls;
+        },
+        nextTimeoutDelay() {
+            return timers.values().next().value?.delay;
+        },
+        timeoutCount() {
+            return timers.size;
+        },
+        async runNextTimeout() {
+            const next = timers.entries().next().value;
+            assert.ok(next, 'Expected a scheduled poll retry');
+            timers.delete(next[0]);
+            next[1].callback();
+            await waitFor(() => timers.size > 0 || redirectedTo !== null);
+        },
+        async waitForNextPoll(expectedCount) {
+            await waitFor(() => statusCalls >= expectedCount && timers.size > 0);
+            assert.equal(statusCalls, expectedCount);
+        },
+    };
 }
 
 function jsonResponse(status, body) {
