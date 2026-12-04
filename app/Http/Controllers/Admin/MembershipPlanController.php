@@ -5,16 +5,23 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreMembershipPlanRequest;
 use App\Models\MembershipPlan;
+use App\Services\UserAccessService;
+use App\Support\ActivityLogger;
+use App\Support\GuardSessionState;
 use App\Support\MembershipPlanExpiry;
 use App\Support\MembershipPlanQrPayload;
 use App\Support\QrCodeGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class MembershipPlanController extends Controller
 {
+    private const PLAN_HAS_HISTORY_MESSAGE = "This plan has history and can't be deleted. Deactivate it instead.";
+
     public function adminIndex(): View
     {
         return $this->index(
@@ -24,6 +31,7 @@ class MembershipPlanController extends Controller
             'admin.memberships.summary',
             'admin.memberships.update',
             'admin.memberships.deactivate',
+            'admin.memberships.destroy',
             'admin.memberships.giveaway.preview',
             'admin.memberships.giveaway',
             'admin.memberships.giveaway.suggestions',
@@ -41,6 +49,7 @@ class MembershipPlanController extends Controller
             'owner.memberships.summary',
             'owner.memberships.update',
             'owner.memberships.deactivate',
+            'owner.memberships.destroy',
             'owner.memberships.giveaway.preview',
             'owner.memberships.giveaway',
             'owner.memberships.giveaway.suggestions',
@@ -83,6 +92,16 @@ class MembershipPlanController extends Controller
         return $this->deactivate($membershipPlan, 'owner.memberships.index');
     }
 
+    public function adminDestroy(Request $request, MembershipPlan $membershipPlan): JsonResponse
+    {
+        return $this->destroy($request, $membershipPlan, 'admin');
+    }
+
+    public function ownerDestroy(Request $request, MembershipPlan $membershipPlan): JsonResponse
+    {
+        return $this->destroy($request, $membershipPlan, 'owner');
+    }
+
     public function adminSummary(StoreMembershipPlanRequest $request): JsonResponse
     {
         return $this->summary($request);
@@ -100,6 +119,7 @@ class MembershipPlanController extends Controller
         string $summaryRoute,
         string $updateRoute,
         string $deactivateRoute,
+        string $destroyRoute,
         string $giveawayPreviewRoute,
         string $giveawayRoute,
         string $giveawaySuggestionsRoute,
@@ -115,6 +135,7 @@ class MembershipPlanController extends Controller
             'membershipSummaryRoute' => $summaryRoute,
             'membershipUpdateRoute' => $updateRoute,
             'membershipDeactivateRoute' => $deactivateRoute,
+            'membershipDestroyRoute' => $destroyRoute,
             'membershipGiveawayPreviewRoute' => $giveawayPreviewRoute,
             'membershipGiveawayRoute' => $giveawayRoute,
             'membershipGiveawaySuggestionsRoute' => $giveawaySuggestionsRoute,
@@ -254,6 +275,77 @@ class MembershipPlanController extends Controller
         return redirect()
             ->route($indexRoute)
             ->with('success', 'Membership plan deactivated.');
+    }
+
+    private function destroy(
+        Request $request,
+        MembershipPlan $membershipPlan,
+        string $laneRole
+    ): JsonResponse {
+        $actor = $request->user();
+        $access = app(UserAccessService::class);
+        if (
+            ! $actor
+            || $request->session()->has(GuardSessionState::key('view_as'))
+            || $access->realRole($actor) !== $laneRole
+            || $access->effectiveRole($actor, $request) !== $laneRole
+        ) {
+            abort(403);
+        }
+
+        $deletedPlan = DB::transaction(function () use ($actor, $membershipPlan): bool {
+            $lockedPlan = MembershipPlan::query()
+                ->whereKey($membershipPlan->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($this->hasPlanHistory($lockedPlan)) {
+                return false;
+            }
+
+            $planName = (string) $lockedPlan->name;
+            $planType = $lockedPlan->type;
+            $planId = (int) $lockedPlan->getKey();
+            $lockedPlan->delete();
+
+            ActivityLogger::logStrict(
+                'membership_plan.deleted',
+                sprintf(
+                    '%s deleted membership plan "%s" (%s).',
+                    $actor->name,
+                    $planName,
+                    $planType ?? 'unset type',
+                ),
+                actor: $actor,
+                subject: $lockedPlan,
+                properties: [
+                    'membership_plan_id' => $planId,
+                    'plan_name' => $planName,
+                    'plan_type' => $planType,
+                ],
+            );
+
+            return true;
+        });
+
+        if (! $deletedPlan) {
+            return response()->json(['message' => self::PLAN_HAS_HISTORY_MESSAGE], 422);
+        }
+
+        $request->session()->flash('success', 'Membership plan deleted.');
+
+        return response()->json(['message' => 'Membership plan deleted.']);
+    }
+
+    private function hasPlanHistory(MembershipPlan $membershipPlan): bool
+    {
+        $planId = $membershipPlan->getKey();
+
+        return $membershipPlan->memberships()->exists()
+            || DB::table('card_purchases')->where('membership_plan_id', $planId)->exists()
+            || DB::table('membership_giveaway_batches')->where('membership_plan_id', $planId)->exists()
+            || DB::table('membership_giveaways')->where('membership_plan_id', $planId)->exists()
+            || DB::table('customer_coupons')->where('membership_plan_id', $planId)->exists();
     }
 
     /**

@@ -42,6 +42,9 @@ Route::middleware(['auth', 'owner.only', 'admin.mfa', 'throttle.admin-management
         Route::patch('/memberships/{membershipPlan}/deactivate', [MembershipPlanController::class, 'ownerDeactivate'])
             ->middleware('throttle:5,1,membership-plan-deactivate')
             ->name('memberships.deactivate');
+        Route::delete('/memberships/{membershipPlan}', [MembershipPlanController::class, 'ownerDestroy'])
+            ->middleware('throttle:5,1,membership-plan-delete')
+            ->name('memberships.destroy');
         Route::get('/profile', 'profile')->name('profile');
         Route::put('/profile', 'updateProfile')->middleware('throttle.admin-management:10,1')->name('profile.update');
         Route::put('/profile/password', [ProfilePasswordController::class, 'update'])
