@@ -24,7 +24,7 @@ class SendMembershipCardGiveawayEmail implements ShouldQueue
         public string $email,
         public string $customerName,
         public string $cardName,
-        public string $expiresAt,
+        public ?string $expiresAt,
         public int $giveawayId,
         public string $planType = 'card',
     ) {}

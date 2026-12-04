@@ -24,7 +24,10 @@ class CouponRedemptionService
             ->whereKey($coupon->id)
             ->where('user_id', $coupon->user_id)
             ->where('status', CustomerCoupon::STATUS_AVAILABLE)
-            ->whereDate('expires_at', '>=', $today)
+            ->where(function ($query) use ($today) {
+                $query->whereNull('expires_at')
+                    ->orWhereDate('expires_at', '>=', $today);
+            })
             ->update(['status' => CustomerCoupon::STATUS_RESERVED]);
 
         if ($reserved !== 1) {
@@ -118,7 +121,8 @@ class CouponRedemptionService
         }
 
         $today = CarbonImmutable::now(self::TIMEZONE)->toDateString();
-        $nextCouponStatus = $coupon->expires_at->toDateString() < $today
+        $nextCouponStatus = $coupon->expires_at !== null
+            && $coupon->expires_at->toDateString() < $today
             ? CustomerCoupon::STATUS_EXPIRED
             : CustomerCoupon::STATUS_AVAILABLE;
         $released = CustomerCoupon::query()

@@ -52,7 +52,8 @@ class MembershipProfileController extends Controller
                 ->orderByDesc('id')
                 ->get()
                 ->map(function (CustomerCoupon $coupon) use ($today): CustomerCoupon {
-                    $expired = $coupon->expires_at->toDateString() < $today;
+                    $expired = $coupon->expires_at !== null
+                        && $coupon->expires_at->toDateString() < $today;
                     $statusLabel = match ($coupon->status) {
                         CustomerCoupon::STATUS_REDEEMED => 'Used',
                         CustomerCoupon::STATUS_RESERVED => 'Reserved',
@@ -70,9 +71,11 @@ class MembershipProfileController extends Controller
                     $coupon->setAttribute('discount_label', $discountLabel);
                     $coupon->setAttribute(
                         'expiry_label',
-                        $expired
-                            ? 'Expired '.$coupon->expires_at->format('M j, Y')
-                            : 'Valid through '.$coupon->expires_at->format('M j, Y')
+                        $coupon->expires_at === null
+                            ? 'No expiry'
+                            : ($expired
+                                ? 'Expired '.$coupon->expires_at->format('M j, Y')
+                                : 'Valid through '.$coupon->expires_at->format('M j, Y'))
                     );
 
                     return $coupon;

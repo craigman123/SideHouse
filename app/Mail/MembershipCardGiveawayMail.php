@@ -15,7 +15,7 @@ class MembershipCardGiveawayMail extends Mailable
     public function __construct(
         public string $customerName,
         public string $cardName,
-        public string $expiresAt,
+        public ?string $expiresAt,
         public string $planType = 'card',
     ) {}
 

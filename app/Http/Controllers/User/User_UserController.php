@@ -99,11 +99,15 @@ class User_UserController extends Controller
         $couponsEnabled = (bool) config('coupons.enabled');
         $availableCoupons = collect();
         if ($couponsEnabled) {
+            $today = Carbon::now('Asia/Manila')->toDateString();
             $availableCoupons = CustomerCoupon::query()
                 ->with('plan')
                 ->where('user_id', auth()->id())
                 ->where('status', CustomerCoupon::STATUS_AVAILABLE)
-                ->whereDate('expires_at', '>=', Carbon::now('Asia/Manila')->toDateString())
+                ->where(function ($query) use ($today) {
+                    $query->whereNull('expires_at')
+                        ->orWhereDate('expires_at', '>=', $today);
+                })
                 ->orderBy('expires_at')
                 ->orderBy('id')
                 ->get();
@@ -636,7 +640,8 @@ class User_UserController extends Controller
                     if (
                         ! $customerCoupon
                         || $customerCoupon->status !== CustomerCoupon::STATUS_AVAILABLE
-                        || $customerCoupon->expires_at->toDateString() < $today
+                        || ($customerCoupon->expires_at !== null
+                            && $customerCoupon->expires_at->toDateString() < $today)
                     ) {
                         throw new \RuntimeException('This coupon is no longer available. Choose another coupon or remove it.');
                     }

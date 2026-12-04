@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\MembershipPlan;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -38,11 +39,9 @@ class StoreMembershipPlanRequest extends FormRequest
         }
 
         $expiryDate = ['nullable', 'date'];
-        if ($type === 'coupon') {
-            $expiryDate = ['required', 'date'];
-        }
-
-        if ($expiryNeedsFutureDate && $this->filled('expiry_date')) {
+        if ($type === 'coupon' && $this->filled('expiry_date')) {
+            $expiryDate[] = 'after_or_equal:'.CarbonImmutable::now('Asia/Manila')->toDateString();
+        } elseif ($expiryNeedsFutureDate && $this->filled('expiry_date')) {
             $expiryDate[] = 'after:today';
         }
 
