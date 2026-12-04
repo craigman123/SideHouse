@@ -19,6 +19,8 @@ function manilaDate(offsetDays = 0) {
 }
 
 function cardMarkup({ id, name, type = 'card', status = 'active', discountType = 'percentage', discountValue = '10', expiryDate = '', created = id }) {
+    const expired = Boolean(expiryDate && expiryDate < manilaDate());
+
     return `
         <article class="membership-card" data-plan-id="${id}" data-name="${name}" data-title="${name}"
             data-type="${type}" data-status="${status}" data-discount-type="${discountType}"
@@ -32,6 +34,7 @@ function cardMarkup({ id, name, type = 'card', status = 'active', discountType =
                 data-giveaway-preview-url="/preview" data-giveaway-url="/give"
                 data-giveaway-suggestions-url="/suggestions" data-plan-type="card"
                 data-card-name="${name}"></button>
+            ${expired ? '<span class="membership-card-expired-overlay">EXPIRED</span>' : ''}
         </article>`;
 }
 
@@ -39,6 +42,8 @@ async function setup(cards) {
     const cardGrid = cards.map(cardMarkup).join('');
     const dom = new JSDOM(`<!doctype html>
         <html><body>
+            <section class="memberships-page"></section>
+            <div id="membershipGiveawayModeBackdrop" hidden></div>
             <button id="openMembershipModal"></button>
             <div id="membershipModal"></div>
             <div id="membershipSummaryModal"></div>
@@ -94,8 +99,14 @@ async function setup(cards) {
             <div id="membershipGiveawayModal" hidden>
                 <section tabindex="-1">
                     <h2 id="membershipGiveawayTitle"></h2>
-                    <form id="membershipGiveawayForm" data-list-url="/memberships/giveaway/list">
+                    <form id="membershipGiveawayForm" data-list-url="/memberships/giveaway/list"
+                        data-multi-preview-url="/memberships/giveaway/multi/preview"
+                        data-multi-give-url="/memberships/giveaway/multi">
                         <input type="hidden" name="_token" value="token">
+                        <section id="membershipGiveawaySelectedPlanList" hidden>
+                            <h3 id="membershipGiveawaySelectedPlanHeading">Selected plans</h3>
+                            <ul id="membershipGiveawaySelectedPlans"></ul>
+                        </section>
                         <div data-giveaway-inputs>
                             <label for="membershipGiveawayMode">Recipients</label>
                             <button type="button" id="membershipGiveawayListToggle" aria-expanded="false"
@@ -126,6 +137,7 @@ async function setup(cards) {
                         <section id="membershipGiveawayConfirmation" hidden>
                             <p id="membershipGiveawaySummary"></p>
                             <p id="membershipGiveawayPreflight"></p>
+                            <ul id="membershipGiveawayReviewPairs" hidden></ul>
                         </section>
                         <p id="membershipGiveawayResult" hidden></p>
                         <button type="button" id="membershipGiveawayReview">Review giveaway</button>
@@ -158,6 +170,13 @@ async function setup(cards) {
             <button id="backToMembershipForm"></button>
             <img id="membershipSummaryQr">
             <div class="memberships-header-actions">
+                <button id="membershipGiveawayModeToggle" aria-pressed="false"
+                    data-giveaway-suggestions-url="/suggestions">Giveaway Coupons</button>
+                <div id="membershipGiveawayModePanel" hidden>
+                    <p id="membershipGiveawayModeCount"></p>
+                    <button id="membershipGiveawayModeCancel">Cancel</button>
+                    <button id="membershipGiveawayModeConfirm" disabled>Give selected</button>
+                </div>
                 <button id="membershipFiltersToggle" aria-expanded="false"></button>
                 <div id="membershipFiltersPanel" hidden>
                     <select id="membershipFilterType">
@@ -178,7 +197,11 @@ async function setup(cards) {
             <span id="membershipFilterCount" hidden></span>
             <span id="membershipFilterResultsCount" aria-live="polite"></span>
             <p id="membershipNoMatches" hidden><button id="membershipNoMatchesClear"></button></p>
-            <div class="memberships-grid">${cardGrid}</div>
+            <p id="membershipNoGivePlans" hidden>
+                No plans available to give.
+                <button id="membershipNoGivePlansCancel">Cancel</button>
+            </p>
+            <div class="memberships-grid" id="membershipsPlanGrid">${cardGrid}</div>
             <div id="flash-data"></div>
             <div id="toastContainer"></div>
         </body></html>`, {
@@ -283,6 +306,136 @@ test('shows an empty state and announces result count; Escape closes the panel a
     document.querySelector('#membershipNoMatchesClear').click();
     assert.equal(document.querySelector('#membershipNoMatches').hidden, true);
     assert.deepEqual(visiblePlanNames(document), ['One Plan']);
+});
+
+test('giveaway mode hides expired plans, ignores the Expired filter, and restores normal visibility', async (t) => {
+    const dom = await setup([
+        { id: 1, name: 'Expired Card', expiryDate: manilaDate(-1) },
+        { id: 2, name: 'Expires Today', expiryDate: manilaDate(0) },
+        { id: 3, name: 'No Expiry' },
+        { id: 4, name: 'Inactive Card', status: 'inactive' },
+    ]);
+    t.after(() => dom.window.close());
+    const { document } = dom.window;
+    const modeToggle = document.querySelector('#membershipGiveawayModeToggle');
+    const expiredCard = document.querySelector('[data-plan-id="1"]');
+
+    change(document, '#membershipFilterStatus', 'expired');
+    assert.deepEqual(visiblePlanNames(document), ['Expired Card']);
+    modeToggle.click();
+
+    assert.equal(modeToggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(document.querySelector('#membershipFilterStatus option[value="expired"]').disabled, true);
+    assert.equal(document.querySelector('#membershipFilterStatus').value, 'all');
+    assert.deepEqual(visiblePlanNames(document).sort(), ['Expires Today', 'Inactive Card', 'No Expiry']);
+    assert.equal(expiredCard.hidden, true);
+    assert.equal(expiredCard.getAttribute('role'), 'button');
+    assert.equal(expiredCard.querySelector('.membership-card-details-trigger').disabled, true);
+
+    change(document, '#membershipFilterStatus', 'expired');
+    assert.deepEqual(visiblePlanNames(document).sort(), ['Expires Today', 'Inactive Card', 'No Expiry']);
+    change(document, '#membershipFilterStatus', 'all');
+    document.querySelector('#membershipGiveawayModeCancel').click();
+
+    assert.equal(modeToggle.getAttribute('aria-pressed'), 'false');
+    assert.equal(document.querySelector('#membershipFilterStatus option[value="expired"]').disabled, false);
+    assert.deepEqual(visiblePlanNames(document).sort(), ['Expired Card', 'Expires Today', 'Inactive Card', 'No Expiry']);
+    assert.equal(expiredCard.querySelector('.membership-card-expired-overlay').textContent.trim(), 'EXPIRED');
+    assert.equal(expiredCard.querySelector('.membership-card-details-trigger').disabled, false);
+    assert.equal(expiredCard.hasAttribute('role'), false);
+});
+
+test('giveaway mode shows its empty state when all plans are expired', async (t) => {
+    const dom = await setup([{ id: 1, name: 'Expired Only', expiryDate: manilaDate(-1) }]);
+    t.after(() => dom.window.close());
+    const { document } = dom.window;
+
+    document.querySelector('#membershipGiveawayModeToggle').click();
+    assert.equal(document.querySelector('#membershipNoGivePlans').hidden, false);
+    assert.match(document.querySelector('#membershipNoGivePlans').textContent, /No plans available to give\./);
+    assert.equal(document.querySelector('#membershipsPlanGrid').hidden, true);
+
+    document.querySelector('#membershipNoGivePlansCancel').click();
+    assert.equal(document.querySelector('#membershipNoGivePlans').hidden, true);
+    assert.equal(document.querySelector('#membershipsPlanGrid').hidden, false);
+    assert.deepEqual(visiblePlanNames(document), ['Expired Only']);
+});
+
+test('giveaway mode preserves selection through filters and confirms selected plans in the shared modal', async (t) => {
+    const dom = await setup([
+        { id: 1, name: 'Alpha & Card' },
+        { id: 2, name: 'Coupon Plan', type: 'coupon' },
+        { id: 3, name: 'Expired Plan', expiryDate: manilaDate(-1) },
+    ]);
+    t.after(() => dom.window.close());
+    const { document } = dom.window;
+    const selectedCard = document.querySelector('[data-plan-id="1"]');
+    let previewRequest = null;
+    let giveRequest = null;
+
+    document.querySelector('#membershipGiveawayModeToggle').click();
+    selectedCard.click();
+    assert.equal(selectedCard.getAttribute('aria-pressed'), 'true');
+    assert.equal(document.querySelector('#membershipGiveawayModeCount').textContent, '1 plan selected');
+    assert.equal(document.querySelector('#membershipGiveawayModeConfirm').disabled, false);
+
+    change(document, '#membershipFilterType', 'coupon');
+    assert.equal(selectedCard.hidden, true);
+    assert.equal(document.querySelector('#membershipGiveawayModeConfirm').disabled, false);
+    change(document, '#membershipFilterType', 'all');
+    change(document, '#membershipSort', 'name');
+
+    document.querySelector('#membershipGiveawayModeConfirm').click();
+    assert.equal(document.querySelector('#membershipGiveawayModal').hidden, false);
+    assert.equal(document.querySelector('#membershipGiveawayTitle').textContent, 'Give 1 plan');
+    assert.deepEqual(
+        Array.from(document.querySelectorAll('#membershipGiveawaySelectedPlans li'), (item) => item.textContent),
+        ['Alpha & Card'],
+    );
+    const recipientMode = document.querySelector('#membershipGiveawayMode');
+    recipientMode.value = 'all';
+    recipientMode.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+
+    dom.window.fetch = async (url, options) => {
+        const body = JSON.parse(options.body);
+        if (url === '/memberships/giveaway/multi/preview') {
+            previewRequest = { url, body };
+            return {
+                ok: true,
+                json: async () => ({
+                    confirmation_token: 'multi-token',
+                    recipient_count: 1,
+                    requested_grants: 1,
+                    total_grants: 1,
+                    preflight_skipped: {},
+                    review_items: [{
+                        plan_name: 'Alpha & Card',
+                        recipient_name: '<Customer>',
+                        status: 'grant',
+                        reason: null,
+                    }],
+                }),
+            };
+        }
+
+        giveRequest = { url, body };
+        return { ok: true, json: async () => ({ given: 1, skipped: 0, skip_reasons: {} }) };
+    };
+
+    document.querySelector('#membershipGiveawayReview').click();
+    await waitFor(() => document.querySelector('#membershipGiveawayConfirmation').hidden === false);
+    assert.equal(previewRequest.url, '/memberships/giveaway/multi/preview');
+    assert.deepEqual(previewRequest.body.plan_ids, ['1']);
+    assert.match(document.querySelector('#membershipGiveawayReviewPairs').textContent, /Alpha & Card — <Customer>: Will give/);
+    assert.equal(document.querySelector('#membershipGiveawayReviewPairs').querySelector('img'), null);
+
+    document.querySelector('#membershipGiveawayConfirm').click();
+    await waitFor(() => document.querySelector('#membershipGiveawayResult').hidden === false);
+    assert.equal(giveRequest.url, '/memberships/giveaway/multi');
+    assert.deepEqual(giveRequest.body, { confirmation_token: 'multi-token' });
+    assert.equal(document.querySelector('.memberships-page').classList.contains('memberships-page--giveaway-mode'), false);
+    assert.equal(document.querySelector('#membershipGiveawayModeToggle').getAttribute('aria-pressed'), 'false');
+    assert.deepEqual(visiblePlanNames(document), ['Alpha & Card', 'Coupon Plan', 'Expired Plan']);
 });
 
 test('plan confirmation dialogs default to Cancel, preserve detail focus, and keep delete errors open', async (t) => {

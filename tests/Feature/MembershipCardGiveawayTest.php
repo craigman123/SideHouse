@@ -167,6 +167,10 @@ class MembershipCardGiveawayTest extends TestCase
             ->assertSee('data-list-url="'.route('admin.memberships.giveaway.list').'"', false)
             ->assertSee('id="membershipGiveawayListToggle"', false)
             ->assertSee('id="membershipGiveawayListPanel"', false)
+            ->assertSee('id="membershipGiveawayModeToggle"', false)
+            ->assertSee('Giveaway Coupons')
+            ->assertSee('data-multi-preview-url="'.route('admin.memberships.giveaway.multi.preview').'"', false)
+            ->assertSee('data-multi-give-url="'.route('admin.memberships.giveaway.multi').'"', false)
             ->assertSee('id="membershipGiveawayModal"', false)
             ->assertSee('Review giveaway')
             ->assertSee('id="membershipGiveawayConfirm" hidden', false)
@@ -193,6 +197,9 @@ class MembershipCardGiveawayTest extends TestCase
             ->assertSee('data-giveaway-preview-url="'.route('owner.memberships.giveaway.preview', ['membershipPlan' => $plan->id]).'"', false)
             ->assertSee('data-giveaway-suggestions-url="'.route('owner.memberships.giveaway.suggestions').'"', false)
             ->assertSee('data-list-url="'.route('owner.memberships.giveaway.list').'"', false)
+            ->assertSee('id="membershipGiveawayModeToggle"', false)
+            ->assertSee('data-multi-preview-url="'.route('owner.memberships.giveaway.multi.preview').'"', false)
+            ->assertSee('data-multi-give-url="'.route('owner.memberships.giveaway.multi').'"', false)
             ->assertSee('id="membershipGiveawayListToggle"', false)
             ->assertSee('id="membershipGiveawayListPanel"', false);
         $this->assertStringContainsString('data-giveaway-url', $ownerPage->getContent());
