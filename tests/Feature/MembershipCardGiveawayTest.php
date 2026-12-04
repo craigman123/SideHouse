@@ -164,6 +164,9 @@ class MembershipCardGiveawayTest extends TestCase
             ->assertSee('Give card')
             ->assertSee('data-giveaway-preview-url="'.route('admin.memberships.giveaway.preview', ['membershipPlan' => $plan->id]).'"', false)
             ->assertSee('data-giveaway-suggestions-url="'.route('admin.memberships.giveaway.suggestions').'"', false)
+            ->assertSee('data-list-url="'.route('admin.memberships.giveaway.list').'"', false)
+            ->assertSee('id="membershipGiveawayListToggle"', false)
+            ->assertSee('id="membershipGiveawayListPanel"', false)
             ->assertSee('id="membershipGiveawayModal"', false)
             ->assertSee('Review giveaway')
             ->assertSee('id="membershipGiveawayConfirm" hidden', false)
@@ -188,7 +191,10 @@ class MembershipCardGiveawayTest extends TestCase
             ->assertOk()
             ->assertSee('Give card')
             ->assertSee('data-giveaway-preview-url="'.route('owner.memberships.giveaway.preview', ['membershipPlan' => $plan->id]).'"', false)
-            ->assertSee('data-giveaway-suggestions-url="'.route('owner.memberships.giveaway.suggestions').'"', false);
+            ->assertSee('data-giveaway-suggestions-url="'.route('owner.memberships.giveaway.suggestions').'"', false)
+            ->assertSee('data-list-url="'.route('owner.memberships.giveaway.list').'"', false)
+            ->assertSee('id="membershipGiveawayListToggle"', false)
+            ->assertSee('id="membershipGiveawayListPanel"', false);
         $this->assertStringContainsString('data-giveaway-url', $ownerPage->getContent());
 
         $ownerPreview = $this->preview($owner, $plan, 'selected', $customerTwo->email)->assertOk();

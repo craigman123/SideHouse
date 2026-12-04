@@ -25,6 +25,10 @@ function cardMarkup({ id, name, type = 'card', status = 'active', discountType =
             data-discount-value="${discountValue}" data-expiry-date="${expiryDate}"
             data-created="2026-01-01 00:00:0${created}.000000">
             <button type="button" class="membership-card-details-trigger"></button>
+            <button type="button" class="membership-card-giveaway-trigger"
+                data-giveaway-preview-url="/preview" data-giveaway-url="/give"
+                data-giveaway-suggestions-url="/suggestions" data-plan-type="card"
+                data-card-name="${name}"></button>
         </article>`;
 }
 
@@ -36,7 +40,51 @@ async function setup(cards) {
             <div id="membershipModal"></div>
             <div id="membershipSummaryModal"></div>
             <div id="membershipDetailsModal"></div>
-            <div id="membershipGiveawayModal"></div>
+            <div id="membershipGiveawayModal" hidden>
+                <section tabindex="-1">
+                    <h2 id="membershipGiveawayTitle"></h2>
+                    <form id="membershipGiveawayForm" data-list-url="/memberships/giveaway/list">
+                        <input type="hidden" name="_token" value="token">
+                        <div data-giveaway-inputs>
+                            <label for="membershipGiveawayMode">Recipients</label>
+                            <button type="button" id="membershipGiveawayListToggle" aria-expanded="false"
+                                aria-controls="membershipGiveawayListPanel">Show list</button>
+                            <select id="membershipGiveawayMode" name="mode">
+                                <option value="selected" selected>Selected customers by email</option>
+                                <option value="all">All customers</option>
+                            </select>
+                            <div data-giveaway-emails-field>
+                                <section id="membershipGiveawayListPanel" hidden>
+                                    <p id="membershipGiveawayListAsOf"></p>
+                                    <p id="membershipGiveawayListStatus" role="status" aria-live="polite"></p>
+                                    <p id="membershipGiveawayListLimit" role="alert" hidden></p>
+                                    <div id="membershipGiveawayListCategories"></div>
+                                </section>
+                                <div id="membershipGiveawayEmailList">
+                                    <div data-giveaway-email-row>
+                                        <input data-giveaway-email-input name="emails[]" type="email">
+                                        <ul role="listbox" hidden></ul>
+                                        <p data-giveaway-email-error></p>
+                                    </div>
+                                </div>
+                                <button type="button" id="membershipGiveawayAddEmail">Add email</button>
+                            </div>
+                            <input id="membershipGiveawayExpiry" name="expires_at" type="date">
+                        </div>
+                        <p id="membershipGiveawayError" hidden></p>
+                        <section id="membershipGiveawayConfirmation" hidden>
+                            <p id="membershipGiveawaySummary"></p>
+                            <p id="membershipGiveawayPreflight"></p>
+                        </section>
+                        <p id="membershipGiveawayResult" hidden></p>
+                        <button type="button" id="membershipGiveawayReview">Review giveaway</button>
+                        <button type="button" id="membershipGiveawayConfirm" hidden>Confirm</button>
+                        <button type="button" id="membershipGiveawayEdit" hidden>Change details</button>
+                        <button type="button" id="membershipGiveawayCancel">Cancel</button>
+                        <button type="button" id="membershipGiveawayClose">Close</button>
+                    </form>
+                </section>
+            </div>
             <button id="membershipModalClose"></button>
             <button id="cancelMembershipModal"></button>
             <form id="membershipForm">
@@ -58,25 +106,6 @@ async function setup(cards) {
             <button id="membershipSummaryClose"></button>
             <button id="backToMembershipForm"></button>
             <img id="membershipSummaryQr">
-            <form id="membershipGiveawayForm"></form>
-            <div id="membershipGiveawayEmailList">
-                <div data-giveaway-email-row>
-                    <input data-giveaway-email-input>
-                    <ul role="listbox" hidden></ul>
-                    <p data-giveaway-email-error></p>
-                </div>
-            </div>
-            <input id="membershipGiveawayExpiry">
-            <span id="membershipGiveawayError"></span>
-            <div id="membershipGiveawayConfirmation"></div>
-            <p id="membershipGiveawaySummary"></p>
-            <p id="membershipGiveawayPreflight"></p>
-            <p id="membershipGiveawayResult"></p>
-            <button id="membershipGiveawayReview"></button>
-            <button id="membershipGiveawayConfirm"></button>
-            <button id="membershipGiveawayEdit"></button>
-            <button id="membershipGiveawayCancel"></button>
-            <button id="membershipGiveawayClose"></button>
             <div class="memberships-header-actions">
                 <button id="membershipFiltersToggle" aria-expanded="false"></button>
                 <div id="membershipFiltersPanel" hidden>
@@ -203,4 +232,114 @@ test('shows an empty state and announces result count; Escape closes the panel a
     document.querySelector('#membershipNoMatchesClear').click();
     assert.equal(document.querySelector('#membershipNoMatches').hidden, true);
     assert.deepEqual(visiblePlanNames(document), ['One Plan']);
+});
+
+function giveawayListPayload(customerEmail = 'top@example.test') {
+    const customer = {
+        id: 501,
+        name: '<img src=x onerror=alert(1)>',
+        email: customerEmail,
+        value: '₱500.00 purchased',
+    };
+
+    return {
+        as_of: '2026-12-04T22:30:00+08:00',
+        categories: [
+            { key: 'purchase', label: 'Highest purchase', rows: [customer] },
+            { key: 'bookings', label: 'Highest bookings', rows: [] },
+            { key: 'wins', label: 'Highest wins', rows: [{ ...customer, value: '5 wins' }] },
+            { key: 'court_time', label: 'Booked court time', rows: [] },
+        ],
+    };
+}
+
+async function openGiveawayList(dom, payload) {
+    const { document } = dom.window;
+    dom.window.fetch = async (url) => {
+        assert.equal(url, '/memberships/giveaway/list');
+        return { ok: true, json: async () => payload };
+    };
+
+    document.querySelector('.membership-card-giveaway-trigger').click();
+    const toggle = document.querySelector('#membershipGiveawayListToggle');
+    toggle.click();
+    await waitFor(() => document.querySelectorAll('[data-giveaway-list-checkbox]').length > 0);
+    return { document, toggle };
+}
+
+async function waitFor(predicate) {
+    for (let attempt = 0; attempt < 20; attempt++) {
+        if (predicate()) return;
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    assert.fail('Timed out waiting for the giveaway list DOM to update.');
+}
+
+test('giveaway list toggles by recipient mode, safely adds and removes unique emails, and Escape closes it first', async (t) => {
+    const dom = await setup([{ id: 1, name: 'Giveaway Plan' }]);
+    t.after(() => dom.window.close());
+    const { document, toggle } = await openGiveawayList(dom, giveawayListPayload());
+    const panel = document.querySelector('#membershipGiveawayListPanel');
+
+    assert.equal(toggle.hidden, false);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(panel.hidden, false);
+    assert.equal(document.querySelectorAll('.memberships-giveaway-list-category').length, 4);
+    assert.match(document.querySelector('#membershipGiveawayListAsOf').textContent, /Asia\/Manila/);
+    assert.equal(panel.querySelector('img'), null);
+    assert.match(panel.textContent, /<img src=x onerror=alert\(1\)>/);
+    assert.doesNotMatch(panel.textContent, /top@example\.test/);
+
+    const checkboxes = Array.from(panel.querySelectorAll('[data-giveaway-list-checkbox]'));
+    checkboxes[0].click();
+    const emailInputs = Array.from(document.querySelectorAll('[data-giveaway-email-input]'));
+    assert.equal(emailInputs.filter((input) => input.value.toLowerCase() === 'top@example.test').length, 1);
+    assert.equal(checkboxes[1].checked, true);
+    checkboxes[1].click();
+    assert.equal(emailInputs[0].value, '');
+    assert.equal(checkboxes[0].checked, false);
+
+    emailInputs[0].value = 'top@example.test';
+    emailInputs[0].dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    checkboxes[0].click();
+    checkboxes[0].click();
+    assert.equal(emailInputs[0].value, 'top@example.test');
+
+    const mode = document.querySelector('#membershipGiveawayMode');
+    mode.value = 'all';
+    mode.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    assert.equal(toggle.hidden, true);
+    assert.equal(panel.hidden, true);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+
+    mode.value = 'selected';
+    mode.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    assert.equal(toggle.hidden, false);
+    assert.equal(panel.hidden, true);
+
+    toggle.click();
+    document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(panel.hidden, true);
+    assert.equal(document.querySelector('#membershipGiveawayModal').hidden, false);
+    document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(document.querySelector('#membershipGiveawayModal').hidden, true);
+});
+
+test('giveaway list refuses a 101st recipient without adding a duplicate or exceeding the cap', async (t) => {
+    const dom = await setup([{ id: 1, name: 'Giveaway Plan' }]);
+    t.after(() => dom.window.close());
+    const { document } = await openGiveawayList(dom, giveawayListPayload('new-customer@example.test'));
+
+    const addEmailButton = document.querySelector('#membershipGiveawayAddEmail');
+    for (let index = 0; index < 99; index++) addEmailButton.click();
+    const emailInputs = Array.from(document.querySelectorAll('[data-giveaway-email-input]'));
+    assert.equal(emailInputs.length, 100);
+    emailInputs.forEach((input, index) => {
+        input.value = `existing-${index}@example.test`;
+    });
+
+    document.querySelector('[data-giveaway-list-checkbox]').click();
+    assert.match(document.querySelector('#membershipGiveawayListLimit').textContent, /100-recipient limit/);
+    assert.equal(document.querySelector('[data-giveaway-list-checkbox]').checked, false);
+    assert.equal(emailInputs.some((input) => input.value === 'new-customer@example.test'), false);
 });
