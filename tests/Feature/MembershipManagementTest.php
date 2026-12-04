@@ -142,6 +142,12 @@ class MembershipManagementTest extends TestCase
             ->assertOk()
             ->assertSee('Memberships')
             ->assertSee('Add membership')
+            ->assertSee('id="membershipFiltersToggle"', false)
+            ->assertSee('aria-expanded="false"', false)
+            ->assertSee('id="membershipSort"', false)
+            ->assertSee('id="membershipFilterType"', false)
+            ->assertSee('id="membershipFilterStatus"', false)
+            ->assertSee('id="membershipFilterTitle"', false)
             ->assertSee('Create Coupon and Card plans.')
             ->assertSee('membershipModal')
             ->assertSee('role="dialog" aria-modal="true"', false)
@@ -169,6 +175,7 @@ class MembershipManagementTest extends TestCase
             ->assertSee('membership-card--coupon', false)
             ->assertSee('class="membership-card-qr"', false)
             ->assertSee('data:image/svg+xml;base64,', false)
+            ->assertSee('id="membershipFilterResultsCount" aria-live="polite"', false)
             ->assertSee('Admin Plan')
             ->assertSee('15% off')
             ->assertSee($adminPlan->expiry_date->format('M j, Y'));
@@ -176,6 +183,15 @@ class MembershipManagementTest extends TestCase
         $this->assertStringNotContainsString('role="button"', $adminCard);
         $this->assertStringNotContainsString('tabindex="0"', $adminCard);
         $this->assertStringNotContainsString('₱1,250.00', $adminCard);
+        $this->assertStringContainsString('data-type="coupon"', $adminCard);
+        $this->assertStringContainsString('data-name="Admin Plan"', $adminCard);
+        $this->assertStringContainsString('data-status="active"', $adminCard);
+        $this->assertStringContainsString('data-discount-type="percentage"', $adminCard);
+        $this->assertStringContainsString('data-expiry-date="'.$adminPlan->expiry_date->toDateString().'"', $adminCard);
+        $this->assertMatchesRegularExpression(
+            '/\bdata-created="\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{6}"/',
+            $adminCard,
+        );
         $this->assertStringContainsString('membership-card-details-trigger', $adminCard);
         $this->assertStringNotContainsString('membership-card-members', $adminCard);
         $this->assertStringNotContainsString('membership-status-badge', $adminCard);
@@ -191,6 +207,11 @@ class MembershipManagementTest extends TestCase
             ->assertOk()
             ->assertSee('Memberships')
             ->assertSee('Add membership')
+            ->assertSee('id="membershipFiltersToggle"', false)
+            ->assertSee('id="membershipSort"', false)
+            ->assertSee('id="membershipFilterType"', false)
+            ->assertSee('id="membershipFilterStatus"', false)
+            ->assertSee('id="membershipFilterTitle"', false)
             ->assertSee('Create Coupon and Card plans.')
             ->assertSee('href="'.route('owner.memberships.index').'"', false);
         $this->assertMembershipModalIsClosedAndAssetsAreIncluded(
@@ -206,15 +227,28 @@ class MembershipManagementTest extends TestCase
         $ownerPage->assertSee('Admin Plan');
         $this->assertSame('Owner Plan', $ownerPlan->name);
 
-        $this->get(route('owner.memberships.index'))
+        $ownerCards = $this->get(route('owner.memberships.index'))
             ->assertOk()
             ->assertSee('membership-card--coupon', false)
             ->assertSee('class="membership-card-qr"', false)
             ->assertSee('data:image/svg+xml;base64,', false)
+            ->assertSee('id="membershipFilterResultsCount" aria-live="polite"', false)
+            ->assertSee('id="membershipFiltersToggle"', false)
+            ->assertSee('id="membershipSort"', false)
+            ->assertSee('id="membershipFilterType"', false)
+            ->assertSee('id="membershipFilterStatus"', false)
+            ->assertSee('id="membershipFilterTitle"', false)
             ->assertSee('Owner Plan')
             ->assertSee('15% off')
             ->assertSee($ownerPlan->expiry_date->format('M j, Y'))
             ->assertDontSee('<table', false);
+        $ownerCard = $this->membershipCardMarkup(
+            $ownerCards,
+            'Owner Plan',
+        );
+        $this->assertStringContainsString('data-type="coupon"', $ownerCard);
+        $this->assertStringContainsString('data-name="Owner Plan"', $ownerCard);
+        $this->assertStringContainsString('data-status="active"', $ownerCard);
     }
 
     public function test_staff_and_customers_cannot_view_or_create_membership_plans(): void
