@@ -29,7 +29,6 @@ html.staff-layout-shell .staff-overview .staff-stat-grid {
 html.staff-layout-shell .staff-overview-actions {
     flex: 0 0 auto;
     justify-content: flex-end;
-    flex-wrap: wrap;
 }
 
 html.staff-layout-shell .staff-overview-grid {

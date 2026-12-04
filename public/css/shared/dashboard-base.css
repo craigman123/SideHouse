@@ -444,6 +444,7 @@ html.admin-layout-shell .toast-close:hover {
 /* Staff controls use the design system borders and button variants without altering admin pages. */
 html.staff-layout-shell .btn-secondary {
     border-color: var(--brand);
+    min-width: 130px;
 }
 
 html.staff-layout-shell .btn-secondary:hover {
