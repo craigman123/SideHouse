@@ -186,34 +186,6 @@ html.owner-layout-shell .announcements-page .announcement-confirm-copy {
     margin-bottom: var(--s5);
 }
 
-html.owner-layout-shell .announcements-page .announcement-pagination {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--s2);
-    margin-top: var(--s4);
-}
-
-html.owner-layout-shell .announcements-page .announcement-pagination a,
-html.owner-layout-shell .announcements-page .announcement-pagination span {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 44px;
-    min-height: 44px;
-    padding: var(--s2) var(--s3);
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
-    background: var(--surface-2);
-    color: var(--text);
-    text-decoration: none;
-}
-
-html.owner-layout-shell .announcements-page .announcement-pagination a:hover {
-    border-color: var(--brand);
-    color: var(--brand-hover);
-}
-
 html.owner-layout-shell .announcements-page .btn,
 html.owner-layout-shell .announcements-page .btn-filter {
     display: inline-flex;

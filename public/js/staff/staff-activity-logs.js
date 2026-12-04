@@ -53,27 +53,55 @@
     function renderPagination(meta) {
         pagination.replaceChildren();
         if (meta.last_page <= 1) return;
+
         const nav = document.createElement('nav');
         nav.setAttribute('aria-label', 'Activity log pages');
-        const group = document.createElement('div');
-        const add = (label, page, disabled, current = false) => {
-            const el = document.createElement(disabled || current ? 'span' : 'a');
-            el.textContent = label;
-            if (current) el.setAttribute('aria-current', 'page');
+        const list = document.createElement('ul');
+        list.className = 'pagination';
+
+        const add = (label, page, { disabled = false, current = false } = {}) => {
+            const item = document.createElement('li');
+            item.className = 'page-item';
+            if (disabled) item.classList.add('disabled');
+            if (current) item.classList.add('active');
+
+            const element = document.createElement(disabled || current ? 'span' : 'a');
+            element.className = 'page-link';
+            element.textContent = label;
+            if (current) element.setAttribute('aria-current', 'page');
+            if (disabled) element.setAttribute('aria-disabled', 'true');
             if (!disabled && !current) {
-                el.href = '#';
-                el.dataset.page = String(page);
-                el.addEventListener('click', (event) => {
+                element.href = '#';
+                element.dataset.page = String(page);
+                element.addEventListener('click', (event) => {
                     event.preventDefault();
                     load(page);
                 });
             }
-            group.append(el);
+            item.append(element);
+            list.append(item);
         };
-        add('Previous', meta.current_page - 1, meta.current_page <= 1);
-        for (let page = 1; page <= meta.last_page; page += 1) add(String(page), page, false, page === meta.current_page);
-        add('Next', meta.current_page + 1, meta.current_page >= meta.last_page);
-        nav.append(group);
+
+        add('« Previous', meta.current_page - 1, { disabled: meta.current_page <= 1 });
+        const pages = [1];
+        for (let page = Math.max(2, meta.current_page - 2); page <= Math.min(meta.last_page - 1, meta.current_page + 2); page += 1) {
+            pages.push(page);
+        }
+        if (meta.last_page > 1) pages.push(meta.last_page);
+
+        let previousPage = 0;
+        pages.forEach((page) => {
+            const missingPages = page - previousPage - 1;
+            if (missingPages === 1) {
+                add(String(previousPage + 1), previousPage + 1);
+            } else if (missingPages > 1) {
+                add('...', null, { disabled: true });
+            }
+            add(String(page), page, { current: page === meta.current_page });
+            previousPage = page;
+        });
+        add('Next »', meta.current_page + 1, { disabled: meta.current_page >= meta.last_page });
+        nav.append(list);
         pagination.append(nav);
     }
 

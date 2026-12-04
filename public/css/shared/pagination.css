@@ -1,0 +1,90 @@
+.shared-pagination {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.shared-pagination nav {
+    max-width: 100%;
+    min-width: 0;
+}
+
+.shared-pagination nav > ul.pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: var(--s1);
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.shared-pagination .pagination > .page-item {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.shared-pagination .page-item .page-link {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: var(--s2);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    line-height: 1.2;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.shared-pagination .page-item:not(.disabled):not(.active) .page-link:hover {
+    border-color: var(--brand);
+    color: var(--brand-hover);
+}
+
+.shared-pagination .page-item.active .page-link {
+    border-color: var(--brand);
+    background: color-mix(in srgb, var(--brand) 16%, var(--surface-2));
+    color: var(--text);
+    font-weight: var(--font-weight-button);
+}
+
+.shared-pagination .page-item.disabled .page-link {
+    border-color: var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    cursor: not-allowed;
+}
+
+.shared-pagination .pagination > .page-item.disabled:not(:first-child):not(:last-child) .page-link {
+    min-width: 24px;
+    padding-inline: var(--s1);
+    border-color: transparent;
+    background: transparent;
+    cursor: default;
+}
+
+.shared-pagination a.page-link:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
+
+.admin-activity-logs-page .activity-results-count {
+    text-align: center;
+}
+
+.announcements-page .shared-pagination,
+.user-notifications-page .shared-pagination {
+    margin-top: var(--s4);
+}
+

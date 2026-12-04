@@ -52,9 +52,9 @@
         </div>
         <p class="activity-results-count" data-activity-count>Showing {{ $logs->firstItem() }} to {{ $logs->lastItem() }} of {{ $logs->total() }} results</p>
         @if ($logs->hasPages())
-            <div class="pagination-wrapper" data-activity-pagination>{{ $logs->links() }}</div>
+            <div class="pagination-wrapper shared-pagination" data-activity-pagination>{{ $logs->links() }}</div>
         @else
-            <div class="pagination-wrapper" data-activity-pagination></div>
+            <div class="pagination-wrapper shared-pagination" data-activity-pagination></div>
         @endif
     </div>
 </div>

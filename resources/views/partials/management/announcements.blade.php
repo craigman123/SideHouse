@@ -215,7 +215,7 @@
                 </tbody>
             </table>
 
-            <div class="announcement-pagination">
+            <div class="announcement-pagination shared-pagination">
                 {{ $announcements->links() }}
             </div>
         @endif

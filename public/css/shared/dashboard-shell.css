@@ -867,11 +867,6 @@ html.staff-layout-shell .admin-bookings-page #bookingListView .btn-clear:hover {
     background: color-mix(in srgb, var(--brand) 12%, transparent);
 }
 
-html.staff-layout-shell .admin-activity-logs-page .pagination-wrapper :is(a, span[aria-current="page"]) {
-    border-color: var(--brand);
-    border-radius: var(--r-pill);
-}
-
 html.staff-layout-shell .admin-bookings-page .bookings-results-count {
     margin: var(--s4) 0;
     color: var(--text-muted);
