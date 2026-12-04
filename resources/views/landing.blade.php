@@ -21,13 +21,20 @@
     <link rel="stylesheet" href="{{ asset('css/guest/theme-toggle.css') }}">
     <link rel="stylesheet" href="{{ asset('css/shared/page-glow.css') }}">
     <link rel="stylesheet" href="{{ asset('css/shared/table-alignment.css') . '?v=' . filemtime(public_path('css/shared/table-alignment.css')) }}">
+    @if ($christmasThemeEnabled)
+        <link rel="stylesheet" href="{{ asset('css/christmas-theme.css') . '?v=' . filemtime(public_path('css/christmas-theme.css')) }}">
+        <script src="{{ asset('js/christmas-theme.js') . '?v=' . filemtime(public_path('js/christmas-theme.js')) }}" defer></script>
+    @endif
     <script src="{{ asset('js/shared/google-button-renderer.js') }}?v={{ filemtime(public_path('js/shared/google-button-renderer.js')) }}"></script>
     <script src="{{ asset('js/guest/google-credit-account.js') }}?v={{ filemtime(public_path('js/guest/google-credit-account.js')) }}"></script>
     <script id="googleIdentityServicesScript" src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
-<body class="guest-landing-page">
+<body class="guest-landing-page{{ $christmasThemeEnabled ? ' christmas-theme' : '' }}">
 
     <div class="landing-wrapper">
+        @if ($christmasThemeEnabled)
+            @include('partials.christmas-decorations')
+        @endif
         <div class="bg-particle"></div>
         <div class="bg-particle"></div>
         <div class="bg-particle"></div>

@@ -309,6 +309,14 @@ Route::middleware(['auth', 'admin.mfa', 'real-admin', 'throttle.admin-management
     ->get('/admin/widgets/metrics', [MetricsController::class, 'index'])
     ->name('admin.widgets.metrics');
 
+$christmasThemeAuth = config('auth.multi_guard')
+    ? 'auth:admin,owner,staff,customer'
+    : 'auth';
+Route::put('/configuration/christmas-theme', [ConfigurationController::class, 'updateChristmasTheme'])
+    ->middleware([$christmasThemeAuth, 'throttle.admin-management:120,1', 'admin.or.owner', 'admin.mfa'])
+    ->defaults('_role_guard', 'admin')
+    ->name('configuration.christmas-theme.update');
+
 // =================================== ADMIN ROUTES =====================================
 Route::middleware(['auth', 'admin', 'admin.mfa', 'throttle.admin-management:120,1'])->group(function () {
     Route::get('/dashboard', [Admin_DashboardController::class, 'index'])->middleware('owner.page.redirect')->name('admin.dashboard');

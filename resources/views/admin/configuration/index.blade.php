@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="{{ asset('css/shared/dashboard-base.css') . '?v=' . filemtime(public_path('css/shared/dashboard-base.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/admin/admin-schedule.css') }}">
     <link rel="stylesheet" href="{{ asset('css/admin/admin-configuration.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/shared/christmas-config.css') . '?v=' . filemtime(public_path('css/shared/christmas-config.css')) }}">
 @endpush
 
 @section('content')

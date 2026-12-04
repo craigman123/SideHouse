@@ -12,15 +12,24 @@
     <link rel="stylesheet" href="{{ asset('css/auth/mfa-modal.css') }}">
     <link rel="stylesheet" href="{{ asset('css/guest/theme-toggle.css') }}">
     <link rel="stylesheet" href="{{ asset('css/auth/auth-pages.css') }}?v={{ filemtime(public_path('css/auth/auth-pages.css')) }}">
+    @if ($christmasThemeEnabled)
+        <link rel="stylesheet" href="{{ asset('css/christmas-theme.css') }}?v={{ filemtime(public_path('css/christmas-theme.css')) }}">
+    @endif
     <link rel="icon" type="image/png" href="{{ asset('images/tab_icon.png') }}">
     <script src="{{ asset('js/app.js') }}" defer></script>
     <script src="{{ asset('js/auth/auth-session.js') }}?v={{ filemtime(public_path('js/auth/auth-session.js')) }}" defer></script>
     <script src="{{ asset('js/auth/mfa-modal.js') }}" defer></script>
+    @if ($christmasThemeEnabled)
+        <script src="{{ asset('js/christmas-theme.js') }}?v={{ filemtime(public_path('js/christmas-theme.js')) }}" defer></script>
+    @endif
     <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
-<body class="auth-page">
+<body class="auth-page{{ $christmasThemeEnabled ? ' christmas-theme' : '' }}">
     @include('partials.guest.theme-toggle', ['placement' => 'corner'])
     <div class="auth-wrapper">
+        @if ($christmasThemeEnabled)
+            @include('partials.christmas-decorations')
+        @endif
         <div class="auth-bubble-layer">
             <div class="bg-particle"></div>
             <div class="bg-particle"></div>

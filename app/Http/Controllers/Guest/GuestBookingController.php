@@ -105,6 +105,7 @@ class GuestBookingController extends Controller
             'peakAdjustmentValue' => $settings->hasPeakPricing() ? $settings->peak_adjustment_value : null,
             'guestCredit'         => $guestCredit,
             'guestCreditEmail'    => $guestCreditEmail,
+            'christmasThemeEnabled' => (bool) $settings->christmas_theme_enabled,
         ]);
     }
 

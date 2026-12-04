@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\BusinessSetting;
+use App\Services\UserAccessService;
 use App\Support\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -93,4 +94,35 @@ class ConfigurationController extends Controller
             ->with('success', 'Peak pricing updated.');
     }
 
+    public function updateChristmasTheme(Request $request, UserAccessService $access): RedirectResponse
+    {
+        $role = $access->effectiveRole($request->user(), $request);
+        abort_unless(in_array($role, ['admin', 'owner'], true), 403);
+
+        $validated = $request->validate([
+            'enabled' => ['required', 'boolean'],
+        ]);
+
+        $settings = BusinessSetting::current();
+        $enabled = (bool) $validated['enabled'];
+
+        if ((bool) $settings->christmas_theme_enabled !== $enabled) {
+            $settings->update(['christmas_theme_enabled' => $enabled]);
+
+            ActivityLogger::log(
+                'configuration.christmas_theme_updated',
+                auth()->user()->name . ' turned the Christmas theme ' . ($enabled ? 'on.' : 'off.'),
+                subject: $settings,
+                properties: ['enabled' => $enabled],
+            );
+        }
+
+        $configurationRoute = $role === 'owner'
+            ? 'owner.configuration'
+            : 'admin.configuration.index';
+
+        return redirect()
+            ->route($configurationRoute)
+            ->with('success', 'Christmas theme turned ' . ($enabled ? 'on.' : 'off.'));
+    }
 }
