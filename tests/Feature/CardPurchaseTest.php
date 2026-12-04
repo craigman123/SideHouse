@@ -1251,6 +1251,12 @@ class CardPurchaseTest extends TestCase
         $owner = $this->makeUser();
         $purchase = $this->createPendingPurchase($owner, $this->createPlan(), false);
         $paymentReference = $this->attachTestIntent($purchase, 'pi_card_confirmation');
+        $waitingUrl = route('user.membership.card-purchases.waiting', ['purchase' => $purchase->id]);
+        $this->signIn($owner)
+            ->get($waitingUrl)
+            ->assertOk()
+            ->assertDontSee($paymentReference->payment_intent_id);
+
         $this->postCardWebhook('evt_card_confirmation', 'payment.paid', [
             'payment_intent_id' => $paymentReference->payment_intent_id,
             'amount' => 50000,
@@ -1258,6 +1264,7 @@ class CardPurchaseTest extends TestCase
         ])->assertOk();
 
         $purchase->refresh()->load('membership');
+        $displayReference = 'CP-'.str_pad((string) $purchase->id, 6, '0', STR_PAD_LEFT);
         $confirmationUrl = route('user.membership.card-purchases.confirmation', ['purchase' => $purchase->id]);
         $this->signIn($owner)
             ->get($confirmationUrl)
@@ -1267,10 +1274,11 @@ class CardPurchaseTest extends TestCase
             ->assertSee('₱500.00')
             ->assertSee('Credits applied')
             ->assertSee($purchase->paid_at->timezone('Asia/Manila')->format('F j, Y g:i A'))
-            ->assertSee($paymentReference->payment_intent_id)
+            ->assertSee($displayReference)
+            ->assertDontSee($paymentReference->payment_intent_id)
             ->assertSee($purchase->membership->start_date->format('F j, Y'))
             ->assertSee($purchase->membership->expiry_date->format('F j, Y'));
-        $this->get(route('user.membership.card-purchases.waiting', ['purchase' => $purchase->id]))
+        $this->get($waitingUrl)
             ->assertRedirect($confirmationUrl);
 
         $otherUser = $this->makeUser();

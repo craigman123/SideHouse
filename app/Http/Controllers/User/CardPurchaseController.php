@@ -210,11 +210,20 @@ class CardPurchaseController extends Controller
             404,
         );
 
+        $receiptNumber = $purchase->paymentReference->receipt?->receipt_number;
+        $paymentReferenceCode = trim((string) $purchase->paymentReference->payment_reference);
+        $isProviderIdentifier = preg_match('/^(?:pi|pay|pm|client|tok|cs|qrph)_/i', $paymentReferenceCode) === 1;
+        $displayReference = $receiptNumber
+            ?: ($paymentReferenceCode !== '' && ! $isProviderIdentifier
+                ? $paymentReferenceCode
+                : 'CP-'.str_pad((string) $purchase->id, 6, '0', STR_PAD_LEFT));
+
         return response()
             ->view('user.membership.card-purchase-confirmation', [
                 'purchase' => $purchase,
                 'paymentReference' => $purchase->paymentReference,
                 'membership' => $purchase->membership,
+                'displayReference' => $displayReference,
                 'membershipUrl' => route('user.membership'),
             ])
             ->header('Cache-Control', 'no-store, private');
