@@ -48,6 +48,10 @@ class PaymentReferenceObserver
 
     private function sendReceipt(PaymentReference $paymentReference): void
     {
+        if ($paymentReference->cardPurchase()->exists()) {
+            return;
+        }
+
         $receipt = null;
         $claimedForQueue = false;
 

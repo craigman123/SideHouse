@@ -2,12 +2,17 @@
 
 namespace App\Http\Controllers\Guest;
 
+use App\Enums\CreditReason;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\CardPurchase;
+use App\Models\CreditPaymentHold;
+use App\Models\Membership;
 use App\Models\PaymentReference;
 use App\Models\PaymongoMaintenanceWindow;
+use App\Services\CreditService;
 use App\Services\UserAccessService;
+use App\Support\MembershipTerm;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Client\ConnectionException;
@@ -762,6 +767,11 @@ class PaymongoQrPhController extends Controller
         // 9. Amount validation (ensure it exists and is numeric)
         $paidAmount = $paymentAttrs['amount'] ?? null;
         $paidCurrency = $paymentAttrs['currency'] ?? null;
+        $hasCardPurchaseMetadata = is_array($paymentAttrs['metadata'] ?? null)
+            && array_key_exists('card_purchase_id', $paymentAttrs['metadata']);
+        $cardPurchaseMetadataId = $hasCardPurchaseMetadata
+            ? $paymentAttrs['metadata']['card_purchase_id']
+            : null;
         if (!is_numeric($paidAmount) || $paidAmount < 0) {
             Log::warning('PayMongo webhook payment.paid ignored: invalid amount', [
                 'reason' => 'invalid_amount',
@@ -785,7 +795,14 @@ class PaymongoQrPhController extends Controller
 
         try {
             // Wrap everything in a transaction with lock
-            $result = DB::transaction(function () use ($intentId, $paidAmount, $paidCurrency, $eventRowId) {
+            $result = DB::transaction(function () use (
+                $intentId,
+                $paidAmount,
+                $paidCurrency,
+                $eventRowId,
+                $hasCardPurchaseMetadata,
+                $cardPurchaseMetadataId,
+            ) {
                 // Lock the payment reference first
                 $paymentReference = PaymentReference::where('payment_intent_id', $intentId)
                     ->lockForUpdate()
@@ -793,6 +810,17 @@ class PaymongoQrPhController extends Controller
 
                 if (!$paymentReference) {
                     return 'no_reference';
+                }
+
+                $cardResult = $this->processCardPurchasePayment(
+                    $paymentReference,
+                    $paidAmount,
+                    $paidCurrency,
+                    $hasCardPurchaseMetadata,
+                    $cardPurchaseMetadataId,
+                );
+                if ($cardResult !== null) {
+                    return $cardResult;
                 }
 
                 $expectedAmount = (int) round($paymentReference->amount * 100);
@@ -886,6 +914,53 @@ class PaymongoQrPhController extends Controller
                 return $latePaymentForCancelledBooking ? 'cancelled_with_pending' : 'success';
             });
 
+            if (str_starts_with($result, 'card_')) {
+                $error = in_array($result, ['card_amount_mismatch', 'card_reference_mismatch'], true)
+                    ? str_replace('_', ' ', $result)
+                    : null;
+                $this->markWebhookEvent($eventRowId, 'completed', $error);
+
+                if ($result === 'card_amount_mismatch') {
+                    Log::warning('PayMongo webhook card purchase amount or currency mismatch', [
+                        'event_id' => $eventId,
+                        'intent_id' => $intentId,
+                    ]);
+                    return response()->json(['message' => 'Card purchase payment needs review'], 200);
+                }
+
+                if ($result === 'card_reference_mismatch') {
+                    Log::warning('PayMongo webhook card purchase reference mismatch', [
+                        'event_id' => $eventId,
+                        'intent_id' => $intentId,
+                    ]);
+                    return response()->json(['message' => 'Card purchase payment needs review'], 200);
+                }
+
+                if ($result === 'card_late_payment') {
+                    Log::warning('PayMongo card purchase payment arrived after expiry or cancellation', [
+                        'event_id' => $eventId,
+                        'intent_id' => $intentId,
+                        'recovery' => 'reserved_credit',
+                    ]);
+                    return response()->json(['message' => 'Late card payment recovery recorded'], 200);
+                }
+
+                if (in_array($result, ['card_term_review', 'card_credit_hold_review'], true)) {
+                    Log::warning('PayMongo card purchase needs review before activation', [
+                        'event_id' => $eventId,
+                        'intent_id' => $intentId,
+                        'reason' => $result,
+                    ]);
+                    return response()->json(['message' => 'Card purchase payment needs review'], 200);
+                }
+
+                if ($result === 'card_paid') {
+                    return response()->json(['message' => 'OK'], 200);
+                }
+
+                return response()->json(['message' => 'Card purchase already processed'], 200);
+            }
+
             if ($result === 'no_reference') {
                 $this->markWebhookEvent($eventRowId, 'completed');
                 Log::warning('PayMongo webhook payment.paid has no matching payment reference', [
@@ -958,15 +1033,185 @@ class PaymongoQrPhController extends Controller
         }
     }
 
+    private function processCardPurchasePayment(
+        PaymentReference $paymentReference,
+        int|float|string $paidAmount,
+        mixed $paidCurrency,
+        bool $hasMetadata,
+        mixed $metadataPurchaseId,
+    ): ?string {
+        $purchase = CardPurchase::query()
+            ->where('payment_reference_id', $paymentReference->id)
+            ->lockForUpdate()
+            ->first();
+
+        $metadataIdIsValid = $hasMetadata
+            && (is_int($metadataPurchaseId) || (is_string($metadataPurchaseId) && ctype_digit($metadataPurchaseId)));
+        if ($hasMetadata && ! $metadataIdIsValid) {
+            if ($purchase?->status === 'pending') {
+                $purchase->update(['status' => 'needs_review']);
+            }
+
+            return 'card_reference_mismatch';
+        }
+
+        if (! $purchase && ! $hasMetadata) {
+            return null;
+        }
+
+        if (! $purchase && $metadataIdIsValid) {
+            $candidate = CardPurchase::query()
+                ->whereKey((int) $metadataPurchaseId)
+                ->lockForUpdate()
+                ->first();
+            if ($candidate?->status === 'pending') {
+                $candidate->update(['status' => 'needs_review']);
+            }
+
+            return 'card_reference_mismatch';
+        }
+
+        if (! $purchase || (int) $purchase->payment_reference_id !== (int) $paymentReference->id) {
+            return 'card_reference_mismatch';
+        }
+
+        if (
+            $hasMetadata
+            && (string) $purchase->id !== (string) $metadataPurchaseId
+        ) {
+            if ($purchase->status === 'pending') {
+                $purchase->update(['status' => 'needs_review']);
+            }
+
+            return 'card_reference_mismatch';
+        }
+
+        $expectedReferenceAmount = (int) round((float) $paymentReference->amount * 100);
+        $expectedPurchaseAmount = (int) round((float) $purchase->amount_due * 100);
+        if (
+            (int) $paidAmount !== $expectedReferenceAmount
+            || (int) $paidAmount !== $expectedPurchaseAmount
+            || $paidCurrency !== 'PHP'
+        ) {
+            if ($purchase->status === 'pending') {
+                $purchase->update(['status' => 'needs_review']);
+            }
+
+            return 'card_amount_mismatch';
+        }
+
+        if ($purchase->status === 'paid') {
+            return 'card_already_processed';
+        }
+
+        $isExpired = $purchase->status === 'expired'
+            || $purchase->status === 'cancelled'
+            || ($purchase->status === 'pending'
+                && (! $purchase->expires_at || ! $purchase->expires_at->isFuture()));
+
+        if ($isExpired) {
+            if ($purchase->status === 'pending') {
+                $purchase->update(['status' => 'expired']);
+            }
+            app(CreditService::class)->releasePaymentHold(
+                $paymentReference,
+                CreditReason::CardPurchaseExpiry,
+            );
+            if (
+                (int) $paymentReference->cash_due > 0
+                && $paymentReference->late_payment_processed_at === null
+            ) {
+                $this->recoverLatePayment(
+                    $paymentReference,
+                    new EloquentCollection(),
+                    (int) $paymentReference->cash_due,
+                    false,
+                    false,
+                    (int) $purchase->user_id,
+                );
+            }
+
+            return 'card_late_payment';
+        }
+
+        if ($purchase->status !== 'pending') {
+            return 'card_already_processed';
+        }
+
+        if ($purchase->membership_id !== null) {
+            $purchase->update(['status' => 'needs_review']);
+
+            return 'card_term_review';
+        }
+
+        $creditHold = null;
+        if ((int) $purchase->credits_applied > 0) {
+            $creditHold = CreditPaymentHold::query()
+                ->whereKey($purchase->credit_hold_id)
+                ->where('payment_reference_id', $paymentReference->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $creditHold || $creditHold->status !== 'held') {
+                $purchase->update(['status' => 'needs_review']);
+
+                return 'card_credit_hold_review';
+            }
+        }
+
+        $paidAt = \Carbon\CarbonImmutable::now('Asia/Manila');
+        try {
+            $expiryDate = MembershipTerm::expiry(
+                $purchase->expiry_date?->toDateString(),
+                (int) $purchase->duration_days,
+                $paidAt->startOfDay(),
+            )->toDateString();
+        } catch (ValidationException) {
+            $purchase->update(['status' => 'needs_review']);
+
+            return 'card_term_review';
+        }
+
+        $purchase->update([
+            'status' => 'paid',
+            'paid_at' => $paidAt,
+        ]);
+        $paymentReference->update([
+            'confirmed_at' => $paidAt,
+            'cash_paid' => (int) $paymentReference->cash_due,
+            'credit_status' => (int) $purchase->credits_applied > 0 ? 'paid' : 'none',
+        ]);
+        if ($creditHold) {
+            $creditHold->update([
+                'status' => 'paid',
+                'released_at' => null,
+            ]);
+        }
+
+        $membership = Membership::query()->create([
+            'user_id' => $purchase->user_id,
+            'membership_plan_id' => $purchase->membership_plan_id,
+            'start_date' => $paidAt->toDateString(),
+            'expiry_date' => $expiryDate,
+            'status' => 'active',
+        ]);
+        $purchase->update(['membership_id' => $membership->id]);
+
+        return 'card_paid';
+    }
+
     private function recoverLatePayment(
         PaymentReference $paymentReference,
         EloquentCollection $cancelledBookings,
         int $refundAmount,
         bool $forCancelledBooking,
         bool $confirmReference = false,
+        ?int $beneficiaryUserId = null,
     ): void {
         $cancelledBooking = $cancelledBookings->first();
-        $refundUserId = $paymentReference->matched_credit_user_id ?: $cancelledBooking?->user_id;
+        $refundUserId = $paymentReference->matched_credit_user_id
+            ?: $cancelledBooking?->user_id
+            ?: $beneficiaryUserId;
         $creditType = $refundUserId ? 'reserved' : 'manual_refund';
 
         if ($refundUserId) {
@@ -1131,6 +1376,30 @@ class PaymongoQrPhController extends Controller
                 ->first();
 
             if (! $paymentReference) {
+                return;
+            }
+
+            $purchase = CardPurchase::query()
+                ->where('payment_reference_id', $paymentReference->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($purchase) {
+                if ($purchase->status === 'pending' && $paymentReference->confirmed_at === null) {
+                    app(CreditService::class)->releasePaymentHold(
+                        $paymentReference,
+                        CreditReason::CardPurchaseExpiry,
+                    );
+                    $purchase->update(['status' => 'expired']);
+                }
+
+                Log::info('PayMongo QR Ph expired — checked Card purchase status', [
+                    'payment_reference_id' => $paymentReference->id,
+                    'intent_id' => $intentId,
+                    'card_purchase_id' => $purchase->id,
+                    'card_purchase_status' => $purchase->fresh()->status,
+                ]);
+
                 return;
             }
 
