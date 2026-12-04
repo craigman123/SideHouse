@@ -873,6 +873,122 @@ html.owner-layout-shell .membership-details-box {
     grid-column: 1 / -1;
 }
 
+.memberships-giveaway-recipient-heading,
+.memberships-giveaway-list-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s3);
+}
+
+.memberships-giveaway-recipient-heading .memberships-giveaway-list-toggle {
+    min-height: 40px;
+    padding: var(--s1) var(--s3);
+    font-size: var(--font-size-small);
+}
+
+.memberships-giveaway-list-panel {
+    display: grid;
+    max-height: min(45vh, 420px);
+    grid-column: 1 / -1;
+    gap: var(--s3);
+    padding: var(--s3);
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    scrollbar-color: var(--text-muted) var(--surface-2);
+}
+
+.memberships-giveaway-list-panel[hidden],
+.memberships-giveaway-list-limit[hidden] {
+    display: none !important;
+}
+
+.memberships-giveaway-list-header h3 {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-button);
+}
+
+.memberships-giveaway-list-as-of,
+.memberships-giveaway-list-status,
+.memberships-giveaway-list-limit {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+}
+
+.memberships-giveaway-list-categories {
+    display: grid;
+    gap: var(--s2);
+}
+
+.memberships-giveaway-list-category {
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    background: var(--surface-2);
+}
+
+.memberships-giveaway-list-category > summary {
+    min-height: 44px;
+    padding: var(--s3);
+    color: var(--text);
+    font-weight: var(--font-weight-button);
+    cursor: pointer;
+}
+
+.memberships-giveaway-list-rows {
+    display: grid;
+    gap: var(--s1);
+    margin: 0;
+    padding: 0 var(--s3) var(--s3);
+    list-style: none;
+}
+
+.memberships-giveaway-list-row {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s3);
+    padding: var(--s2);
+    border-radius: var(--r-sm);
+    color: var(--text);
+}
+
+.memberships-giveaway-list-row:hover {
+    background: color-mix(in srgb, var(--brand) 10%, var(--surface-2));
+}
+
+.memberships-giveaway-list-customer {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--s2);
+    overflow-wrap: anywhere;
+}
+
+.memberships-giveaway-list-customer input {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--brand);
+}
+
+.memberships-giveaway-list-value {
+    flex: 0 0 auto;
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+    text-align: right;
+}
+
+.memberships-giveaway-list-limit {
+    color: var(--danger);
+}
+
 .memberships-giveaway-email-list {
     display: grid;
     gap: var(--s3);
@@ -1194,6 +1310,20 @@ html.owner-layout-shell .memberships-summary-box {
 }
 
 @media (max-width: 640px) {
+    .memberships-giveaway-list-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .memberships-giveaway-list-panel {
+        max-height: 42vh;
+        padding: var(--s2);
+    }
+
+    .memberships-giveaway-list-row {
+        align-items: flex-start;
+    }
+
     .memberships-grid {
         flex-direction: column;
         align-items: stretch;

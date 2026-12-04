@@ -41,6 +41,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const giveawayAddEmailButton = document.getElementById('membershipGiveawayAddEmail');
     const giveawayExpiry = document.getElementById('membershipGiveawayExpiry');
     const giveawayEmailField = document.querySelector('[data-giveaway-emails-field]');
+    const giveawayListToggle = document.getElementById('membershipGiveawayListToggle');
+    const giveawayListPanel = document.getElementById('membershipGiveawayListPanel');
+    const giveawayListAsOf = document.getElementById('membershipGiveawayListAsOf');
+    const giveawayListStatus = document.getElementById('membershipGiveawayListStatus');
+    const giveawayListLimit = document.getElementById('membershipGiveawayListLimit');
+    const giveawayListCategories = document.getElementById('membershipGiveawayListCategories');
     const giveawayInputs = document.querySelector('[data-giveaway-inputs]');
     const giveawayError = document.getElementById('membershipGiveawayError');
     const giveawayConfirmation = document.getElementById('membershipGiveawayConfirmation');
@@ -86,8 +92,12 @@ document.addEventListener('DOMContentLoaded', () => {
     let activeGiveawayTrigger = null;
     let giveawayToken = null;
     let giveawaySession = 0;
+    let giveawayListLoaded = false;
+    let giveawayListController = null;
     let nextGiveawayEmailId = 1;
     const giveawayEmailStates = new WeakMap();
+    const giveawayListCheckboxEmails = new WeakMap();
+    const selectedGiveawayEmails = new Set();
 
     function showToast(message, type = 'success') {
         if (!toastContainer || !message) return;
@@ -353,6 +363,241 @@ document.addEventListener('DOMContentLoaded', () => {
         return Array.from(giveawayEmailList.querySelectorAll('[data-giveaway-email-input]'));
     }
 
+    function normalizeGiveawayEmail(email) {
+        return email.trim().toLowerCase();
+    }
+
+    function syncGiveawayListCheckboxes() {
+        if (!giveawayListPanel) return;
+        giveawayListPanel.querySelectorAll('[data-giveaway-list-checkbox]').forEach((checkbox) => {
+            checkbox.checked = selectedGiveawayEmails.has(giveawayListCheckboxEmails.get(checkbox));
+        });
+    }
+
+    function reconcileSelectedGiveawayEmails() {
+        for (const email of selectedGiveawayEmails) {
+            const stillPresent = giveawayEmailInputs().some(
+                (input) => normalizeGiveawayEmail(input.value) === email
+            );
+            if (!stillPresent) selectedGiveawayEmails.delete(email);
+        }
+        syncGiveawayListCheckboxes();
+    }
+
+    function closeGiveawayListPanel(restoreFocus = true) {
+        if (!giveawayListPanel || !giveawayListToggle) return;
+        giveawayListPanel.hidden = true;
+        giveawayListToggle.setAttribute('aria-expanded', 'false');
+        giveawayListToggle.textContent = 'Show list';
+        if (restoreFocus && !giveawayListToggle.hidden) giveawayListToggle.focus();
+    }
+
+    function updateGiveawayRecipientMode() {
+        const selectedMode = giveawayMode.value === 'selected';
+        giveawayEmailField.hidden = !selectedMode;
+        giveawayListToggle.hidden = !selectedMode;
+        if (!selectedMode) closeGiveawayListPanel(false);
+    }
+
+    function setGiveawayListStatus(message) {
+        giveawayListStatus.textContent = message;
+        giveawayListStatus.hidden = message === '';
+    }
+
+    function renderGiveawayList(data) {
+        giveawayListCategories.replaceChildren();
+        const categories = Array.isArray(data.categories) ? data.categories : [];
+
+        categories.forEach((category) => {
+            if (!category || typeof category.label !== 'string' || !Array.isArray(category.rows)) return;
+
+            const details = document.createElement('details');
+            details.className = 'memberships-giveaway-list-category';
+            const heading = document.createElement('summary');
+            heading.textContent = category.label;
+            details.appendChild(heading);
+
+            const rows = document.createElement('ul');
+            rows.className = 'memberships-giveaway-list-rows';
+            category.rows.slice(0, 20).forEach((customer) => {
+                if (
+                    !customer
+                    || typeof customer.name !== 'string'
+                    || typeof customer.email !== 'string'
+                    || customer.email.trim() === ''
+                    || typeof customer.value !== 'string'
+                ) {
+                    return;
+                }
+
+                const item = document.createElement('li');
+                item.className = 'memberships-giveaway-list-row';
+                const label = document.createElement('label');
+                label.className = 'memberships-giveaway-list-customer';
+
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.dataset.giveawayListCheckbox = '';
+                checkbox.setAttribute('aria-label', `Select ${customer.name}`);
+                giveawayListCheckboxEmails.set(checkbox, normalizeGiveawayEmail(customer.email));
+                checkbox.addEventListener('change', () => {
+                    const email = giveawayListCheckboxEmails.get(checkbox);
+                    if (checkbox.checked) addGiveawayListEmail(email, checkbox);
+                    else removeGiveawayListEmail(email);
+                });
+
+                const name = document.createElement('span');
+                name.textContent = customer.name;
+                label.append(checkbox, name);
+
+                const value = document.createElement('span');
+                value.className = 'memberships-giveaway-list-value';
+                value.textContent = customer.value;
+                item.append(label, value);
+                rows.appendChild(item);
+            });
+
+            if (!rows.childElementCount) {
+                const empty = document.createElement('li');
+                empty.className = 'memberships-giveaway-list-row';
+                empty.textContent = 'No customers in this category.';
+                rows.appendChild(empty);
+            }
+
+            details.appendChild(rows);
+            giveawayListCategories.appendChild(details);
+        });
+
+        if (!categories.length) {
+            setGiveawayListStatus('No ranked customers are available.');
+        } else {
+            const date = new Date(data.as_of);
+            const formattedDate = Number.isNaN(date.getTime())
+                ? ''
+                : new Intl.DateTimeFormat(undefined, {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                    timeZone: 'Asia/Manila',
+                }).format(date);
+            giveawayListAsOf.textContent = formattedDate ? `As of ${formattedDate} (Asia/Manila)` : '';
+            setGiveawayListStatus('');
+        }
+        syncGiveawayListCheckboxes();
+    }
+
+    function addGiveawayListEmail(email, checkbox) {
+        const normalizedEmail = normalizeGiveawayEmail(email);
+        const inputs = giveawayEmailInputs();
+        const existing = inputs.find((input) => normalizeGiveawayEmail(input.value) === normalizedEmail);
+        const uniqueEmails = new Set(
+            inputs.map((input) => normalizeGiveawayEmail(input.value)).filter(Boolean)
+        );
+
+        if (!existing && uniqueEmails.size >= 100) {
+            giveawayListLimit.textContent = 'The 100-recipient limit has been reached. Remove an email before selecting another customer.';
+            giveawayListLimit.hidden = false;
+            checkbox.checked = false;
+            return;
+        }
+
+        if (!existing) {
+            let target = inputs.find((input) => normalizeGiveawayEmail(input.value) === '');
+            if (!target && inputs.length < 100) {
+                addGiveawayEmailRow(false);
+                target = giveawayEmailInputs().find((input) => normalizeGiveawayEmail(input.value) === '');
+            }
+            if (!target) {
+                giveawayListLimit.textContent = 'The 100-email-field limit has been reached. Remove an email field before selecting another customer.';
+                giveawayListLimit.hidden = false;
+                checkbox.checked = false;
+                return;
+            }
+
+            target.value = email;
+            target.dataset.giveawayListEmail = normalizedEmail;
+        }
+
+        selectedGiveawayEmails.add(normalizedEmail);
+        giveawayListLimit.hidden = true;
+        validateGiveawayEmailDuplicates();
+        syncGiveawayListCheckboxes();
+    }
+
+    function removeGiveawayListEmail(email) {
+        const normalizedEmail = normalizeGiveawayEmail(email);
+        selectedGiveawayEmails.delete(normalizedEmail);
+        giveawayEmailInputs().forEach((input) => {
+            if (input.dataset.giveawayListEmail === normalizedEmail) {
+                input.value = '';
+                delete input.dataset.giveawayListEmail;
+            }
+        });
+        giveawayListLimit.hidden = true;
+        validateGiveawayEmailDuplicates();
+        syncGiveawayListCheckboxes();
+    }
+
+    async function loadGiveawayList() {
+        if (giveawayListLoaded) return;
+        if (giveawayListController) giveawayListController.abort();
+
+        const controller = new AbortController();
+        giveawayListController = controller;
+        const session = giveawaySession;
+        setGiveawayListStatus('Loading giveaway list...');
+        giveawayListAsOf.textContent = '';
+        giveawayListCategories.replaceChildren();
+
+        try {
+            const response = await fetch(giveawayForm.dataset.listUrl, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+                signal: controller.signal,
+            });
+            const data = await response.json();
+            if (session !== giveawaySession) return;
+            if (!response.ok || !Array.isArray(data.categories)) {
+                throw new Error(data.message || 'The giveaway list is unavailable.');
+            }
+
+            renderGiveawayList(data);
+            giveawayListLoaded = true;
+        } catch (error) {
+            if (error.name === 'AbortError' || session !== giveawaySession) return;
+            setGiveawayListStatus('The giveaway list is unavailable. Try again.');
+        } finally {
+            if (giveawayListController === controller) giveawayListController = null;
+        }
+    }
+
+    function toggleGiveawayList() {
+        if (giveawayMode.value !== 'selected') return;
+        if (!giveawayListPanel.hidden) {
+            closeGiveawayListPanel();
+            return;
+        }
+
+        giveawayListPanel.hidden = false;
+        giveawayListToggle.setAttribute('aria-expanded', 'true');
+        giveawayListToggle.textContent = 'Hide list';
+        loadGiveawayList();
+    }
+
+    function resetGiveawayList() {
+        if (giveawayListController) giveawayListController.abort();
+        giveawayListController = null;
+        giveawayListLoaded = false;
+        selectedGiveawayEmails.clear();
+        if (giveawayListCategories) giveawayListCategories.replaceChildren();
+        if (giveawayListAsOf) giveawayListAsOf.textContent = '';
+        if (giveawayListStatus) setGiveawayListStatus('');
+        if (giveawayListLimit) {
+            giveawayListLimit.hidden = true;
+            giveawayListLimit.textContent = '';
+        }
+        closeGiveawayListPanel(false);
+    }
+
     function closeGiveawaySuggestions(row) {
         const input = row.querySelector('[data-giveaway-email-input]');
         const listbox = row.querySelector('[role="listbox"]');
@@ -376,7 +621,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let duplicateInput = null;
 
         for (const input of giveawayEmailInputs()) {
-            const email = input.value.trim().toLowerCase();
+            const email = normalizeGiveawayEmail(input.value);
             const error = input.closest('[data-giveaway-email-row]').querySelector('[data-giveaway-email-error]');
             const duplicate = email !== '' && seen.has(email);
             input.setAttribute('aria-invalid', duplicate ? 'true' : 'false');
@@ -402,7 +647,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function selectGiveawaySuggestion(input, suggestion) {
+        const listEmail = input.dataset.giveawayListEmail;
+        if (listEmail && normalizeGiveawayEmail(suggestion.email) !== listEmail) {
+            delete input.dataset.giveawayListEmail;
+            selectedGiveawayEmails.delete(listEmail);
+            syncGiveawayListCheckboxes();
+        }
         input.value = suggestion.email;
+        reconcileSelectedGiveawayEmails();
         closeGiveawaySuggestions(input.closest('[data-giveaway-email-row]'));
         validateGiveawayEmailDuplicates();
         input.focus();
@@ -516,6 +768,13 @@ document.addEventListener('DOMContentLoaded', () => {
         giveawayEmailStates.set(input, state);
 
         input.addEventListener('input', () => {
+            const listEmail = input.dataset.giveawayListEmail;
+            if (listEmail && normalizeGiveawayEmail(input.value) !== listEmail) {
+                delete input.dataset.giveawayListEmail;
+                selectedGiveawayEmails.delete(listEmail);
+                syncGiveawayListCheckboxes();
+            }
+            reconcileSelectedGiveawayEmails();
             validateGiveawayEmailDuplicates();
             scheduleGiveawaySuggestions(input);
         });
@@ -544,7 +803,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    function addGiveawayEmailRow() {
+    function addGiveawayEmailRow(focus = true) {
         const labelNumber = giveawayEmailList.querySelectorAll('[data-giveaway-email-row]').length + 1;
         if (labelNumber > 100) return;
 
@@ -586,8 +845,11 @@ document.addEventListener('DOMContentLoaded', () => {
         removeButton.setAttribute('aria-label', `Remove customer email field ${labelNumber}`);
         removeButton.textContent = '×';
         removeButton.addEventListener('click', () => {
+            const selectedEmail = input.dataset.giveawayListEmail;
+            if (selectedEmail) selectedGiveawayEmails.delete(selectedEmail);
             closeGiveawaySuggestions(row);
             row.remove();
+            reconcileSelectedGiveawayEmails();
             validateGiveawayEmailDuplicates();
             updateGiveawayEmailLimit();
             const remainingInputs = giveawayEmailInputs();
@@ -607,7 +869,7 @@ document.addEventListener('DOMContentLoaded', () => {
         giveawayEmailList.appendChild(row);
         initializeGiveawayEmailRow(row);
         updateGiveawayEmailLimit();
-        input.focus();
+        if (focus) input.focus();
     }
 
     function resetGiveawayEmailRows() {
@@ -620,10 +882,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const firstInput = firstRow.querySelector('[data-giveaway-email-input]');
         closeGiveawaySuggestions(firstRow);
         firstInput.value = '';
+        delete firstInput.dataset.giveawayListEmail;
         firstInput.setAttribute('aria-invalid', 'false');
         firstRow.querySelector('[data-giveaway-email-error]').textContent = '';
         nextGiveawayEmailId = 1;
         updateGiveawayEmailLimit();
+        reconcileSelectedGiveawayEmails();
     }
 
     initializeGiveawayEmailRow(giveawayEmailList.querySelector('[data-giveaway-email-row]'));
@@ -633,6 +897,7 @@ document.addEventListener('DOMContentLoaded', () => {
         activeGiveawayTrigger = trigger;
         giveawayToken = null;
         giveawayForm.reset();
+        resetGiveawayList();
         resetGiveawayEmailRows();
         setGiveawayInputsDisabled(false);
         giveawayError.hidden = true;
@@ -651,7 +916,7 @@ document.addEventListener('DOMContentLoaded', () => {
         giveawayConfirmButton.removeAttribute('aria-busy');
         giveawayEditButton.hidden = true;
         giveawayCancelButton.textContent = 'Cancel';
-        giveawayEmailField.hidden = giveawayMode.value === 'all';
+        updateGiveawayRecipientMode();
         validateGiveawayEmailDuplicates();
         const itemLabel = trigger.dataset.planType === 'coupon' ? 'coupon' : 'card';
         document.getElementById('membershipGiveawayTitle').textContent = `Give ${trigger.dataset.cardName} ${itemLabel}`;
@@ -672,6 +937,8 @@ document.addEventListener('DOMContentLoaded', () => {
     function closeGiveawayModal() {
         if (activeModal !== giveawayModal) return;
         giveawaySession++;
+        if (giveawayListController) giveawayListController.abort();
+        giveawayListController = null;
         giveawayEmailInputs().forEach((input) => closeGiveawaySuggestions(input.closest('[data-giveaway-email-row]')));
         setModalVisible(giveawayModal, false);
         activeModal = null;
@@ -761,6 +1028,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? `Some recipients will be skipped: ${preflightSkips}.`
                 : '';
             giveawayConfirmation.hidden = false;
+            closeGiveawayListPanel(false);
             giveawayInputs.hidden = true;
             giveawayCancelButton.hidden = true;
             giveawayReviewButton.hidden = true;
@@ -1187,6 +1455,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     giveawayCloseButton?.addEventListener('click', closeGiveawayModal);
     giveawayCancelButton?.addEventListener('click', closeGiveawayModal);
+    giveawayListToggle?.addEventListener('click', toggleGiveawayList);
     giveawayReviewButton?.addEventListener('click', requestGiveawayPreview);
     giveawayConfirmButton?.addEventListener('click', confirmGiveaway);
     giveawayForm.addEventListener('submit', (event) => event.preventDefault());
@@ -1200,13 +1469,13 @@ document.addEventListener('DOMContentLoaded', () => {
         giveawayEditButton.hidden = true;
         giveawayEditButton.disabled = false;
         giveawayCancelButton.textContent = 'Cancel';
-        giveawayEmailField.hidden = giveawayMode.value === 'all';
+        updateGiveawayRecipientMode();
         giveawayReviewButton.disabled = Boolean(validateGiveawayEmailDuplicates());
         giveawayMode.focus();
     });
     giveawayAddEmailButton?.addEventListener('click', addGiveawayEmailRow);
     giveawayMode?.addEventListener('change', () => {
-        giveawayEmailField.hidden = giveawayMode.value === 'all';
+        updateGiveawayRecipientMode();
         if (giveawayMode.value === 'all') {
             giveawayEmailInputs().forEach((input) => closeGiveawaySuggestions(input.closest('[data-giveaway-email-row]')));
         }
@@ -1218,7 +1487,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (event.key === 'Escape') {
             event.preventDefault();
-            if (activeModal === giveawayModal) closeGiveawayModal();
+            if (activeModal === giveawayModal && !giveawayListPanel.hidden) closeGiveawayListPanel();
+            else if (activeModal === giveawayModal) closeGiveawayModal();
             else if (activeModal === summaryModal) returnToForm();
             else if (activeModal === detailsModal) closeDetailsModal();
             else closeFormModal();
