@@ -5,6 +5,7 @@
     <link rel="stylesheet" href="{{ asset('css/owner/owner-base.css') . '?v=' . filemtime(public_path('css/owner/owner-base.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/owner/owner-schedule.css') . '?v=' . filemtime(public_path('css/owner/owner-schedule.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/owner/owner-configuration.css') . '?v=' . filemtime(public_path('css/owner/owner-configuration.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/shared/christmas-config.css') . '?v=' . filemtime(public_path('css/shared/christmas-config.css')) }}">
 @endpush
 @section('content')
     @include('partials.management.configuration')

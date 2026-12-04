@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsureAccessVersion;
+use App\Models\BusinessSetting;
 use App\Models\User;
 use App\Services\PrivilegedMfaService;
 use App\Support\ActivityLogger;
@@ -29,6 +30,7 @@ class AuthController extends Controller
             'mfaSetupInitUrl' => role_route('customer.mfa.setup.init'),
             'mfaEnableUrl' => role_route('customer.mfa.enable'),
             'mfaVerifyUrl' => role_route('customer.mfa.verify'),
+            'christmasThemeEnabled' => (bool) BusinessSetting::current()->christmas_theme_enabled,
         ]);
     }
 
@@ -181,7 +183,9 @@ class AuthController extends Controller
 
     public function showRegister()
     {
-        return view('auth.register');
+        return view('auth.register', [
+            'christmasThemeEnabled' => (bool) BusinessSetting::current()->christmas_theme_enabled,
+        ]);
     }
 
     public function register(Request $request)

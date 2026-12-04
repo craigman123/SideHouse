@@ -195,6 +195,7 @@ class RoleScopedSharedRoutesTest extends TestCase
                 $expectedCopies[$name] = [$uri, $guard];
             }
         }
+        $expectedCopies['configuration.christmas-theme.update'] = ['configuration/christmas-theme', 'admin'];
 
         ksort($definitionRoles);
         $expectedMatrix = self::ROLE_MATRIX;

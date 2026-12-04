@@ -1,0 +1,61 @@
+.admin-configuration-page .christmas-theme-control {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s4);
+    min-height: 44px;
+}
+
+.admin-configuration-page .christmas-theme-status {
+    color: var(--text);
+    font-weight: 600;
+}
+
+.admin-configuration-page .christmas-theme-switch {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    width: 56px;
+    height: 32px;
+    padding: 3px;
+    border: 1px solid var(--text-muted);
+    border-radius: 999px;
+    background: var(--surface-2);
+    cursor: pointer;
+    transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.admin-configuration-page .christmas-theme-switch:focus-visible {
+    outline: 3px solid var(--brand-hover);
+    outline-offset: 3px;
+}
+
+.admin-configuration-page .christmas-theme-switch.is-on {
+    border-color: var(--brand);
+    background: var(--brand);
+}
+
+.admin-configuration-page .christmas-theme-switch-thumb {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--text);
+    transition: transform 180ms ease;
+}
+
+.admin-configuration-page .christmas-theme-switch.is-on .christmas-theme-switch-thumb {
+    transform: translateX(24px);
+}
+
+@media (max-width: 480px) {
+    .admin-configuration-page .christmas-theme-control {
+        align-items: flex-start;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .admin-configuration-page .christmas-theme-switch,
+    .admin-configuration-page .christmas-theme-switch-thumb {
+        transition: none;
+    }
+}

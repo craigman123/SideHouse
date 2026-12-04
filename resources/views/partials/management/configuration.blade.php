@@ -185,4 +185,32 @@
             </form>
         </div>
 
+        <div class="schedule-panel christmas-theme-settings">
+            <div class="schedule-panel-header">
+                <h2>Christmas theme</h2>
+                <p class="schedule-panel-note">Decorations on the landing, login, and register pages.</p>
+            </div>
+
+            <form method="POST" action="{{ route('configuration.christmas-theme.update') }}">
+                @csrf
+                @method('PUT')
+                <div class="christmas-theme-control">
+                    <span class="christmas-theme-status" aria-live="polite">
+                        Christmas theme is {{ $settings->christmas_theme_enabled ? 'On' : 'Off' }}
+                    </span>
+                    <button
+                        type="submit"
+                        name="enabled"
+                        value="{{ $settings->christmas_theme_enabled ? '0' : '1' }}"
+                        class="christmas-theme-switch{{ $settings->christmas_theme_enabled ? ' is-on' : '' }}"
+                        role="switch"
+                        aria-checked="{{ $settings->christmas_theme_enabled ? 'true' : 'false' }}"
+                        aria-label="Christmas theme is {{ $settings->christmas_theme_enabled ? 'on; activate to turn off' : 'off; activate to turn on' }}"
+                    >
+                        <span class="christmas-theme-switch-thumb" aria-hidden="true"></span>
+                    </button>
+                </div>
+            </form>
+        </div>
+
     </div>

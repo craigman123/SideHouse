@@ -18,6 +18,7 @@ class BusinessSetting extends Model
         'peak_end_hour',
         'peak_adjustment_type',
         'peak_adjustment_value',
+        'christmas_theme_enabled',
     ];
 
     protected $casts = [
@@ -30,6 +31,7 @@ class BusinessSetting extends Model
         'peak_start_hour' => 'integer',
         'peak_end_hour' => 'integer',
         'peak_adjustment_value' => 'float',
+        'christmas_theme_enabled' => 'boolean',
     ];
 
     private const CACHE_KEY = 'business_settings.current';
@@ -51,6 +53,7 @@ class BusinessSetting extends Model
                 'min_duration_hours' => 1,
                 'max_duration_hours' => 10,
                 'closed_weekdays' => [],
+                'christmas_theme_enabled' => false,
             ]);
         });
     }

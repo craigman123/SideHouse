@@ -1,0 +1,188 @@
+.christmas-theme .christmas-decoration-layer {
+    --christmas-garland-height: 120px;
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.christmas-theme .christmas-decoration-layer,
+.christmas-theme .christmas-decoration-layer * {
+    pointer-events: none;
+}
+
+.christmas-theme .christmas-snowfall {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.christmas-theme .christmas-garland {
+    position: absolute;
+    inset: 0 0 auto;
+    display: flex;
+    width: 100%;
+    height: var(--christmas-garland-height);
+    overflow: hidden;
+}
+
+.christmas-theme .christmas-garland-tile {
+    display: block;
+    flex: 0 0 auto;
+    width: auto;
+    max-width: none;
+    height: var(--christmas-garland-height);
+}
+
+.christmas-theme .christmas-garland-tile:nth-child(even) {
+    transform: scaleX(-1);
+}
+
+.christmas-theme .christmas-lights {
+    position: absolute;
+    top: 72px;
+    left: 0;
+    width: 100%;
+    height: 20px;
+    background:
+        radial-gradient(circle, #d52b38 0 3px, transparent 4px) 0 0 / 72px 18px repeat-x,
+        radial-gradient(circle, #169b59 0 3px, transparent 4px) 24px 0 / 72px 18px repeat-x,
+        radial-gradient(circle, #efc34d 0 3px, transparent 4px) 48px 0 / 72px 18px repeat-x;
+    animation: christmas-light-glow 3.8s ease-in-out infinite;
+}
+
+.christmas-theme .christmas-lights::before {
+    position: absolute;
+    top: 7px;
+    right: 0;
+    left: 0;
+    height: 12px;
+    border-top: 1px solid rgba(226, 190, 92, 0.85);
+    border-radius: 50%;
+    content: "";
+}
+
+.christmas-theme .christmas-hangers {
+    position: absolute;
+    inset: 0;
+}
+
+.christmas-theme .christmas-hanger {
+    position: absolute;
+    transform: rotate(0deg);
+    transform-origin: 50% calc(var(--christmas-garland-height) - var(--christmas-hanger-top));
+    will-change: transform;
+}
+
+.christmas-theme .christmas-hanger::before {
+    position: absolute;
+    top: calc(var(--christmas-garland-height) - var(--christmas-hanger-top));
+    left: 50%;
+    width: 1px;
+    height: calc(var(--christmas-hanger-top) - var(--christmas-garland-height));
+    background: linear-gradient(to right, #765719, #f1d77d, #8c6617);
+    box-shadow: 0 0 1px rgba(255, 255, 255, 0.8);
+    content: "";
+}
+
+.christmas-theme .christmas-hanger img {
+    display: block;
+    position: relative;
+    z-index: 1;
+    width: 78px;
+    max-width: none;
+    height: auto;
+    filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.85));
+}
+
+.christmas-theme .christmas-hanger--parol img {
+    width: 92px;
+}
+
+.christmas-theme .christmas-hanger:nth-child(1) { --christmas-hanger-top: 166px; top: var(--christmas-hanger-top); left: calc(3% - 39px); }
+.christmas-theme .christmas-hanger:nth-child(2) { --christmas-hanger-top: 146px; top: var(--christmas-hanger-top); left: calc(12% - 39px); }
+.christmas-theme .christmas-hanger:nth-child(3) { --christmas-hanger-top: 189px; top: var(--christmas-hanger-top); left: calc(21% - 46px); }
+.christmas-theme .christmas-hanger:nth-child(4) { --christmas-hanger-top: 210px; top: var(--christmas-hanger-top); left: calc(30% - 39px); }
+.christmas-theme .christmas-hanger:nth-child(5) { --christmas-hanger-top: 160px; top: var(--christmas-hanger-top); left: calc(40% - 46px); }
+.christmas-theme .christmas-hanger:nth-child(6) { --christmas-hanger-top: 202px; top: var(--christmas-hanger-top); left: calc(50% - 39px); }
+.christmas-theme .christmas-hanger:nth-child(7) { --christmas-hanger-top: 180px; top: var(--christmas-hanger-top); left: calc(60% - 46px); }
+.christmas-theme .christmas-hanger:nth-child(8) { --christmas-hanger-top: 151px; top: var(--christmas-hanger-top); left: calc(69% - 39px); }
+.christmas-theme .christmas-hanger:nth-child(9) { --christmas-hanger-top: 196px; top: var(--christmas-hanger-top); left: calc(78% - 39px); }
+.christmas-theme .christmas-hanger:nth-child(10) { --christmas-hanger-top: 171px; top: var(--christmas-hanger-top); left: calc(86% - 46px); }
+.christmas-theme .christmas-hanger:nth-child(11) { --christmas-hanger-top: 215px; top: var(--christmas-hanger-top); left: calc(94% - 39px); }
+.christmas-theme .christmas-hanger:nth-child(12) { --christmas-hanger-top: 158px; top: var(--christmas-hanger-top); left: calc(99% - 39px); }
+
+.christmas-theme .auth-wrapper {
+    isolation: isolate;
+}
+
+.christmas-theme .hero {
+    padding-top: 460px;
+}
+
+.christmas-theme .auth-wrapper > .auth-box {
+    position: relative;
+    z-index: 2;
+}
+
+@keyframes christmas-light-glow {
+    0%, 100% { opacity: 0.78; }
+    50% { opacity: 1; }
+}
+
+@media (max-width: 900px) {
+    .christmas-theme .christmas-decoration-layer {
+        --christmas-garland-height: 90px;
+    }
+
+    .christmas-theme .christmas-garland,
+    .christmas-theme .christmas-garland-tile {
+        height: 90px;
+    }
+
+    .christmas-theme .christmas-lights {
+        top: 54px;
+    }
+
+    .christmas-theme .christmas-hanger img {
+        width: 64px;
+    }
+
+    .christmas-theme .christmas-hanger--parol img {
+        width: 76px;
+    }
+
+    .christmas-theme .christmas-hanger:nth-child(2),
+    .christmas-theme .christmas-hanger:nth-child(4),
+    .christmas-theme .christmas-hanger:nth-child(6),
+    .christmas-theme .christmas-hanger:nth-child(8),
+    .christmas-theme .christmas-hanger:nth-child(9),
+    .christmas-theme .christmas-hanger:nth-child(11),
+    .christmas-theme .christmas-hanger:nth-child(12) {
+        display: none;
+    }
+
+    .christmas-theme .hero {
+        padding-top: 300px;
+    }
+
+    .christmas-theme .christmas-hanger:nth-child(1) { --christmas-hanger-top: 127px; top: var(--christmas-hanger-top); left: calc(10% - 32px); }
+    .christmas-theme .christmas-hanger:nth-child(3) { --christmas-hanger-top: 141px; top: var(--christmas-hanger-top); left: calc(30% - 38px); }
+    .christmas-theme .christmas-hanger:nth-child(5) { --christmas-hanger-top: 115px; top: var(--christmas-hanger-top); left: calc(50% - 38px); }
+    .christmas-theme .christmas-hanger:nth-child(7) { --christmas-hanger-top: 145px; top: var(--christmas-hanger-top); left: calc(70% - 38px); }
+    .christmas-theme .christmas-hanger:nth-child(10) { --christmas-hanger-top: 130px; top: var(--christmas-hanger-top); left: calc(90% - 38px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .christmas-theme .christmas-lights {
+        animation: none;
+    }
+
+    .christmas-theme .christmas-hanger {
+        will-change: auto;
+    }
+}
