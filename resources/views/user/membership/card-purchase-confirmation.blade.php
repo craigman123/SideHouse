@@ -44,8 +44,8 @@
                     <strong>{{ $purchase->paid_at->timezone('Asia/Manila')->format('F j, Y g:i A') }}</strong>
                 </div>
                 <div class="wt-line gcash-wait-amount">
-                    <span>Payment reference</span>
-                    <strong>{{ $paymentReference->payment_reference ?: ($paymentReference->payment_intent_id ?: $paymentReference->id) }}</strong>
+                    <span>Reference #</span>
+                    <strong>{{ $displayReference }}</strong>
                 </div>
                 <hr class="wt-line-divider">
                 <p class="wt-section-label">Membership term</p>
