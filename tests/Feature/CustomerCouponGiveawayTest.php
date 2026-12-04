@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Jobs\SendMembershipCardGiveawayEmail;
+use App\Mail\MembershipCardGiveawayMail;
 use App\Models\ActivityLog;
 use App\Models\CustomerCoupon;
 use App\Models\MembershipGiveaway;
@@ -11,7 +12,10 @@ use App\Models\MembershipPlan;
 use App\Models\Notification;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -75,13 +79,19 @@ class CustomerCouponGiveawayTest extends TestCase
         ];
     }
 
-    private function preview(User $actor, MembershipPlan $plan, string $email): TestResponse
+    private function preview(
+        User $actor,
+        MembershipPlan $plan,
+        string $email,
+        ?string $expiresAt = null,
+    ): TestResponse
     {
         [$previewUrl] = $this->giveawayUrls($actor, $plan);
 
         return $this->signIn($actor)->postJson($previewUrl, [
             'mode' => 'selected',
             'emails' => [$email],
+            'expires_at' => $expiresAt,
         ]);
     }
 
@@ -165,6 +175,96 @@ class CustomerCouponGiveawayTest extends TestCase
 
         $expired = $this->couponPlan(['expiry_date' => now('Asia/Manila')->subDay()->toDateString()]);
         $this->preview($admin, $expired, $recipient->email)->assertUnprocessable();
+    }
+
+    public function test_no_expiry_coupon_giveaway_binds_null_and_replay_does_not_duplicate(): void
+    {
+        config(['coupons.enabled' => true]);
+        Queue::fake();
+        $admin = $this->user('admin');
+        $recipient = $this->user();
+        $plan = $this->couponPlan(['expiry_date' => null]);
+
+        $this->signIn($admin)
+            ->get(route('admin.memberships.index'))
+            ->assertOk()
+            ->assertSee('Give '.$plan->name.' coupon')
+            ->assertSee('No expiry');
+
+        $preview = $this->preview($admin, $plan, $recipient->email)
+            ->assertOk()
+            ->assertJsonPath('expires_at', null);
+        $token = $preview->json('confirmation_token');
+        $payload = json_decode(Crypt::decryptString($token), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertArrayHasKey('expires_at', $payload);
+        $this->assertNull($payload['expires_at']);
+        $this->assertNull($payload['term_expiry']);
+
+        $this->give($admin, $plan, $token)
+            ->assertOk()
+            ->assertJsonPath('given', 1);
+        $this->give($admin, $plan, $token)
+            ->assertOk()
+            ->assertJsonPath('given', 1);
+
+        $coupon = CustomerCoupon::query()->sole();
+        $giveaway = MembershipGiveaway::query()->sole();
+        $this->assertNull($coupon->expires_at);
+        $this->assertNull($giveaway->expires_at);
+        $this->assertSame(CustomerCoupon::STATUS_AVAILABLE, $coupon->status);
+        $this->assertStringContainsString('with no expiry', Notification::query()->sole()->body);
+        Queue::assertPushed(SendMembershipCardGiveawayEmail::class, function (SendMembershipCardGiveawayEmail $job): bool {
+            return $job->planType === 'coupon' && $job->expiresAt === null;
+        });
+        $this->assertStringContainsString(
+            'Your coupon has no expiry.',
+            (new MembershipCardGiveawayMail($recipient->name, $plan->name, null, 'coupon'))->render(),
+        );
+
+        $duplicatePreview = $this->preview($admin, $plan, $recipient->email)->assertOk();
+        $this->give($admin, $plan, $duplicatePreview->json('confirmation_token'))
+            ->assertOk()
+            ->assertJsonPath('given', 0)
+            ->assertJsonPath('skip_reasons.held_coupon', 1);
+        $this->assertDatabaseCount('customer_coupons', 1);
+    }
+
+    public function test_no_expiry_giveaway_fails_clearly_if_database_migration_is_missing(): void
+    {
+        config(['coupons.enabled' => true]);
+        Schema::table('customer_coupons', function (Blueprint $table): void {
+            $table->date('expires_at')->nullable(false)->change();
+        });
+
+        $admin = $this->user('admin');
+        $recipient = $this->user();
+        $plan = $this->couponPlan(['expiry_date' => null]);
+
+        $this->preview($admin, $plan, $recipient->email)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('expires_at')
+            ->assertJsonPath(
+                'errors.expires_at.0',
+                'No-expiry coupons require the customer coupon expiry migration. Apply database migrations and try again.',
+            );
+        $this->assertDatabaseCount('customer_coupons', 0);
+    }
+
+    public function test_giver_expiry_after_plan_expiry_is_rejected(): void
+    {
+        config(['coupons.enabled' => true]);
+        $admin = $this->user('admin');
+        $recipient = $this->user();
+        $planExpiry = now('Asia/Manila')->addDays(10)->toDateString();
+        $plan = $this->couponPlan(['expiry_date' => $planExpiry]);
+
+        $this->preview(
+            $admin,
+            $plan,
+            $recipient->email,
+            now('Asia/Manila')->addDays(11)->toDateString(),
+        )->assertUnprocessable()
+            ->assertJsonValidationErrors('expires_at');
     }
 
     public function test_coupon_feature_flag_hides_and_refuses_coupon_giveaways(): void

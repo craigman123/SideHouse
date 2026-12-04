@@ -242,8 +242,7 @@ class MembershipManagementTest extends TestCase
     {
         $invalidPlans = [
             [['discount_type' => 'percentage', 'discount_value' => '101'], ['discount_value']],
-            [['expiry_date' => now()->subDay()->toDateString()], ['expiry_date']],
-            [['expiry_date' => ''], ['expiry_date']],
+            [['expiry_date' => now('Asia/Manila')->subDay()->toDateString()], ['expiry_date']],
             [['type' => 'card', 'players' => ''], ['players']],
             [['type' => 'card', 'players' => 'four'], ['players']],
             [['type' => 'unknown'], ['type']],
@@ -298,6 +297,48 @@ class MembershipManagementTest extends TestCase
             ->assertRedirect(route('admin.memberships.index'));
         $couponPlan = MembershipPlan::query()->where('name', 'Coupon Without Limit')->firstOrFail();
         $this->assertSame(1, $couponPlan->players);
+    }
+
+    public function test_coupon_expiry_is_optional_and_accepts_today_but_rejects_yesterday(): void
+    {
+        $admin = $this->user('admin');
+        $permanentPlanData = $this->validPlan('Permanent Coupon');
+        unset($permanentPlanData['expiry_date']);
+
+        $this->signIn($admin)
+            ->post(route('admin.memberships.store'), $permanentPlanData)
+            ->assertRedirect(route('admin.memberships.index'))
+            ->assertSessionHas('success', 'Membership plan created.');
+
+        $permanentPlan = MembershipPlan::query()
+            ->where('name', 'Permanent Coupon')
+            ->firstOrFail();
+        $this->assertNull($permanentPlan->expiry_date);
+
+        $editData = $this->validPlan('Edited Permanent Coupon');
+        unset($editData['expiry_date']);
+        $this->put(route('admin.memberships.update', $permanentPlan), $editData)
+            ->assertRedirect(route('admin.memberships.index'))
+            ->assertSessionHas('success', 'Membership plan updated.');
+        $this->assertSame('Edited Permanent Coupon', $permanentPlan->fresh()->name);
+        $this->assertNull($permanentPlan->fresh()->expiry_date);
+
+        $todayData = $this->validPlan('Coupon Expiring Today');
+        $todayData['expiry_date'] = now('Asia/Manila')->toDateString();
+        $this->post(route('admin.memberships.store'), $todayData)
+            ->assertRedirect(route('admin.memberships.index'))
+            ->assertSessionHas('success', 'Membership plan created.');
+        $this->assertSame(
+            now('Asia/Manila')->toDateString(),
+            MembershipPlan::query()->where('name', 'Coupon Expiring Today')->firstOrFail()->expiry_date->toDateString(),
+        );
+
+        $yesterdayData = $this->validPlan('Expired Coupon Date');
+        $yesterdayData['expiry_date'] = now('Asia/Manila')->subDay()->toDateString();
+        $this->from(route('admin.memberships.index'))
+            ->post(route('admin.memberships.store'), $yesterdayData)
+            ->assertRedirect(route('admin.memberships.index'))
+            ->assertSessionHasErrors('expiry_date');
     }
 
     public function test_membership_cards_show_expiry_statuses_in_the_app_timezone(): void

@@ -187,18 +187,24 @@ class MembershipProfileTest extends TestCase
             'type' => 'coupon',
             'price' => 0,
         ]);
+        $permanentPlan = $this->createPlan([
+            'name' => 'Profileless Permanent Coupon',
+            'type' => 'coupon',
+            'price' => 0,
+        ]);
 
         foreach ([
-            [$availablePlan, CustomerCoupon::STATUS_AVAILABLE],
-            [$reservedPlan, CustomerCoupon::STATUS_RESERVED],
-            [$usedPlan, CustomerCoupon::STATUS_REDEEMED],
-        ] as [$plan, $status]) {
+            [$availablePlan, CustomerCoupon::STATUS_AVAILABLE, now('Asia/Manila')->addDays(10)->toDateString()],
+            [$reservedPlan, CustomerCoupon::STATUS_RESERVED, now('Asia/Manila')->addDays(10)->toDateString()],
+            [$usedPlan, CustomerCoupon::STATUS_REDEEMED, now('Asia/Manila')->addDays(10)->toDateString()],
+            [$permanentPlan, CustomerCoupon::STATUS_AVAILABLE, null],
+        ] as [$plan, $status, $expiresAt]) {
             CustomerCoupon::query()->create([
                 'user_id' => $user->user_id,
                 'membership_plan_id' => $plan->id,
                 'discount_type' => $plan->discount_type,
                 'discount_value' => $plan->discount_value,
-                'expires_at' => now('Asia/Manila')->addDays(10)->toDateString(),
+                'expires_at' => $expiresAt,
                 'status' => $status,
             ]);
         }
@@ -212,9 +218,11 @@ class MembershipProfileTest extends TestCase
             ->assertSee('Profileless Reserved Coupon')
             ->assertSee('₱100.00 off')
             ->assertSee('Profileless Used Coupon')
+            ->assertSee('Profileless Permanent Coupon')
             ->assertSee('Available')
             ->assertSee('Reserved')
             ->assertSee('Used')
+            ->assertSee('No expiry')
             ->assertSee('Not a member yet')
             ->assertDontSee('Buy perks');
     }

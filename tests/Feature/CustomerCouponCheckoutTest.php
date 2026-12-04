@@ -58,7 +58,10 @@ class CustomerCouponCheckoutTest extends TestCase
         Queue::fake();
         $user = $this->user();
         $court = $this->court();
-        $coupon = $this->coupon($user, ['discount_value' => 100]);
+        $coupon = $this->coupon($user, [
+            'discount_value' => 100,
+            'expires_at' => null,
+        ]);
         $wallet = CreditWallet::query()->create([
             'user_id' => $user->user_id,
             'given_balance' => 100,
@@ -66,6 +69,11 @@ class CustomerCouponCheckoutTest extends TestCase
         ]);
         $payload = $this->payload($court, $this->date(), ['08:00', '08:30'], $coupon);
         $this->signIn($user);
+
+        $this->get(route('book.index'))
+            ->assertOk()
+            ->assertSee($coupon->plan->name)
+            ->assertSee('No expiry');
 
         $this->postJson(route('book.quote'), array_merge($payload, ['use_credit' => true]))
             ->assertOk()
@@ -87,7 +95,7 @@ class CustomerCouponCheckoutTest extends TestCase
             'idempotency_token' => str_pad('coupon-checkout', 32, '0'),
             'use_credit' => true,
         ]))->assertOk()
-            ->assertJsonPath('amount', 275)
+            ->assertJsonPath('amount', '275.00')
             ->assertJsonPath('given_used', 100)
             ->assertJsonPath('reserved_used', 25)
             ->assertJsonPath('cash_due', 275);
@@ -254,7 +262,7 @@ class CustomerCouponCheckoutTest extends TestCase
         $response = $this->postJson(route('book.store'), array_merge($payload, [
             'idempotency_token' => str_pad('coupon-disabled', 32, '0'),
         ]))->assertOk()
-            ->assertJsonPath('amount', 450);
+            ->assertJsonPath('amount', '450.00');
 
         $booking = Booking::query()->findOrFail($response->json('bookings.0.booking_id'));
         $this->assertSame(450.0, (float) $booking->amount);
@@ -270,7 +278,7 @@ class CustomerCouponCheckoutTest extends TestCase
     public function test_coupon_reservation_is_single_use_and_unpaid_release_respects_coupon_expiry(): void
     {
         $user = $this->user();
-        $coupon = $this->coupon($user);
+        $coupon = $this->coupon($user, ['expires_at' => null]);
         $firstReference = $this->paymentReference('pi_coupon_first');
         $secondReference = $this->paymentReference('pi_coupon_second');
         $service = app(CouponRedemptionService::class);
@@ -290,11 +298,10 @@ class CustomerCouponCheckoutTest extends TestCase
         $this->assertSame(CustomerCoupon::STATUS_AVAILABLE, $coupon->fresh()->status);
         $this->assertSame(CouponRedemption::STATUS_RELEASED, CouponRedemption::query()->sole()->status);
 
-        $thirdReference = $this->paymentReference('pi_coupon_third');
-        DB::transaction(fn () => $service->reserve($coupon->fresh(), $thirdReference, 500, 100));
+        DB::transaction(fn () => $service->reserve($coupon->fresh(), $secondReference, 500, 100));
         $coupon->update(['expires_at' => now('Asia/Manila')->subDay()->toDateString()]);
 
-        $this->assertTrue(DB::transaction(fn () => $service->releaseForUnpaidPayment($thirdReference)));
+        $this->assertTrue(DB::transaction(fn () => $service->releaseForUnpaidPayment($secondReference)));
         $this->assertSame(CustomerCoupon::STATUS_EXPIRED, $coupon->fresh()->status);
         $this->assertSame(2, CouponRedemption::query()->where('status', CouponRedemption::STATUS_RELEASED)->count());
     }
@@ -304,7 +311,7 @@ class CustomerCouponCheckoutTest extends TestCase
         Queue::fake();
         $user = $this->user();
         $court = $this->court();
-        $coupon = $this->coupon($user);
+        $coupon = $this->coupon($user, ['expires_at' => null]);
         $this->signIn($user);
 
         $payload = $this->payload($court, $this->date(), ['08:00', '08:30'], $coupon);
