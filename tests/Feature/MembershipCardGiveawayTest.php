@@ -525,6 +525,7 @@ class MembershipCardGiveawayTest extends TestCase
         $admin = $this->user('admin');
         $activeCardCustomer = $this->user();
         $pendingPurchaseCustomer = $this->user();
+        $removedCardCustomer = $this->user();
         $newCustomer = $this->user();
         $plan = $this->plan();
         $otherPlan = $this->plan();
@@ -536,20 +537,33 @@ class MembershipCardGiveawayTest extends TestCase
             'expiry_date' => now('Asia/Manila')->addDays(5)->toDateString(),
             'status' => 'active',
         ]);
+        Membership::query()->create([
+            'user_id' => $removedCardCustomer->user_id,
+            'membership_plan_id' => $plan->id,
+            'start_date' => now('Asia/Manila')->toDateString(),
+            'expiry_date' => now('Asia/Manila')->addDays(5)->toDateString(),
+            'status' => 'removed',
+        ]);
         $this->pendingPurchase($pendingPurchaseCustomer, $plan);
 
         $preview = $this->preview(
             $admin,
             $plan,
             'selected',
-            implode(',', [$activeCardCustomer->email, $pendingPurchaseCustomer->email, $newCustomer->email]),
+            implode(',', [
+                $activeCardCustomer->email,
+                $pendingPurchaseCustomer->email,
+                $removedCardCustomer->email,
+                $newCustomer->email,
+            ]),
         )->assertOk();
         $this->give($admin, $plan, $preview->json('confirmation_token'))
             ->assertOk()
-            ->assertJsonPath('given', 1)
+            ->assertJsonPath('given', 2)
             ->assertJsonPath('skipped', 2)
             ->assertJsonPath('skip_reasons.already_active_card', 1)
             ->assertJsonPath('skip_reasons.pending_purchase', 1);
+        $this->assertSame(2, Membership::query()->where('user_id', $removedCardCustomer->user_id)->count());
 
         $oldCard->update(['expiry_date' => now('Asia/Manila')->subDay()->toDateString()]);
         $regiftPreview = $this->preview($admin, $plan, 'selected', $activeCardCustomer->email)->assertOk();

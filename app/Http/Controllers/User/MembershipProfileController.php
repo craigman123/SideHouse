@@ -48,25 +48,35 @@ class MembershipProfileController extends Controller
 
         $cardPlans = collect();
         $activeCards = collect();
+        $customerCards = collect();
         if (! $isAdminViewingAsCustomer) {
-            $activeCards = Membership::query()
+            $today = CarbonImmutable::now('Asia/Manila')->toDateString();
+            $customerCards = Membership::query()
                 ->with(['plan', 'cardPurchase', 'giveaway'])
                 ->where('user_id', auth()->id())
-                ->where('status', 'active')
-                ->whereDate('expiry_date', '>=', CarbonImmutable::now('Asia/Manila')->toDateString())
+                ->whereIn('status', ['active', 'expired', 'cancelled'])
                 ->whereHas('plan', fn ($query) => $query->where('type', 'card'))
                 ->orderByDesc('expiry_date')
+                ->orderByDesc('id')
                 ->get()
-                ->map(function (Membership $membership): Membership {
+                ->map(function (Membership $membership) use ($today): Membership {
                     $plan = $membership->plan;
                     $paidPrice = $membership->cardPurchase?->plan_price;
+                    $isExpired = $membership->status === 'expired'
+                        || $membership->expiry_date->toDateString() < $today;
                     $membership->setAttribute('discount_label', MembershipPlanDiscountLabel::format($plan));
                     $membership->setAttribute(
                         'expiry_label',
-                        MembershipPlanExpiry::resolve($membership->expiry_date)['status'] === 'expired'
+                        $isExpired
                             ? 'Expired '.$membership->expiry_date->format('M j, Y')
                             : 'Valid through '.$membership->expiry_date->format('M j, Y')
                     );
+                    $membership->setAttribute(
+                        'status_label',
+                        $isExpired ? 'Expired' : ($membership->status === 'cancelled' ? 'Inactive' : 'Active')
+                    );
+                    $membership->setAttribute('can_activate_card', $membership->status === 'cancelled' && ! $isExpired);
+                    $membership->setAttribute('can_deactivate_card', $membership->status === 'active' && ! $isExpired);
                     $membership->setAttribute(
                         'paid_price_label',
                         $membership->giveaway
@@ -89,6 +99,10 @@ class MembershipProfileController extends Controller
 
                     return $membership;
                 });
+            $activeCards = $customerCards
+                ->filter(fn (Membership $membership): bool => $membership->status === 'active'
+                    && $membership->expiry_date->toDateString() >= $today)
+                ->values();
         }
 
         if ($profile) {
@@ -129,6 +143,7 @@ class MembershipProfileController extends Controller
             'canJoinOpenPlays' => ! $isAdminViewingAsCustomer,
             'cardPlans' => $cardPlans,
             'activeCards' => $activeCards,
+            'customerCards' => $customerCards,
             'canEditMembershipProfile' => ! $isAdminViewingAsCustomer,
             'profileUpdateUrl' => route('user.membership.profile.update'),
             'profileDayNumbers' => $profile?->days->pluck('weekday')->map(fn ($day) => (int) $day)->all() ?? [],

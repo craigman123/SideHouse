@@ -7,6 +7,17 @@
     color: var(--text);
 }
 
+.user-membership-page .membership-button-destructive {
+    border-color: color-mix(in srgb, var(--danger) 55%, var(--border));
+    color: var(--danger);
+}
+
+.user-membership-page .membership-button-destructive:hover:not(:disabled) {
+    border-color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 10%, var(--surface-2));
+    color: var(--danger);
+}
+
 .user-membership-page .membership-summary,
 .user-membership-page .open-plays,
 .user-membership-page .membership-empty-state,
@@ -446,6 +457,21 @@
     display: none;
 }
 
+.user-membership-page .membership-neglect-overlay {
+    z-index: 1300;
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+}
+
+.user-membership-page .membership-neglect-modal {
+    display: grid;
+    gap: var(--s3);
+    width: min(440px, 100%);
+}
+
+.user-membership-page .membership-neglect-modal h2 {
+    margin: 0;
+}
+
 .user-membership-page .membership-modal {
     box-sizing: border-box;
     width: min(560px, 100%);
@@ -594,6 +620,13 @@
     letter-spacing: .04em;
     text-transform: uppercase;
     margin-left: var(--s3);
+}
+
+.user-membership-page .membership-card-owned-badge--inactive,
+.user-membership-page .membership-card-owned-badge--expired {
+    border-color: var(--border);
+    background: var(--surface-2);
+    color: var(--text-muted);
 }
 
 .user-membership-page .membership-card-tile-name {

@@ -325,16 +325,16 @@
                                 </svg>
                             </button>
                         </header>
-                        <p class="membership-modal-description" id="active-discounts-description">View the Card discounts currently available to your account.</p>
+                        <p class="membership-modal-description" id="active-discounts-description">View and manage the membership Cards linked to your account.</p>
                         <p class="membership-perks-error" data-active-discounts-error role="alert" aria-live="assertive" hidden></p>
 
                         <div class="membership-perks-view" data-active-cards-view="list">
-                            @if ($activeCards->isEmpty())
-                                <p class="membership-perks-empty">No active discounts yet. Buy perks to get one.</p>
+                            @if ($customerCards->isEmpty())
+                                <p class="membership-perks-empty">No membership Cards yet. Buy perks to get one.</p>
                             @else
                                 <div class="membership-card-grid">
-                                    @foreach ($activeCards as $activeCard)
-                                        <button class="membership-card-tile" type="button" data-active-card-open data-membership-id="{{ $activeCard->id }}" aria-label="View active {{ $activeCard->plan->name }} discount details">
+                                    @foreach ($customerCards as $customerCard)
+                                        <button class="membership-card-tile" type="button" data-active-card-open data-membership-id="{{ $customerCard->id }}" aria-label="View {{ $customerCard->status_label }} {{ $customerCard->plan->name }} card details">
                                             <span class="membership-card-tile-top">
                                                 <span class="membership-card-chip" aria-hidden="true">
                                                     <svg viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
@@ -343,11 +343,11 @@
                                                     </svg>
                                                 </span>
                                                 <span class="membership-card-tile-type">Card</span>
-                                                <span class="membership-card-owned-badge">Active</span>
+                                                <span class="membership-card-owned-badge membership-card-owned-badge--{{ strtolower($customerCard->status_label) }}">{{ $customerCard->status_label }}</span>
                                             </span>
-                                            <span class="membership-card-tile-name">{{ $activeCard->plan->name }}</span>
-                                            <span class="membership-card-tile-discount">{{ $activeCard->discount_label }}</span>
-                                            <span class="membership-card-tile-validity">{{ $activeCard->expiry_label }}</span>
+                                            <span class="membership-card-tile-name">{{ $customerCard->plan->name }}</span>
+                                            <span class="membership-card-tile-discount">{{ $customerCard->discount_label }}</span>
+                                            <span class="membership-card-tile-validity">{{ $customerCard->expiry_label }}</span>
                                             <span class="membership-card-tile-wordmark">Side House</span>
                                         </button>
                                     @endforeach
@@ -355,11 +355,11 @@
                             @endif
                         </div>
 
-                        @foreach ($activeCards as $activeCard)
-                            <section class="membership-perks-view membership-card-plan-view" data-active-cards-view="details" data-membership-id="{{ $activeCard->id }}" aria-labelledby="active-card-title-{{ $activeCard->id }}" hidden>
+                        @foreach ($customerCards as $customerCard)
+                            <section class="membership-perks-view membership-card-plan-view" data-active-cards-view="details" data-membership-id="{{ $customerCard->id }}" aria-labelledby="active-card-title-{{ $customerCard->id }}" hidden>
                                 <button class="membership-perks-back" type="button" data-active-card-back aria-label="Back to active discounts"><span aria-hidden="true">←</span> Back to cards</button>
-                                <h3 class="membership-card-view-title" id="active-card-title-{{ $activeCard->id }}" data-active-card-heading tabindex="-1">{{ $activeCard->plan->name }}</h3>
-                                <article class="membership-card-preview" aria-label="Active membership Card">
+                                <h3 class="membership-card-view-title" id="active-card-title-{{ $customerCard->id }}" data-active-card-heading tabindex="-1">{{ $customerCard->plan->name }}</h3>
+                                <article class="membership-card-preview" aria-label="{{ $customerCard->status_label }} membership Card">
                                     <div class="membership-card-preview-heading">
                                         <span class="membership-card-chip" aria-hidden="true">
                                             <svg viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
@@ -369,34 +369,55 @@
                                         </span>
                                         <span class="membership-card-tile-type">Card</span>
                                     </div>
-                                    <h4>{{ $activeCard->plan->name }}</h4>
-                                    <p class="membership-card-preview-discount">{{ $activeCard->discount_label }}</p>
-                                    <p class="membership-card-tile-validity">{{ $activeCard->expiry_label }}</p>
+                                    <h4>{{ $customerCard->plan->name }}</h4>
+                                    <p class="membership-card-preview-discount">{{ $customerCard->discount_label }}</p>
+                                    <p class="membership-card-tile-validity">{{ $customerCard->expiry_label }}</p>
                                     <p class="membership-card-tile-wordmark">Side House</p>
-                                    <img class="membership-card-preview-qr" src="data:image/svg+xml;base64,{{ $activeCard->qr_svg_base64 }}" alt="QR code containing Card plan information only" width="220" height="220">
+                                    <img class="membership-card-preview-qr" src="data:image/svg+xml;base64,{{ $customerCard->qr_svg_base64 }}" alt="QR code containing Card plan information only" width="220" height="220">
                                     <p class="membership-card-qr-note">Plan information only; this is not a payment code.</p>
                                 </article>
                                 <dl class="membership-card-facts">
-                                    <div><dt>Discount</dt><dd>{{ $activeCard->discount_label }}</dd></div>
+                                    <div><dt>Discount</dt><dd>{{ $customerCard->discount_label }}</dd></div>
                                     <div><dt>Applies to</dt><dd>Standard court bookings</dd></div>
-                                    <div><dt>Price paid</dt><dd>{{ $activeCard->paid_price_label }}</dd></div>
-                                    <div><dt>Start date</dt><dd>{{ $activeCard->start_date->format('M j, Y') }}</dd></div>
-                                    <div><dt>Expiry</dt><dd>{{ $activeCard->expiry_date->format('M j, Y') }}</dd></div>
-                                    <div><dt>Status</dt><dd>{{ ucfirst($activeCard->status) }}</dd></div>
+                                    <div><dt>Price paid</dt><dd>{{ $customerCard->paid_price_label }}</dd></div>
+                                    <div><dt>Start date</dt><dd>{{ $customerCard->start_date->format('M j, Y') }}</dd></div>
+                                    <div><dt>Expiry</dt><dd>{{ $customerCard->expiry_date->format('M j, Y') }}</dd></div>
+                                    <div><dt>Status</dt><dd>{{ $customerCard->status_label }}</dd></div>
                                 </dl>
-                                <button class="membership-button membership-button-secondary membership-card-deactivate" type="button" data-active-card-deactivate aria-label="Deactivate {{ $activeCard->plan->name }}">Deactivate</button>
-                            </section>
-
-                            <section class="membership-perks-view membership-card-plan-view" data-active-cards-view="confirm" data-membership-id="{{ $activeCard->id }}" aria-labelledby="active-card-confirm-title-{{ $activeCard->id }}" hidden>
-                                <button class="membership-perks-back" type="button" data-active-card-confirm-back aria-label="Back to {{ $activeCard->plan->name }} details"><span aria-hidden="true">←</span> Back to card</button>
-                                <h3 class="membership-card-view-title" id="active-card-confirm-title-{{ $activeCard->id }}" data-active-card-heading tabindex="-1">Deactivate {{ $activeCard->plan->name }}?</h3>
-                                <p class="membership-card-deactivate-confirmation">Deactivate {{ $activeCard->plan->name }}? You will stop getting {{ $activeCard->discount_label }} standard court bookings. This can't be undone and the amount you paid is not refunded.</p>
-                                <div class="membership-card-deactivate-actions">
-                                    <button class="membership-button membership-button-secondary" type="button" data-active-card-confirm-back>Keep card</button>
-                                    <button class="membership-button membership-card-deactivate-confirm" type="button" data-card-deactivate data-deactivate-url="{{ route('user.membership.cards.deactivate', ['membership' => $activeCard->id]) }}" aria-label="Confirm deactivation of {{ $activeCard->plan->name }}">Deactivate card</button>
+                                <div class="membership-card-deactivate-actions membership-card-state-actions">
+                                    @if ($customerCard->can_deactivate_card)
+                                        <button class="membership-button membership-button-secondary membership-card-deactivate" type="button" data-active-card-deactivate aria-label="Deactivate {{ $customerCard->plan->name }}">Deactivate</button>
+                                    @elseif ($customerCard->can_activate_card)
+                                        <button class="membership-button membership-button-secondary membership-card-activate" type="button" data-card-activate data-activate-url="{{ route('user.membership.cards.activate', ['membership' => $customerCard->id]) }}" aria-label="Activate {{ $customerCard->plan->name }}">Activate</button>
+                                    @endif
+                                    <button class="membership-button membership-button-secondary membership-button-destructive" type="button" data-active-card-neglect data-membership-id="{{ $customerCard->id }}" data-card-name="{{ $customerCard->plan->name }}" data-neglect-url="{{ route('user.membership.cards.neglect', ['membership' => $customerCard->id]) }}">Neglect</button>
                                 </div>
                             </section>
+
+                            @if ($customerCard->can_deactivate_card)
+                                <section class="membership-perks-view membership-card-plan-view" data-active-cards-view="confirm" data-membership-id="{{ $customerCard->id }}" aria-labelledby="active-card-confirm-title-{{ $customerCard->id }}" hidden>
+                                    <button class="membership-perks-back" type="button" data-active-card-confirm-back aria-label="Back to {{ $customerCard->plan->name }} details"><span aria-hidden="true">←</span> Back to card</button>
+                                    <h3 class="membership-card-view-title" id="active-card-confirm-title-{{ $customerCard->id }}" data-active-card-heading tabindex="-1">Deactivate {{ $customerCard->plan->name }}?</h3>
+                                    <p class="membership-card-deactivate-confirmation">Deactivate {{ $customerCard->plan->name }}? You will stop getting {{ $customerCard->discount_label }} standard court bookings. This can't be undone and the amount you paid is not refunded.</p>
+                                    <div class="membership-card-deactivate-actions">
+                                        <button class="membership-button membership-button-secondary" type="button" data-active-card-confirm-back>Keep card</button>
+                                        <button class="membership-button membership-card-deactivate-confirm" type="button" data-card-deactivate data-deactivate-url="{{ route('user.membership.cards.deactivate', ['membership' => $customerCard->id]) }}" aria-label="Confirm deactivation of {{ $customerCard->plan->name }}">Deactivate card</button>
+                                    </div>
+                                </section>
+                            @endif
                         @endforeach
+                    </section>
+                </div>
+
+                <div class="membership-modal-overlay membership-neglect-overlay" id="membershipNeglectModal" role="presentation" aria-hidden="true" hidden>
+                    <section class="membership-modal membership-neglect-modal" role="dialog" aria-modal="true" aria-labelledby="membershipNeglectTitle" aria-describedby="membershipNeglectDescription" tabindex="-1">
+                        <h2 class="membership-card-view-title" id="membershipNeglectTitle" tabindex="-1">Remove Card?</h2>
+                        <p class="membership-card-deactivate-confirmation" id="membershipNeglectDescription">This Card will be permanently removed from your memberships. Its discount will stop, and no refund will be given.</p>
+                        <p class="membership-perks-error" id="membershipNeglectError" role="alert" hidden></p>
+                        <div class="membership-card-deactivate-actions">
+                            <button class="membership-button membership-button-secondary" type="button" data-neglect-cancel>Cancel</button>
+                            <button class="membership-button membership-button-secondary membership-button-destructive" type="button" data-neglect-confirm>Confirm</button>
+                        </div>
                     </section>
                 </div>
 

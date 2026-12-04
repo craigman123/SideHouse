@@ -438,6 +438,12 @@ Route::middleware(['auth', 'admin.mfa', 'customer.only', 'customer.mfa', 'thrott
     Route::post('/my-membership/cards/{membership}/deactivate', [MembershipCardController::class, 'deactivate'])
         ->middleware('throttle:10,1,membership-card-deactivate')
         ->name('user.membership.cards.deactivate');
+    Route::post('/my-membership/cards/{membership}/activate', [MembershipCardController::class, 'activate'])
+        ->middleware('throttle:10,1,membership-card-activate')
+        ->name('user.membership.cards.activate');
+    Route::post('/my-membership/cards/{membership}/neglect', [MembershipCardController::class, 'neglect'])
+        ->middleware('throttle:10,1,membership-card-neglect')
+        ->name('user.membership.cards.neglect');
     Route::get('/my-membership/card-purchase-preview/{membershipPlan}', [MembershipProfileController::class, 'cardPurchasePreview'])
         ->middleware('throttle:30,1,card-purchase-preview')
         ->name('user.membership.card-purchase-preview');

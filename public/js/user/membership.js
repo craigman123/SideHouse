@@ -42,6 +42,43 @@ document.addEventListener('DOMContentLoaded', () => {
         let activePreviousOverflow = '';
         let activeModalBusy = false;
         let activeControlsBeforeBusy = [];
+        const neglectModal = document.getElementById('membershipNeglectModal');
+        const neglectTitle = document.getElementById('membershipNeglectTitle');
+        const neglectError = document.getElementById('membershipNeglectError');
+        const neglectCancel = neglectModal?.querySelector('[data-neglect-cancel]');
+        const neglectConfirm = neglectModal?.querySelector('[data-neglect-confirm]');
+        let neglectReturnFocus = null;
+        let neglectPreviousOverflow = '';
+        let neglectBusy = false;
+
+        function openNeglectModal(button) {
+            if (!neglectModal || !neglectTitle || !neglectConfirm || !neglectError) return;
+
+            neglectReturnFocus = button;
+            neglectPreviousOverflow = document.body.style.overflow;
+            document.body.style.overflow = 'hidden';
+            activeDiscountsModal.setAttribute('aria-hidden', 'true');
+            neglectModal.hidden = false;
+            neglectModal.setAttribute('aria-hidden', 'false');
+            neglectModal.setAttribute('aria-busy', 'false');
+            neglectTitle.textContent = `Remove ${button.dataset.cardName} permanently?`;
+            neglectConfirm.dataset.neglectUrl = button.dataset.neglectUrl;
+            neglectConfirm.disabled = false;
+            if (neglectCancel) neglectCancel.disabled = false;
+            neglectError.hidden = true;
+            neglectError.textContent = '';
+            neglectCancel?.focus();
+        }
+
+        function closeNeglectModal() {
+            if (!neglectModal || neglectModal.hidden || neglectBusy) return;
+
+            neglectModal.hidden = true;
+            neglectModal.setAttribute('aria-hidden', 'true');
+            activeDiscountsModal.setAttribute('aria-hidden', 'false');
+            document.body.style.overflow = neglectPreviousOverflow;
+            neglectReturnFocus?.focus();
+        }
 
         function activeView(name, membershipId = null) {
             return Array.from(activeViews).find((view) => (
@@ -168,6 +205,113 @@ document.addEventListener('DOMContentLoaded', () => {
                     setActiveModalBusy(false);
                 }
             });
+        });
+        activeDiscountsModal.querySelectorAll('[data-card-activate]').forEach((button) => {
+            button.addEventListener('click', async () => {
+                if (activeModalBusy) return;
+
+                setActiveModalBusy(true);
+                showActiveError('');
+
+                try {
+                    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+                    const response = await fetch(button.dataset.activateUrl, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            Accept: 'application/json',
+                            ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
+                        },
+                    });
+                    const result = await response.json().catch(() => ({}));
+
+                    if (!response.ok) {
+                        throw new Error(typeof result.message === 'string'
+                            ? result.message
+                            : 'We could not activate this Card. Please try again.');
+                    }
+
+                    window.location.reload();
+                } catch (error) {
+                    showActiveError(error instanceof Error
+                        ? error.message
+                        : 'We could not activate this Card. Check your connection and try again.');
+                    setActiveModalBusy(false);
+                }
+            });
+        });
+        activeDiscountsModal.querySelectorAll('[data-active-card-neglect]').forEach((button) => {
+            button.addEventListener('click', () => openNeglectModal(button));
+        });
+        neglectCancel?.addEventListener('click', closeNeglectModal);
+        neglectConfirm?.addEventListener('click', async () => {
+            if (neglectBusy || !neglectConfirm.dataset.neglectUrl) return;
+
+            neglectBusy = true;
+            neglectConfirm.disabled = true;
+            if (neglectCancel) neglectCancel.disabled = true;
+            neglectModal?.setAttribute('aria-busy', 'true');
+            if (neglectError) {
+                neglectError.hidden = true;
+                neglectError.textContent = '';
+            }
+
+            try {
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
+                const response = await fetch(neglectConfirm.dataset.neglectUrl, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        Accept: 'application/json',
+                        ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}),
+                    },
+                });
+                const result = await response.json().catch(() => ({}));
+
+                if (!response.ok) {
+                    throw new Error(typeof result.message === 'string'
+                        ? result.message
+                        : 'We could not remove this Card. Please try again.');
+                }
+
+                window.location.reload();
+            } catch (error) {
+                if (neglectError) {
+                    neglectError.textContent = error instanceof Error
+                        ? error.message
+                        : 'We could not remove this Card. Check your connection and try again.';
+                    neglectError.hidden = false;
+                }
+                neglectBusy = false;
+                neglectConfirm.disabled = false;
+                if (neglectCancel) neglectCancel.disabled = false;
+                neglectModal?.setAttribute('aria-busy', 'false');
+            }
+        });
+        neglectModal?.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                closeNeglectModal();
+                return;
+            }
+            if (event.key !== 'Tab') return;
+
+            const focusable = Array.from(neglectModal.querySelectorAll('button:not([disabled])'));
+            if (!focusable.length) {
+                event.preventDefault();
+                return;
+            }
+
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (event.shiftKey && (document.activeElement === first || !neglectModal.contains(document.activeElement))) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && (document.activeElement === last || !neglectModal.contains(document.activeElement))) {
+                event.preventDefault();
+                first.focus();
+            }
         });
         activeDiscountsModal.addEventListener('click', (event) => {
             if (event.target === activeDiscountsModal && !activeModalBusy) closeActiveDiscounts();

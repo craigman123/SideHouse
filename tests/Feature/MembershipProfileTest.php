@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\CardPurchase;
 use App\Models\Court;
 use App\Models\CourtBlock;
+use App\Models\ActivityLog;
 use App\Models\CreditWallet;
 use App\Models\Membership;
 use App\Models\MembershipPlan;
@@ -209,7 +210,7 @@ class MembershipProfileTest extends TestCase
         $this->assertDatabaseCount('membership_plans', 0);
     }
 
-    public function test_active_discounts_show_only_owned_active_unexpired_cards_and_buy_perks_marks_owned(): void
+    public function test_active_discount_list_includes_inactive_and_expired_cards_without_marking_them_owned(): void
     {
         $user = $this->makeUser();
         $otherUser = $this->makeUser();
@@ -249,14 +250,14 @@ class MembershipProfileTest extends TestCase
             'expiry_date' => now('Asia/Manila')->addDays(10)->toDateString(),
             'status' => 'active',
         ]);
-        Membership::query()->create([
+        $expiredMembership = Membership::query()->create([
             'user_id' => $user->user_id,
             'membership_plan_id' => $expiredPlan->id,
             'start_date' => now()->subMonth()->toDateString(),
             'expiry_date' => now('Asia/Manila')->subDay()->toDateString(),
             'status' => 'active',
         ]);
-        Membership::query()->create([
+        $cancelledMembership = Membership::query()->create([
             'user_id' => $user->user_id,
             'membership_plan_id' => $cancelledPlan->id,
             'start_date' => now()->subDay()->toDateString(),
@@ -276,12 +277,19 @@ class MembershipProfileTest extends TestCase
             ->assertSee('Active discount')
             ->assertSee('₱650.00')
             ->assertSee('Owned')
-            ->assertDontSee('No active discounts yet. Buy perks to get one.')
+            ->assertSee('Inactive')
+            ->assertSee('Expired')
+            ->assertDontSee('No membership Cards yet. Buy perks to get one.')
             ->getContent();
 
-        $this->assertSame(1, substr_count($content, 'data-active-card-open'));
+        $this->assertSame(3, substr_count($content, 'data-active-card-open'));
         $this->assertStringContainsString('data-membership-id="'.$ownedMembership->id.'"', $content);
+        $this->assertStringContainsString('data-membership-id="'.$expiredMembership->id.'"', $content);
+        $this->assertStringContainsString('data-membership-id="'.$cancelledMembership->id.'"', $content);
         $this->assertStringNotContainsString('data-membership-id="'.$otherMembership->id.'"', $content);
+        $this->assertSame(1, substr_count($content, 'data-card-activate'));
+        $this->assertSame(1, substr_count($content, 'data-card-deactivate'));
+        $this->assertSame(3, substr_count($content, 'data-active-card-neglect'));
         $this->assertSame(3, substr_count($content, 'data-card-plan-acquire'));
         $this->assertSame(3, substr_count($content, 'data-card-plan-acquire'));
     }
@@ -293,7 +301,7 @@ class MembershipProfileTest extends TestCase
 
         $this->signIn($user)->get(route('user.membership'))
             ->assertOk()
-            ->assertSee('No active discounts yet. Buy perks to get one.');
+            ->assertSee('No membership Cards yet. Buy perks to get one.');
     }
 
     public function test_members_can_edit_only_their_own_profile_and_posted_rank_is_ignored(): void
@@ -413,6 +421,206 @@ class MembershipProfileTest extends TestCase
             'id' => $otherCard->id,
             'status' => 'active',
         ]);
+
+        $page = $this->get(route('user.membership'))->assertOk()->getContent();
+        $this->assertStringContainsString('data-membership-id="'.$activeCard->id.'"', $page);
+        $this->assertStringContainsString('>Inactive</span>', $page);
+        $this->assertSame(
+            1,
+            ActivityLog::query()
+                ->where('action', 'membership.card_deactivated')
+                ->where('subject_id', $activeCard->id)
+                ->count(),
+        );
+        $log = ActivityLog::query()->where('action', 'membership.card_deactivated')->firstOrFail();
+        $this->assertSame($user->user_id, $log->user_id);
+        $this->assertSame($plan->id, $log->properties['membership_plan_id']);
+        $this->assertSame('deactivate', $log->properties['action']);
+        $this->assertArrayNotHasKey('email', $log->properties);
+        $this->assertArrayNotHasKey('payment_reference_id', $log->properties);
+    }
+
+    public function test_card_activation_requires_an_owned_inactive_unexpired_card_without_same_plan_conflict(): void
+    {
+        $user = $this->makeUser();
+        $otherUser = $this->makeUser();
+        $sameDayPlan = $this->createPlan(['name' => 'Same-day Card']);
+        $samePlan = $this->createPlan(['name' => 'Conflicting Card']);
+        $expiredPlan = $this->createPlan(['name' => 'Expired Card']);
+        $removedPlan = $this->createPlan(['name' => 'Removed Card']);
+        $otherPlan = $this->createPlan(['name' => 'Other Owner Card']);
+        $today = now('Asia/Manila')->toDateString();
+
+        $sameDayCard = Membership::query()->create([
+            'user_id' => $user->user_id,
+            'membership_plan_id' => $sameDayPlan->id,
+            'start_date' => $today,
+            'expiry_date' => $today,
+            'status' => 'cancelled',
+        ]);
+        Membership::query()->create([
+            'user_id' => $user->user_id,
+            'membership_plan_id' => $samePlan->id,
+            'start_date' => $today,
+            'expiry_date' => now('Asia/Manila')->addDays(2)->toDateString(),
+            'status' => 'active',
+        ]);
+        $conflictingCard = Membership::query()->create([
+            'user_id' => $user->user_id,
+            'membership_plan_id' => $samePlan->id,
+            'start_date' => $today,
+            'expiry_date' => now('Asia/Manila')->addDays(2)->toDateString(),
+            'status' => 'cancelled',
+        ]);
+        $expiredCard = Membership::query()->create([
+            'user_id' => $user->user_id,
+            'membership_plan_id' => $expiredPlan->id,
+            'start_date' => now('Asia/Manila')->subDays(2)->toDateString(),
+            'expiry_date' => now('Asia/Manila')->subDay()->toDateString(),
+            'status' => 'cancelled',
+        ]);
+        $removedCard = Membership::query()->create([
+            'user_id' => $user->user_id,
+            'membership_plan_id' => $removedPlan->id,
+            'start_date' => $today,
+            'expiry_date' => now('Asia/Manila')->addDays(2)->toDateString(),
+            'status' => 'removed',
+        ]);
+        $otherCard = Membership::query()->create([
+            'user_id' => $otherUser->user_id,
+            'membership_plan_id' => $otherPlan->id,
+            'start_date' => $today,
+            'expiry_date' => now('Asia/Manila')->addDays(2)->toDateString(),
+            'status' => 'cancelled',
+        ]);
+
+        $this->signIn($user)
+            ->postJson(route('user.membership.cards.activate', ['membership' => $sameDayCard->id]))
+            ->assertOk()
+            ->assertJsonPath('message', 'Card activated.');
+        $this->postJson(route('user.membership.cards.activate', ['membership' => $conflictingCard->id]))
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'You already have an active Card for this plan.');
+        $this->postJson(route('user.membership.cards.activate', ['membership' => $expiredCard->id]))
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'Expired Cards cannot be activated.');
+        $this->postJson(route('user.membership.cards.activate', ['membership' => $removedCard->id]))
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'Removed Cards cannot be activated.');
+        $this->postJson(route('user.membership.cards.activate', ['membership' => $otherCard->id]))
+            ->assertNotFound();
+
+        $this->assertSame('active', $sameDayCard->fresh()->status);
+        $this->assertSame('cancelled', $conflictingCard->fresh()->status);
+        $this->assertSame(1, ActivityLog::query()->where('action', 'membership.card_activated')->count());
+        $log = ActivityLog::query()->where('action', 'membership.card_activated')->firstOrFail();
+        $this->assertSame($user->user_id, $log->user_id);
+        $this->assertSame($sameDayCard->id, $log->properties['membership_id']);
+        $this->assertSame($sameDayPlan->id, $log->properties['membership_plan_id']);
+        $this->assertSame('activate', $log->properties['action']);
+        $this->assertArrayNotHasKey('email', $log->properties);
+        $this->assertArrayNotHasKey('payment_reference_id', $log->properties);
+    }
+
+    public function test_neglect_removes_active_inactive_and_expired_cards_without_deleting_or_refunding(): void
+    {
+        $user = $this->makeUser();
+        $otherUser = $this->makeUser();
+        $this->createProfile($user);
+        $plan = $this->createPlan(['name' => 'Neglected Card']);
+        $today = now('Asia/Manila')->toDateString();
+        $cards = collect([
+            ['status' => 'active', 'expiry_date' => now('Asia/Manila')->addDays(3)->toDateString()],
+            ['status' => 'cancelled', 'expiry_date' => now('Asia/Manila')->addDays(3)->toDateString()],
+            ['status' => 'expired', 'expiry_date' => now('Asia/Manila')->subDay()->toDateString()],
+        ])->map(fn (array $state): Membership => Membership::query()->create([
+            'user_id' => $user->user_id,
+            'membership_plan_id' => $plan->id,
+            'start_date' => $today,
+            'expiry_date' => $state['expiry_date'],
+            'status' => $state['status'],
+        ]));
+        $purchase = CardPurchase::query()->create([
+            'user_id' => $user->user_id,
+            'membership_plan_id' => $plan->id,
+            'plan_name' => $plan->name,
+            'plan_price' => 500,
+            'discount_type' => $plan->discount_type,
+            'discount_value' => $plan->discount_value,
+            'expiry_date' => $cards[0]->expiry_date->toDateString(),
+            'duration_days' => 30,
+            'credits_applied' => 0,
+            'amount_due' => 500,
+            'status' => 'paid',
+            'membership_id' => $cards[0]->id,
+        ]);
+        $walletCount = CreditWallet::query()->count();
+        $transactionCount = \App\Models\CreditTransaction::query()->count();
+        $refundCount = \App\Models\ManualCreditRefund::query()->count();
+
+        $this->signIn($otherUser)
+            ->postJson(route('user.membership.cards.neglect', ['membership' => $cards[0]->id]))
+            ->assertNotFound();
+        $this->signIn($user);
+        foreach ($cards as $card) {
+            $this->postJson(route('user.membership.cards.neglect', ['membership' => $card->id]))
+                ->assertOk()
+                ->assertJsonPath('message', 'Card removed from your memberships.');
+            $this->assertDatabaseHas('memberships', ['id' => $card->id, 'status' => 'removed']);
+        }
+        $this->postJson(route('user.membership.cards.neglect', ['membership' => $cards[0]->id]))
+            ->assertOk()
+            ->assertJsonPath('message', 'Card already removed.');
+
+        $this->assertDatabaseCount('memberships', 3);
+        $this->assertSame($cards[0]->id, $purchase->fresh()->membership_id);
+        $this->assertSame($walletCount, CreditWallet::query()->count());
+        $this->assertSame($transactionCount, \App\Models\CreditTransaction::query()->count());
+        $this->assertSame($refundCount, \App\Models\ManualCreditRefund::query()->count());
+        $this->assertSame(3, ActivityLog::query()->where('action', 'membership.card_neglected')->count());
+        foreach (ActivityLog::query()->where('action', 'membership.card_neglected')->get() as $log) {
+            $this->assertSame($user->user_id, $log->user_id);
+            $this->assertSame((int) $log->subject_id, (int) $log->properties['membership_id']);
+            $this->assertSame((int) $plan->id, (int) $log->properties['membership_plan_id']);
+            $this->assertSame('neglect', $log->properties['action']);
+            $this->assertArrayNotHasKey('email', $log->properties);
+            $this->assertArrayNotHasKey('payment_reference_id', $log->properties);
+        }
+
+        $page = $this->get(route('user.membership'))->assertOk()->getContent();
+        foreach ($cards as $card) {
+            $this->assertStringNotContainsString('data-membership-id="'.$card->id.'"', $page);
+        }
+        $this->assertStringContainsString('No membership Cards yet. Buy perks to get one.', $page);
+    }
+
+    public function test_neglect_confirmation_modal_has_only_cancel_and_confirm_actions(): void
+    {
+        $user = $this->makeUser();
+        $this->createProfile($user);
+        $plan = $this->createPlan(['name' => 'Modal Card']);
+        Membership::query()->create([
+            'user_id' => $user->user_id,
+            'membership_plan_id' => $plan->id,
+            'start_date' => now('Asia/Manila')->toDateString(),
+            'expiry_date' => now('Asia/Manila')->addDays(2)->toDateString(),
+            'status' => 'active',
+        ]);
+
+        $content = $this->signIn($user)->get(route('user.membership'))->assertOk()->getContent();
+        preg_match(
+            '/<div class="membership-modal-overlay membership-neglect-overlay" id="membershipNeglectModal".*?<\/section>\s*<\/div>/s',
+            $content,
+            $modal,
+        );
+
+        $this->assertNotEmpty($modal);
+        $this->assertSame(2, substr_count($modal[0], '<button'));
+        $this->assertStringContainsString('>Cancel</button>', $modal[0]);
+        $this->assertStringContainsString('>Confirm</button>', $modal[0]);
+        $this->assertStringContainsString('Modal Card', $content);
+        $this->assertStringContainsString('permanently removed from your memberships', $modal[0]);
+        $this->assertStringContainsString('no refund will be given', strtolower($modal[0]));
     }
 
     public function test_buy_perks_modal_lists_only_purchasable_cards_with_shared_labels(): void
