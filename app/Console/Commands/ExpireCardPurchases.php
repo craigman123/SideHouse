@@ -38,6 +38,7 @@ class ExpireCardPurchases extends Command
                     || $purchase->status !== 'pending'
                     || ! $purchase->expires_at
                     || $purchase->expires_at->isFuture()
+                    || $paymentReference?->confirmed_at !== null
                 ) {
                     return;
                 }
