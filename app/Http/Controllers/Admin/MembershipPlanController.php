@@ -119,6 +119,7 @@ class MembershipPlanController extends Controller
             'membershipModalStylesheet' => $membershipModalStylesheet,
             'membershipPlans' => $membershipPlans,
             'editingPlan' => $membershipPlans->firstWhere('id', old('editing_plan_id')),
+            'couponsEnabled' => (bool) config('coupons.enabled'),
         ]);
     }
 
@@ -127,7 +128,15 @@ class MembershipPlanController extends Controller
         $timezone = config('app.timezone');
         $today = now($timezone)->toDateString();
 
-        return MembershipPlan::query()
+        $query = MembershipPlan::query();
+        if (! config('coupons.enabled')) {
+            $query->where(function ($query) {
+                $query->where('type', '!=', 'coupon')
+                    ->orWhereNull('type');
+            });
+        }
+
+        return $query
             ->withCount('memberships')
             ->withCount(['memberships as current_members_count' => function ($query) use ($today) {
                 $query->where('status', 'active')
@@ -191,7 +200,7 @@ class MembershipPlanController extends Controller
             'type' => $validated['type'],
             'title' => $validated['title'],
             'description' => $validated['description'] ?? '',
-            'price' => number_format((float) $validated['price'], 2, '.', ''),
+            'price' => number_format($validated['type'] === 'coupon' ? 0 : (float) $validated['price'], 2, '.', ''),
             'discount_type' => $validated['discount_type'],
             'discount_value' => number_format((float) $validated['discount_value'], 2, '.', ''),
             'players' => $validated['type'] === 'card' ? (int) $validated['players'] : null,
@@ -260,7 +269,7 @@ class MembershipPlanController extends Controller
         return [
             'name' => $validated['title'],
             'description' => $validated['description'] ?? null,
-            'price' => $validated['price'],
+            'price' => $validated['type'] === 'coupon' ? 0 : $validated['price'],
             'type' => $validated['type'],
             'discount_type' => $validated['discount_type'],
             'discount_value' => $validated['discount_value'],

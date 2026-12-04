@@ -66,6 +66,11 @@ class PaymentReference extends Model
         return $this->hasOne(Receipt::class);
     }
 
+    public function couponRedemption()
+    {
+        return $this->hasOne(CouponRedemption::class);
+    }
+
     public function isConfirmed(): bool
     {
         return $this->confirmed_at !== null;

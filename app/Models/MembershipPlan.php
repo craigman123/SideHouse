@@ -36,4 +36,9 @@ class MembershipPlan extends Model
     {
         return $this->hasMany(Membership::class);
     }
+
+    public function customerCoupons()
+    {
+        return $this->hasMany(CustomerCoupon::class);
+    }
 }

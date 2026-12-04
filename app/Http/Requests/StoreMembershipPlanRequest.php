@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\MembershipPlan;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreMembershipPlanRequest extends FormRequest
 {
@@ -52,8 +53,8 @@ class StoreMembershipPlanRequest extends FormRequest
         return [
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
-            'price' => ['required', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2'],
-            'type' => ['required', 'in:coupon,card'],
+            'price' => ['exclude_unless:type,card', 'required', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2'],
+            'type' => ['required', Rule::in(config('coupons.enabled') ? ['coupon', 'card'] : ['card'])],
             'discount_type' => ['required', 'in:percentage,fixed'],
             'discount_value' => $discountValue,
             'players' => $players,
