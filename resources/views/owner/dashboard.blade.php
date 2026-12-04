@@ -12,6 +12,8 @@
     @include('partials.management.overview')
     @include('partials.overview-metrics', [
         'overviewMetricsUrl' => route('owner.overview.data'),
+        'overviewMetricsBookingsRoute' => 'owner.bookings',
+        'overviewMetricsActivityUrl' => route('owner.activity-logs'),
         'showOpenPlaySessions' => true,
     ])
 @endsection

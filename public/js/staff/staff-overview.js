@@ -31,8 +31,25 @@
         rows.forEach((row) => target.append(build(row)));
     };
 
-    const buildRow = (title, time, meta) => {
-        const row = element('div', 'staff-overview-row');
+    const bookingsUrl = (query) => {
+        if (!page.dataset.bookingsUrl) return '';
+        const url = new URL(page.dataset.bookingsUrl, window.location.origin);
+        Object.entries(query).forEach(([key, value]) => {
+            if (value !== null && value !== undefined && value !== '') {
+                url.searchParams.set(key, String(value));
+            }
+        });
+        return url.toString();
+    };
+
+    const buildRow = (title, time, meta, options = {}) => {
+        const row = element(options.url ? 'a' : 'div', `staff-overview-row${options.url ? ' staff-overview-row--link has-card-icon' : ''}`);
+        if (options.url) {
+            row.href = options.url;
+            row.dataset.accent = options.accent || 'court';
+            row.setAttribute('aria-label', options.ariaLabel || `View ${title || 'booking'} in Bookings`);
+            row.append(window.SideHouseCardIcons.create(options.icon || 'court'));
+        }
         row.append(element('strong', '', title || '—'));
         row.append(element('span', '', time || ''));
         if (meta) row.append(element('span', 'staff-overview-row-meta', meta));
@@ -41,16 +58,21 @@
 
     const renderOpenPlay = (session) => {
         const hasSession = Boolean(session);
-        const canOpenBookings = hasSession && Boolean(page.dataset.bookingsUrl);
+        const canOpenBookings = Boolean(page.dataset.bookingsUrl);
         const pane = element(canOpenBookings ? 'a' : 'section', 'panel staff-overview-card staff-open-play-card has-card-icon');
 
         if (canOpenBookings) {
             const url = new URL(page.dataset.bookingsUrl, window.location.origin);
             url.searchParams.set('view', 'week');
-            url.searchParams.set('date', session.date);
-            url.searchParams.set('highlight_open_play', String(session.id));
+            url.searchParams.set('date', session?.date || venueDate(current.metrics?.as_of));
+            if (session?.id) url.searchParams.set('highlight_open_play', String(session.id));
             pane.href = url.toString();
-            pane.setAttribute('aria-label', `View ${session.title} on ${session.date_label} in Bookings`);
+            pane.setAttribute(
+                'aria-label',
+                session
+                    ? `View ${session.title} on ${session.date_label} in Bookings`
+                    : 'View open play sessions in Bookings',
+            );
         }
 
         if (session?.is_today) pane.classList.add('is-today');
@@ -145,7 +167,12 @@
                     details.push(`${Number(metrics.open_play_player_count || 0)} open-play players`);
                 }
             }
-            return buildRow(court.name, court.status, details.join(' · '));
+            return buildRow(court.name, court.status, details.join(' · '), {
+                url: bookingsUrl({ view: 'board', date: venueDate(current.metrics?.as_of) }),
+                ariaLabel: `View ${court.name} booking status in Bookings`,
+                icon: 'court',
+                accent: 'court',
+            });
         });
 
         const upcomingRows = [
@@ -160,7 +187,21 @@
                 const joining = item.max_players === null
                     ? `${count} joining`
                     : `${count} / ${Number(item.max_players)} joining`;
-                return buildRow(item.title || 'Open play', `${item.date_label || item.date} · ${item.time}`, [item.court, joining].filter(Boolean).join(' · '));
+                return buildRow(
+                    item.title || 'Open play',
+                    `${item.date_label || item.date} · ${item.time}`,
+                    [item.court, joining].filter(Boolean).join(' · '),
+                    {
+                        url: bookingsUrl({
+                            view: 'week',
+                            date: item.date,
+                            highlight_open_play: item.id,
+                        }),
+                        ariaLabel: `View ${item.title || 'Open play'} on ${item.date_label || item.date} in Bookings, ${joining}`,
+                        icon: 'padel',
+                        accent: 'joining',
+                    },
+                );
             }
             return buildRow(item.customer, item.time, [item.court, item.status].filter(Boolean).join(' · '));
         });

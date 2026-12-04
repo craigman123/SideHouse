@@ -106,6 +106,82 @@ class OverviewMetricsTest extends TestCase
         );
     }
 
+    public function test_metric_cards_are_role_specific_accessible_links_with_reduced_motion_support(): void
+    {
+        $now = CarbonImmutable::parse('2026-12-05 12:00:00', 'Asia/Manila');
+        Carbon::setTestNow($now);
+        CarbonImmutable::setTestNow($now);
+        Cache::flush();
+
+        $staff = $this->user('staff', ['bookings.view', 'activity_logs.view']);
+        $staffHtml = $this->signIn($staff)->get(route('staff.dashboard'))->assertOk()->getContent();
+        $staffDocument = new \DOMDocument();
+        @$staffDocument->loadHTML($staffHtml);
+        $staffXPath = new \DOMXPath($staffDocument);
+        $staffCards = $staffXPath->query('//*[@data-overview-metrics]//*[@data-metric-link]');
+        $this->assertSame(10, $staffCards->length);
+
+        $staffLinkCount = 0;
+        foreach ($staffCards as $card) {
+            $key = $card->getAttribute('data-metric-link');
+            $anchors = $staffXPath->query('.//a', $card);
+            $this->assertSame(1, $staffXPath->query('.//*[@data-icon]', $card)->length);
+            $this->assertSame(1, $staffXPath->query('.//*[@data-icon]/svg[@aria-hidden="true"]', $card)->length);
+
+            if ($key === 'month-moves') {
+                $this->assertSame('article', $card->nodeName);
+                $this->assertSame(0, $anchors->length);
+
+                continue;
+            }
+
+            $this->assertSame('a', $card->nodeName, "{$key} should be a link for staff.");
+            $this->assertSame(0, $anchors->length, "{$key} should not contain a nested link.");
+            $this->assertNotSame('', trim($card->getAttribute('aria-label')));
+            $this->assertSame('/staff/bookings', parse_url($card->getAttribute('href'), PHP_URL_PATH));
+            $staffLinkCount++;
+        }
+        $this->assertSame(9, $staffLinkCount);
+
+        $todayLink = $staffXPath->query('//*[@data-metric-link="today-bookings"]')->item(0);
+        parse_str(parse_url($todayLink->getAttribute('href'), PHP_URL_QUERY), $todayQuery);
+        $this->assertSame('board', $todayQuery['view']);
+        $this->assertSame('2026-12-05', $todayQuery['date']);
+        $pendingLink = $staffXPath->query('//*[@data-metric-link="today-pending"]')->item(0);
+        parse_str(parse_url($pendingLink->getAttribute('href'), PHP_URL_QUERY), $pendingQuery);
+        $this->assertSame('list', $pendingQuery['view']);
+        $this->assertSame('pending', $pendingQuery['status']);
+        $this->assertSame('2026-12-05', $pendingQuery['date']);
+        $cancelledLink = $staffXPath->query('//*[@data-metric-link="month-cancelled"]')->item(0);
+        parse_str(parse_url($cancelledLink->getAttribute('href'), PHP_URL_QUERY), $cancelledQuery);
+        $this->assertSame('cancelled', $cancelledQuery['status']);
+
+        $owner = $this->user('owner');
+        $ownerHtml = $this->signIn($owner)->get(route('owner.dashboard'))->assertOk()->getContent();
+        $ownerDocument = new \DOMDocument();
+        @$ownerDocument->loadHTML($ownerHtml);
+        $ownerXPath = new \DOMXPath($ownerDocument);
+        $ownerCards = $ownerXPath->query('//*[@data-overview-metrics]//*[@data-metric-link]');
+        $this->assertSame(10, $ownerCards->length);
+
+        foreach ($ownerCards as $card) {
+            $key = $card->getAttribute('data-metric-link');
+            $this->assertSame('a', $card->nodeName, "{$key} should be a link for the owner.");
+            $this->assertSame(0, $ownerXPath->query('.//a', $card)->length, "{$key} should not contain a nested link.");
+            $this->assertNotSame('', trim($card->getAttribute('aria-label')));
+
+            $expectedPath = $key === 'month-moves' ? '/owner/activity-logs' : '/owner/bookings';
+            $this->assertSame($expectedPath, parse_url($card->getAttribute('href'), PHP_URL_PATH));
+        }
+        $ownerMove = $ownerXPath->query('//*[@data-metric-link="month-moves"]')->item(0);
+        $this->assertNotSame('', trim($ownerMove->getAttribute('aria-label')));
+
+        $metricsCss = file_get_contents(public_path('css/shared/overview-metrics.css'));
+        $staffCss = file_get_contents(public_path('css/staff/staff-overview.css'));
+        $this->assertStringContainsString('@media (prefers-reduced-motion: reduce)', $metricsCss);
+        $this->assertStringContainsString('@media (prefers-reduced-motion: reduce)', $staffCss);
+    }
+
     public function test_period_counts_use_active_slot_dates_and_separate_valid_pending_holds(): void
     {
         $now = CarbonImmutable::parse('2026-12-01 00:15:00', 'Asia/Manila');

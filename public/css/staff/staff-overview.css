@@ -68,13 +68,42 @@ html.staff-layout-shell .staff-open-play-card {
 }
 
 html.staff-layout-shell a.staff-open-play-card {
-    transition: transform 160ms ease, box-shadow 160ms ease;
+    min-height: 44px;
+    transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease;
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    html.staff-layout-shell a.staff-open-play-card:hover,
+    html.staff-layout-shell a.staff-open-play-card:focus-visible {
+        transform: translateY(-3px);
+        box-shadow: 0 18px 36px color-mix(in srgb, var(--bg) 62%, transparent);
+        border-color: var(--brand);
+    }
+}
+
+@media (hover: none) {
     html.staff-layout-shell a.staff-open-play-card:hover {
-        transform: translateY(-2px);
-        box-shadow: var(--shadow-card);
+        transform: none;
+        box-shadow: none;
+    }
+
+    html.staff-layout-shell a.staff-open-play-card.has-card-icon:hover .icon-chip,
+    html.staff-layout-shell a.staff-open-play-card.has-card-icon:focus-within .icon-chip,
+    html.staff-layout-shell .staff-overview-row--link.has-card-icon:focus-within .icon-chip,
+    html.staff-layout-shell .staff-overview-row--link.has-card-icon:hover .icon-chip {
+        transform: none;
+    }
+
+    html.staff-layout-shell a.staff-open-play-card.has-card-icon:hover [data-icon] svg,
+    html.staff-layout-shell a.staff-open-play-card.has-card-icon:focus-within [data-icon] svg,
+    html.staff-layout-shell .staff-overview-row--link.has-card-icon:focus-within [data-icon] svg,
+    html.staff-layout-shell .staff-overview-row--link.has-card-icon:hover [data-icon] svg {
+        animation: none;
+    }
+
+    html.staff-layout-shell a.staff-open-play-card:active {
+        border-color: var(--brand);
+        background-color: var(--surface-2);
     }
 }
 
@@ -244,6 +273,64 @@ html.staff-layout-shell .staff-overview-row {
     min-width: 0;
 }
 
+html.staff-layout-shell .staff-overview-row--link {
+    --metric-accent: color-mix(in srgb, var(--info) 60%, var(--danger));
+    grid-template-columns: 38px minmax(0, 1fr);
+    align-items: center;
+    min-height: 44px;
+    padding: var(--s2);
+    border: 1px solid color-mix(in srgb, var(--metric-accent) 32%, var(--border));
+    border-radius: var(--r-md);
+    color: var(--text);
+    text-decoration: none;
+    transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+
+html.staff-layout-shell .staff-overview-row--link[data-accent="joining"] {
+    --metric-accent: color-mix(in srgb, var(--brand) 35%, var(--warning));
+}
+
+html.staff-layout-shell .staff-overview-row--link .icon-chip {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    color: var(--metric-accent);
+    background: color-mix(in srgb, var(--metric-accent) 14%, var(--surface));
+}
+
+html.staff-layout-shell .staff-overview-row--link strong,
+html.staff-layout-shell .staff-overview-row--link > span {
+    grid-column: 2;
+}
+
+html.staff-layout-shell .staff-overview-row--link .staff-overview-row-meta {
+    grid-column: 2;
+}
+
+html.staff-layout-shell .staff-overview-row--link:focus-visible {
+    outline: 2px solid var(--metric-accent);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    html.staff-layout-shell .staff-overview-row--link:hover,
+    html.staff-layout-shell .staff-overview-row--link:focus-visible {
+        transform: translateY(-2px);
+        border-color: var(--metric-accent);
+        box-shadow: 0 12px 24px color-mix(in srgb, var(--bg) 50%, transparent);
+    }
+}
+
+@media (hover: none) {
+    html.staff-layout-shell .staff-overview-row--link:hover {
+        transform: none;
+    }
+
+    html.staff-layout-shell .staff-overview-row--link:active {
+        border-color: var(--metric-accent);
+        background-color: var(--surface-2);
+    }
+}
+
 html.staff-layout-shell .staff-overview-row strong,
 html.staff-layout-shell .staff-overview-row span {
     min-width: 0;
@@ -255,15 +342,25 @@ html.staff-layout-shell .staff-overview-row .staff-overview-row-meta {
     grid-column: 1 / -1;
 }
 
+@media (prefers-reduced-motion: reduce) {
+    html.staff-layout-shell a.staff-open-play-card,
+    html.staff-layout-shell .staff-overview-row--link {
+        transition: none;
+    }
+
+    html.staff-layout-shell a.staff-open-play-card:hover,
+    html.staff-layout-shell a.staff-open-play-card:focus-visible,
+    html.staff-layout-shell .staff-overview-row--link:hover,
+    html.staff-layout-shell .staff-overview-row--link:focus-visible {
+        transform: none;
+        box-shadow: none;
+        border-color: var(--brand);
+    }
+}
+
 @media (max-width: 767px) {
     html.staff-layout-shell .staff-overview {
         gap: var(--s5);
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-        html.staff-layout-shell a.staff-open-play-card {
-            transition: none;
-        }
     }
 
     html.staff-layout-shell .staff-overview .overview-header {

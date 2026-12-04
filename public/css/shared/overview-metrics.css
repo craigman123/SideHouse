@@ -57,12 +57,143 @@ html.admin-layout-shell .overview-metric-card {
     overflow-wrap: anywhere;
 }
 
+html.admin-layout-shell .overview-metric-card-header {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--s2);
+}
+
+html.admin-layout-shell .overview-metric-card-header .icon-chip {
+    flex: 0 0 auto;
+    color: var(--metric-accent, var(--brand));
+    background: color-mix(in srgb, var(--metric-accent, var(--brand)) 14%, var(--surface));
+}
+
 html.admin-layout-shell .overview-metric-card h3 {
+    min-width: 0;
     margin: 0;
     color: var(--text-muted);
     font-size: var(--font-size-small);
     font-weight: var(--font-weight-small);
     line-height: var(--line-height-body);
+}
+
+html.admin-layout-shell .overview-metric-card--link {
+    display: block;
+    min-height: 120px;
+    color: var(--text);
+    text-decoration: none;
+    border-color: color-mix(in srgb, var(--metric-accent, var(--brand)) 35%, var(--border));
+    border-top-width: 3px;
+    transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+
+html.admin-layout-shell .overview-metric-card--link p {
+    color: var(--metric-accent, var(--brand));
+}
+
+html.admin-layout-shell .overview-metric-card--link:focus-visible {
+    outline: 2px solid var(--metric-accent, var(--brand));
+    outline-offset: 3px;
+}
+
+html.admin-layout-shell .overview-metric-card[data-accent="today"],
+html.admin-layout-shell .overview-metrics-session[data-accent="joining"] {
+    --metric-accent: var(--brand);
+}
+
+html.admin-layout-shell .overview-metric-card[data-accent="pending"] {
+    --metric-accent: var(--warning);
+}
+
+html.admin-layout-shell .overview-metric-card[data-accent="week"] {
+    --metric-accent: var(--info);
+}
+
+html.admin-layout-shell .overview-metric-card[data-accent="month"] {
+    --metric-accent: color-mix(in srgb, var(--brand) 35%, var(--info));
+}
+
+html.admin-layout-shell .overview-metric-card[data-accent="total"] {
+    --metric-accent: color-mix(in srgb, var(--brand) 70%, var(--warning));
+}
+
+html.admin-layout-shell .overview-metric-card[data-accent="cancelled"] {
+    --metric-accent: var(--danger);
+}
+
+html.admin-layout-shell .overview-metric-card[data-accent="moves"] {
+    --metric-accent: color-mix(in srgb, var(--warning) 55%, var(--danger));
+}
+
+html.admin-layout-shell .overview-metric-card[data-accent="open-play"] {
+    --metric-accent: color-mix(in srgb, var(--brand) 55%, var(--info));
+}
+
+html.admin-layout-shell .overview-metric-card[data-accent="busiest-day"] {
+    --metric-accent: color-mix(in srgb, var(--info) 70%, var(--warning));
+}
+
+html.admin-layout-shell .overview-metric-card[data-accent="busiest-hour"] {
+    --metric-accent: color-mix(in srgb, var(--warning) 65%, var(--danger));
+}
+
+html.admin-layout-shell .overview-metric-card[data-accent="court"] {
+    --metric-accent: color-mix(in srgb, var(--info) 60%, var(--danger));
+}
+
+html.admin-layout-shell .overview-metrics-session[data-accent="joining"] {
+    --metric-accent: color-mix(in srgb, var(--brand) 35%, var(--warning));
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    html.admin-layout-shell .overview-metric-card--link:hover,
+    html.admin-layout-shell .overview-metric-card--link:focus-visible {
+        transform: translateY(-3px);
+        box-shadow: 0 18px 36px color-mix(in srgb, var(--bg) 62%, transparent);
+        border-color: var(--metric-accent, var(--brand));
+    }
+}
+
+@media (hover: none) {
+    html.admin-layout-shell .overview-metric-card--link:hover {
+        transform: none;
+        box-shadow: var(--shadow-card);
+    }
+
+    html.admin-layout-shell .overview-metric-card--link.has-card-icon:hover .icon-chip,
+    html.admin-layout-shell .overview-metric-card--link.has-card-icon:focus-within .icon-chip,
+    html.admin-layout-shell .overview-metrics-session--link.has-card-icon:hover .icon-chip,
+    html.admin-layout-shell .overview-metrics-session--link.has-card-icon:focus-within .icon-chip {
+        transform: none;
+    }
+
+    html.admin-layout-shell .overview-metric-card--link.has-card-icon:hover [data-icon] svg,
+    html.admin-layout-shell .overview-metric-card--link.has-card-icon:focus-within [data-icon] svg,
+    html.admin-layout-shell .overview-metrics-session--link.has-card-icon:hover [data-icon] svg,
+    html.admin-layout-shell .overview-metrics-session--link.has-card-icon:focus-within [data-icon] svg {
+        animation: none;
+    }
+
+    html.admin-layout-shell .overview-metric-card--link:active {
+        border-color: var(--metric-accent, var(--brand));
+        background-color: var(--surface-2);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html.admin-layout-shell .overview-metric-card--link {
+        transition: none;
+    }
+
+    html.admin-layout-shell .overview-metric-card--link:hover,
+    html.admin-layout-shell .overview-metric-card--link:focus-visible {
+        transform: none;
+        box-shadow: var(--shadow-card);
+        border-color: var(--metric-accent, var(--brand));
+    }
 }
 
 html.admin-layout-shell .overview-metric-card p {
@@ -75,7 +206,7 @@ html.admin-layout-shell .overview-metric-card p {
     overflow-wrap: anywhere;
 }
 
-html.admin-layout-shell .overview-metric-card span {
+html.admin-layout-shell .overview-metric-card [data-metric-detail] {
     display: block;
     margin-top: var(--s1);
     color: var(--text-muted);
@@ -99,6 +230,51 @@ html.admin-layout-shell .overview-metrics-session {
     border: 1px solid var(--border);
     border-radius: var(--r-md);
     background: var(--surface-2);
+}
+
+html.admin-layout-shell .overview-metrics-session--link {
+    min-height: 64px;
+    color: var(--text);
+    text-decoration: none;
+    transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+
+html.admin-layout-shell .overview-metrics-session--link:focus-visible {
+    outline: 2px solid var(--metric-accent, var(--brand));
+    outline-offset: 2px;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    html.admin-layout-shell .overview-metrics-session--link:hover,
+    html.admin-layout-shell .overview-metrics-session--link:focus-visible {
+        transform: translateY(-2px);
+        border-color: var(--metric-accent, var(--brand));
+        box-shadow: 0 16px 32px color-mix(in srgb, var(--bg) 58%, transparent);
+    }
+}
+
+@media (hover: none) {
+    html.admin-layout-shell .overview-metrics-session--link:hover {
+        transform: none;
+    }
+
+    html.admin-layout-shell .overview-metrics-session--link:active {
+        border-color: var(--metric-accent, var(--brand));
+        background-color: var(--surface);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html.admin-layout-shell .overview-metrics-session--link {
+        transition: none;
+    }
+
+    html.admin-layout-shell .overview-metrics-session--link:hover,
+    html.admin-layout-shell .overview-metrics-session--link:focus-visible {
+        transform: none;
+        box-shadow: none;
+        border-color: var(--metric-accent, var(--brand));
+    }
 }
 
 html.admin-layout-shell .overview-metrics-session-copy {
@@ -128,6 +304,12 @@ html.admin-layout-shell .overview-metrics-session .overview-metrics-joining {
     white-space: nowrap;
 }
 
+html.admin-layout-shell .overview-metrics-session > .icon-chip {
+    flex: 0 0 auto;
+    color: var(--metric-accent, var(--brand));
+    background: color-mix(in srgb, var(--metric-accent, var(--brand)) 14%, var(--surface));
+}
+
 html.admin-layout-shell .overview-metrics-error {
     margin: 0;
     color: var(--danger);
@@ -137,6 +319,13 @@ html.admin-layout-shell .overview-metrics-error {
 html.admin-layout-shell .overview-metrics-error .btn-secondary {
     min-height: 36px;
     margin-left: var(--s2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html.admin-layout-shell .overview-metric-card--link,
+    html.admin-layout-shell .overview-metrics-session--link {
+        transition: none;
+    }
 }
 
 @media (max-width: 600px) {
