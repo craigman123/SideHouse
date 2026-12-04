@@ -260,7 +260,6 @@
 }
 
 .membership-card--coupon > :not(.membership-card-details-trigger):not(.membership-type-icon-box):not(.membership-card-expired-overlay):not(.membership-card-status-dot) {
-    position: relative;
     z-index: 2;
 }
 
