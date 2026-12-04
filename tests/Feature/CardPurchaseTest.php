@@ -673,7 +673,7 @@ class CardPurchaseTest extends TestCase
         $this->assertDatabaseCount('memberships', 1);
     }
 
-    public function test_deactivated_card_no_longer_applies_its_booking_discount(): void
+    public function test_deactivated_card_stops_discount_and_activation_restores_it(): void
     {
         $settings = BusinessSetting::query()->firstOrCreate([], [
             'open_hour' => 8,
@@ -727,6 +727,50 @@ class CardPurchaseTest extends TestCase
 
         $this->assertSame('cancelled', $membership->fresh()->status);
         $this->assertSame(500.0, (float) $response->json('bookings.0.amount'));
+
+        $this->postJson(route('user.membership.cards.activate', ['membership' => $membership->id]))
+            ->assertOk()
+            ->assertJsonPath('message', 'Card activated.');
+        $this->assertSame('active', $membership->fresh()->status);
+
+        $reactivatedResponse = $this->postJson(route('book.store'), [
+            'court_id' => $court->id,
+            'date' => $date,
+            'slots' => [$date.' 10:00'],
+            'payment_method' => 'qrph',
+            'contact_number' => $user->phone_number,
+            'use_credit' => false,
+            'idempotency_token' => str_repeat('f', 32),
+        ]);
+        $reactivatedResponse->assertOk();
+        $this->assertSame(425.0, (float) $reactivatedResponse->json('bookings.0.amount'));
+    }
+
+    public function test_removed_card_does_not_block_repurchase(): void
+    {
+        $user = $this->makeUser();
+        $this->createProfile($user);
+        $plan = $this->createPlan();
+        $removedMembership = Membership::query()->create([
+            'user_id' => $user->user_id,
+            'membership_plan_id' => $plan->id,
+            'start_date' => now('Asia/Manila')->subDay()->toDateString(),
+            'expiry_date' => now('Asia/Manila')->addDays(20)->toDateString(),
+            'status' => 'removed',
+        ]);
+
+        $response = $this->signIn($user)
+            ->postJson(route('user.membership.card-purchases.store'), $this->purchasePayload($plan, false))
+            ->assertCreated()
+            ->assertJsonPath('status', 'pending');
+
+        $purchase = CardPurchase::query()->findOrFail($response->json('purchase_id'));
+        $this->assertSame('pending', $purchase->status);
+        $this->assertNull($purchase->membership_id);
+        $this->assertDatabaseHas('memberships', [
+            'id' => $removedMembership->id,
+            'status' => 'removed',
+        ]);
     }
 
     public function test_expired_membership_allows_repurchase_and_fixed_plan_expiry_is_snapshotted(): void
