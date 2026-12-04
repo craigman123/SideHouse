@@ -26,6 +26,7 @@
         data-status-url="{{ $statusUrl }}"
         data-qr-url="{{ $qrUrl }}"
         data-membership-url="{{ $membershipUrl }}"
+        data-confirmation-url="{{ $confirmationUrl }}"
         data-initial-status="{{ $purchase->status }}"
         data-expires-at="{{ $purchase->expires_at?->toIso8601String() }}"
         data-paymongo-test-mode="{{ str_starts_with((string) config('services.paymongo.secret'), 'sk_test_') ? 'true' : 'false' }}"

@@ -184,11 +184,37 @@ class CardPurchaseController extends Controller
     {
         abort_unless($this->ownsPurchase($request, $purchase, $userAccess), 403);
 
+        if ($purchase->status === 'paid' && $purchase->membership_id !== null) {
+            return redirect()->route('user.membership.card-purchases.confirmation', ['purchase' => $purchase->id]);
+        }
+
         return response()
             ->view('user.membership.card-purchase-waiting', [
                 'purchase' => $purchase->load('paymentReference'),
                 'statusUrl' => route('user.membership.card-purchases.status', ['purchase' => $purchase->id]),
                 'qrUrl' => route('user.membership.card-purchases.qrph', ['purchase' => $purchase->id]),
+                'membershipUrl' => route('user.membership'),
+                'confirmationUrl' => route('user.membership.card-purchases.confirmation', ['purchase' => $purchase->id]),
+            ])
+            ->header('Cache-Control', 'no-store, private');
+    }
+
+    public function confirmation(Request $request, CardPurchase $purchase, UserAccessService $userAccess)
+    {
+        abort_unless($this->ownsPurchase($request, $purchase, $userAccess), 404);
+        abort_unless($purchase->status === 'paid', 404);
+
+        $purchase->load(['paymentReference', 'membership']);
+        abort_unless(
+            $purchase->paymentReference?->confirmed_at !== null && $purchase->membership !== null,
+            404,
+        );
+
+        return response()
+            ->view('user.membership.card-purchase-confirmation', [
+                'purchase' => $purchase,
+                'paymentReference' => $purchase->paymentReference,
+                'membership' => $purchase->membership,
                 'membershipUrl' => route('user.membership'),
             ])
             ->header('Cache-Control', 'no-store, private');

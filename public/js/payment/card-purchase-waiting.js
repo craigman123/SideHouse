@@ -6,6 +6,7 @@
 
     const statusUrl = page.dataset.statusUrl;
     const qrUrl = page.dataset.qrUrl;
+    const confirmationUrl = page.dataset.confirmationUrl;
     const expiresAt = page.dataset.expiresAt ? new Date(page.dataset.expiresAt).getTime() : null;
     const statusText = document.getElementById('waitStatus');
     const title = document.getElementById('waitTitle');
@@ -163,8 +164,8 @@
         if (qrBox) qrBox.closest('.wt-section').hidden = true;
 
         if (status === 'paid') {
-            title.textContent = 'Discount acquired';
-            statusText.textContent = 'Your Card discount is active.';
+            if (confirmationUrl) window.location.replace(confirmationUrl);
+            return;
         } else if (status === 'expired') {
             title.textContent = 'Payment hold expired';
             statusText.textContent = 'The payment hold expired. Any held credits have been returned.';
@@ -195,6 +196,9 @@
     }
 
     if (retryButton) retryButton.addEventListener('click', loadQr);
+    if (page.dataset.initialStatus === 'paid' && confirmationUrl) {
+        window.location.replace(confirmationUrl);
+    }
     if (!resolved) {
         loadQr();
         if (expiresAt && countdown) {
