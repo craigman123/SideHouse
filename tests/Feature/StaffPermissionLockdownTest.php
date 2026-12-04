@@ -60,13 +60,8 @@ class StaffPermissionLockdownTest extends TestCase
         $this->patchJson(role_route('admin.blocks.update', ['block' => $openPlay->id]), ['type' => 'closed'])->assertForbidden();
         $this->patchJson(role_route('admin.blocks.update', ['block' => $openPlay->id]), ['type' => 'maintenance'])->assertForbidden();
 
-        if (config('auth.multi_guard')) {
-            $this->postJson('/staff/configuration/closures', [])->assertNotFound();
-            $this->postJson('/staff/specific-date-closure', [])->assertNotFound();
-        } else {
-            $this->postJson('/admin/configuration/closures', [])->assertForbidden();
-            $this->postJson('/configuration/specific-date-closure', [])->assertForbidden();
-        }
+        $this->postJson('/admin/configuration/closures', [])->assertNotFound();
+        $this->postJson('/configuration/specific-date-closure', [])->assertNotFound();
     }
 
     public function test_legacy_staff_walk_in_and_calendar_permissions_are_fixed_denied(): void

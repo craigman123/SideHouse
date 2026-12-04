@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Tests\Feature\Concerns\UsesMultiGuardEnvironment;
 use Tests\TestCase;
@@ -20,14 +21,6 @@ class RoleScopedUrlRenderingTest extends TestCase
         'admin.announcements.destroy',
         'admin.configuration.hours.update',
         'admin.configuration.pricing.update',
-        'admin.configuration.specific-date-closure.store',
-        'admin.configuration.specific-date-closure.destroy',
-        'admin.configuration.specific-date-closure.update',
-        'admin.configuration.availability',
-        'admin.configuration.manual-booking.store',
-        'admin.configuration.closures.store',
-        'admin.configuration.closures.destroy',
-        'admin.configuration.closures.update',
         'admin.equipment.availability.data',
         'admin.equipment.store',
         'admin.profile.destroy',
@@ -243,6 +236,43 @@ class RoleScopedUrlRenderingTest extends TestCase
             ->assertSee('href="'.route('user.dashboard').'"', false)
             ->assertSee('href="'.route('user.profile').'" class="active"', false)
             ->assertSee('aria-current="page"', false);
+    }
+
+    public function test_configuration_pages_keep_settings_but_remove_manual_booking_and_closure_panels(): void
+    {
+        $adminPage = $this->signInAs($this->user('admin'), 'admin')
+            ->get('/admin/configuration')
+            ->assertOk();
+        $ownerPage = $this->signInAs($this->user('owner'), 'owner')
+            ->get('/owner/configuration')
+            ->assertOk();
+
+        foreach ([$adminPage, $ownerPage] as $page) {
+            $page->assertSee('Operating Hours')
+                ->assertSee('Peak Pricing')
+                ->assertDontSee('Manual Booking')
+                ->assertDontSee('Closed Dates')
+                ->assertDontSee('Specific Date / Time Closures')
+                ->assertDontSee('No specific date/time closures set')
+                ->assertDontSee('manual-booking.js')
+                ->assertDontSee('closure-edit.js')
+                ->assertDontSee('user/specific-date-closures.js')
+                ->assertDontSee('manual-booking.css')
+                ->assertDontSee('specific-date-closures.css');
+        }
+
+        foreach ([
+            'admin.configuration.manual-booking.store',
+            'admin.configuration.availability',
+            'admin.configuration.closures.store',
+            'admin.configuration.closures.update',
+            'admin.configuration.closures.destroy',
+            'admin.configuration.specific-date-closure.store',
+            'admin.configuration.specific-date-closure.update',
+            'admin.configuration.specific-date-closure.destroy',
+        ] as $routeName) {
+            $this->assertFalse(Route::has($routeName), "Route {$routeName} should be removed.");
+        }
     }
 
     public function test_view_as_stays_on_the_admin_guard_and_forbidden_home_links_follow_the_selected_guard(): void

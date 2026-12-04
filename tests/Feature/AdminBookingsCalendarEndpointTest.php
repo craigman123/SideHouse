@@ -6,7 +6,9 @@ use App\Models\Booking;
 use App\Models\BusinessSetting;
 use App\Models\Court;
 use App\Models\CourtBlock;
+use App\Models\CourtClosure;
 use App\Models\OpenPlayResult;
+use App\Models\SpecificDateTimeClosure;
 use App\Models\User;
 use App\Support\GuardSessionState;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -55,6 +57,17 @@ class AdminBookingsCalendarEndpointTest extends TestCase
             'date' => '2020-05-10', 'start_time' => '09:00', 'end_time' => '10:00', 'status' => 'paid',
             'source' => 'online', 'amount' => 500,
         ]);
+        $manualBooking = Booking::create([
+            'customer_name' => 'Legacy Manual Booking', 'court_id' => $court->id,
+            'date' => '2020-05-10', 'start_time' => '13:00', 'end_time' => '14:00',
+            'status' => 'confirmed', 'amount' => 0,
+        ]);
+        CourtClosure::create([
+            'court_id' => $court->id, 'date' => '2020-05-10', 'reason' => 'Legacy closure',
+        ]);
+        SpecificDateTimeClosure::create([
+            'date' => '2020-05-10', 'time_closing' => '18:00',
+        ]);
         $block = CourtBlock::create([
             'court_id' => $court->id, 'type' => 'open_play', 'title' => 'Open play', 'block_date' => '2020-05-10',
             'start_time' => '11:00', 'end_time' => '12:00', 'created_by' => $admin->user_id,
@@ -90,7 +103,10 @@ class AdminBookingsCalendarEndpointTest extends TestCase
         ])->assertJsonPath('bookings.0.id', $booking->id)->assertJsonPath('blocks.0.id', $block->id)
             ->assertJsonPath('blocks.0.max_players', 8)->assertJsonPath('blocks.0.price_per_player', '125.00')
             ->assertJsonPath('blocks.0.participant_count', 1)
-            ->assertJsonPath('blocks.0.result_status', 'draft');
+            ->assertJsonPath('blocks.0.result_status', 'draft')
+            ->assertJsonFragment(['id' => $manualBooking->id, 'customer' => 'Legacy Manual Booking'])
+            ->assertJsonPath('closures.0.reason', 'Legacy closure')
+            ->assertJsonPath('closingCutoffs.0.time_closing', '18:00');
         $response->assertJsonMissing(['id' => $participant->id]);
         $this->assertStringContainsString('+08:00', $response->json('server_time'));
         $this->assertSame(now('Asia/Manila')->toDateString(), $response->json('businessSettings.today'));

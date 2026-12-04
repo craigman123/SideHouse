@@ -140,6 +140,29 @@ class CourtConflictServiceTest extends TestCase
         $this->assertSame($closure->id, $conflict['id']);
     }
 
+    public function test_legacy_no_payment_manual_booking_still_blocks_a_slot(): void
+    {
+        Booking::create([
+            'customer_name' => 'Legacy Manual Booking',
+            'court_id' => $this->court->id,
+            'date' => '2030-05-15',
+            'start_time' => '10:00:00',
+            'end_time' => '11:00:00',
+            'status' => 'confirmed',
+            'amount' => 0,
+        ]);
+
+        $conflict = app(CourtConflictService::class)->findConflict(
+            $this->court->id,
+            '2030-05-15',
+            '10:30',
+            '11:30',
+        );
+
+        $this->assertSame('booking', $conflict['type']);
+        $this->assertSame('Legacy Manual Booking', $conflict['title']);
+    }
+
     public function test_conflict_check_can_ignore_the_booking_being_moved(): void
     {
         $booking = $this->createBooking('2030-05-15', '10:00:00', '11:00:00');

@@ -409,14 +409,6 @@ Route::middleware(['auth', 'admin', 'admin.mfa', 'throttle.admin-management:120,
     Route::get('/admin/configuration', [ConfigurationController::class, 'index'])->middleware('owner.page.redirect')->name('admin.configuration.index');
     Route::put('/admin/configuration/hours', [ConfigurationController::class, 'updateHours'])->name('admin.configuration.hours.update');
     Route::put('/admin/configuration/pricing', [ConfigurationController::class, 'updatePricing'])->name('admin.configuration.pricing.update');
-    Route::post('/admin/configuration/closures', [ConfigurationController::class, 'storeClosure'])->name('admin.configuration.closures.store');
-    Route::delete('/admin/configuration/closures/{closure}', [ConfigurationController::class, 'destroyClosure'])->name('admin.configuration.closures.destroy');
-    Route::post('configuration/manual-booking', [ConfigurationController::class, 'storeManualBooking'])->name('admin.configuration.manual-booking.store');
-    Route::get('configuration/availability', [ConfigurationController::class, 'availability'])->name('admin.configuration.availability');
-    Route::put('/admin/configuration/closures/{closure}', [ConfigurationController::class, 'updateClosure'])->name('admin.configuration.closures.update');
-    Route::delete('configuration/specific-date-closure/{closure}', [ConfigurationController::class, 'destroySpecificDateClosure'])->name('admin.configuration.specific-date-closure.destroy');
-    Route::post('configuration/specific-date-closure', [ConfigurationController::class, 'storeSpecificDateClosure'])->name('admin.configuration.specific-date-closure.store');
-    Route::put('configuration/specific-date-closure/{closure}', [ConfigurationController::class, 'updateSpecificDateClosure'])->name('admin.configuration.specific-date-closure.update');
 
     //Equipment
     Route::get('/admin/equipment/availability', [EquipmentAvailabilityController::class, 'index'])->middleware('owner.page.redirect')->name('admin.equipment.availability');
