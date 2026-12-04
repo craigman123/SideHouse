@@ -305,17 +305,43 @@
                     <button type="button" class="modal-close" id="membershipGiveawayClose" aria-label="Close give membership dialog">&times;</button>
                 </header>
 
-                <form id="membershipGiveawayForm">
+                <form
+                    id="membershipGiveawayForm"
+                    data-list-url="{{ route($membershipGiveawayListRoute) }}"
+                >
                     @csrf
                     <div class="memberships-form-grid" data-giveaway-inputs>
                         <div class="memberships-field">
-                            <label for="membershipGiveawayMode">Recipients</label>
+                            <div class="memberships-giveaway-recipient-heading">
+                                <label for="membershipGiveawayMode">Recipients</label>
+                                <button
+                                    type="button"
+                                    class="memberships-button memberships-button-secondary memberships-giveaway-list-toggle"
+                                    id="membershipGiveawayListToggle"
+                                    aria-expanded="false"
+                                    aria-controls="membershipGiveawayListPanel"
+                                >Show list</button>
+                            </div>
                             <select id="membershipGiveawayMode" name="mode">
                                 <option value="selected">Selected customers by email</option>
                                 <option value="all">All customers</option>
                             </select>
                         </div>
                         <div class="memberships-field memberships-giveaway-email-field" data-giveaway-emails-field>
+                            <section
+                                class="memberships-giveaway-list-panel"
+                                id="membershipGiveawayListPanel"
+                                aria-labelledby="membershipGiveawayListHeading"
+                                hidden
+                            >
+                                <header class="memberships-giveaway-list-header">
+                                    <h3 id="membershipGiveawayListHeading">Giveaway List</h3>
+                                    <p class="memberships-giveaway-list-as-of" id="membershipGiveawayListAsOf"></p>
+                                </header>
+                                <p class="memberships-giveaway-list-status" id="membershipGiveawayListStatus" role="status" aria-live="polite"></p>
+                                <p class="memberships-giveaway-list-limit" id="membershipGiveawayListLimit" role="alert" hidden></p>
+                                <div class="memberships-giveaway-list-categories" id="membershipGiveawayListCategories"></div>
+                            </section>
                             <div class="memberships-giveaway-email-list" id="membershipGiveawayEmailList" data-giveaway-email-list>
                                 <div class="memberships-giveaway-email-row" data-giveaway-email-row>
                                     <label for="membershipGiveawayEmail0">Customer email 1</label>
