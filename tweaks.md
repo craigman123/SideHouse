@@ -14,7 +14,7 @@ Money-related items (5, 9, 11) need a review pass before production. Item 7 is c
 - Checks: Security (MFA, failed logins) and System health (errors, queue).
 - Read-only, only shows problems.
 
-## 3. Shared: Court player count (staff view of players on a court)
+## 3. Shared: Court player count (staff view of players on a court) ---- ✅
 - Not a new role. Staff can see how many players are playing on each court.
 - Live: who is on each court right now.
 - Count = number of players entered on the booking.
@@ -35,17 +35,17 @@ Money-related items (5, 9, 11) need a review pass before production. Item 7 is c
 - Giving to everyone needs a confirm step.
 - Member sees the received membership card in their own membership list and in Customer View (item 12).
 
-## 6. Owner and Admin: Able to hide Memberships
+## 6. Owner and Admin: Able to hide Memberships ---- ✅
 - Hides the whole memberships section (not individual plans).
 - Hidden from everyone except owner and admin.
 - Existing membership holders keep their membership and still see it.
 - Hide is its own toggle in admin settings.
 - Direct visit to the memberships link while hidden redirects to the home page (enforce on the server).
 
-## 7. Owner and Admin: Disable Membership Purchasing
+## 7. Owner and Admin: Disable Membership Purchasing ---- ✅
 - CANCELLED by user. Do not build.
 
-## 8. Owner and Admin: Add Absolute and Minimal announcements
+## 8. Owner and Admin: Add Absolute and Minimal announcements ---- ✅
 - Two announcement types, audience: customers only.
 - Absolute: shown directly on the user overview (dashboard) in the empty space, and also listed in Announcements.
 - Minimal: only appears inside Announcements (not on the dashboard).
@@ -54,7 +54,7 @@ Money-related items (5, 9, 11) need a review pass before production. Item 7 is c
 - Minimal content: title and message only.
 - Absolute content: title, message, and an icon chosen from the SVG icons already in the system (no image upload).
 
-## 9. Owner and Admin: Giveaway coupons option (CHANGE OF PLAN: lives inside Memberships, not Customer View)
+## 9. Owner and Admin: Giveaway coupons option (CHANGE OF PLAN: lives inside Memberships, not Customer View) ---- ✅
 - Owner and admin only.
 - A "Giveaway Coupons" button inside the Memberships page.
 - Clicking it enters giveaway mode: the cards and coupons are greyed out with a backdrop; clicking one makes it glow in its own color like a selection.
@@ -65,7 +65,7 @@ Money-related items (5, 9, 11) need a review pass before production. Item 7 is c
 - Launch categories: highest purchase, highest bookings, highest wins, longest playtime.
 - Rankings cover all time.
 
-## 10. User: Add User Ads
+## 10. User: Add User Ads ---- ✅
 - Same feature as the Absolute announcements in item 8 (not a separate system, no third-party ads).
 - Absolute announcements show on the user dashboard styled like ads.
 - Dashboard only. Owner and admin only can create and manage.
