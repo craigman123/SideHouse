@@ -13,6 +13,7 @@ use App\Models\Membership;
 use App\Models\MembershipPlan;
 use App\Models\MembershipProfile;
 use App\Models\PaymentReference;
+use App\Models\Receipt;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Testing\TestResponse;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger as MonologLogger;
 use Tests\TestCase;
@@ -969,5 +971,349 @@ class CardPurchaseTest extends TestCase
         $this->assertSame(0, Membership::query()->count());
         $this->assertSame('pending', CardPurchase::query()->firstOrFail()->status);
         $this->assertSame('pending', Booking::query()->firstOrFail()->status);
+    }
+
+    public function test_paid_qr_webhook_activates_card_once_with_saved_term_and_booking_discount(): void
+    {
+        Cache::flush();
+        $businessSettings = BusinessSetting::query()->firstOrCreate([], [
+            'open_hour' => 8,
+            'close_hour' => 22,
+            'step_minutes' => 60,
+            'min_duration_hours' => 1,
+            'max_duration_hours' => 10,
+            'closed_weekdays' => [],
+        ]);
+        $businessSettings->update([
+            'open_hour' => 8,
+            'close_hour' => 22,
+            'step_minutes' => 60,
+            'min_duration_hours' => 1,
+            'max_duration_hours' => 10,
+            'closed_weekdays' => [],
+        ]);
+        Cache::forget('business_settings.current');
+
+        $user = $this->makeUser();
+        $plan = $this->createPlan(['discount_percent' => 15, 'duration_days' => 30]);
+        $purchase = $this->createPendingPurchase($user, $plan, false);
+        $paymentReference = $this->attachTestIntent($purchase, 'pi_card_paid_once');
+
+        $this->postCardWebhook('evt_card_paid_once', 'payment.paid', [
+            'payment_intent_id' => $paymentReference->payment_intent_id,
+            'amount' => 50000,
+            'currency' => 'PHP',
+            'metadata' => ['card_purchase_id' => (string) $purchase->id],
+        ])
+            ->assertOk()
+            ->assertJsonPath('message', 'OK');
+
+        $purchase->refresh();
+        $membership = Membership::query()->findOrFail($purchase->membership_id);
+        $this->assertSame('paid', $purchase->status);
+        $this->assertNotNull($purchase->paid_at);
+        $this->assertSame($purchase->paid_at->toDateString(), $membership->start_date->toDateString());
+        $this->assertSame(
+            $purchase->paid_at->copy()->addDays(30)->toDateString(),
+            $membership->expiry_date->toDateString(),
+        );
+        $this->assertSame('active', $membership->status);
+        $this->assertSame(1, Membership::query()->count());
+        $this->assertNotNull($paymentReference->fresh()->confirmed_at);
+        $this->assertSame(500, (int) $paymentReference->fresh()->cash_paid);
+        $this->assertSame(0, Receipt::query()->count());
+
+        $this->postCardWebhook('evt_card_paid_once', 'payment.paid', [
+            'payment_intent_id' => $paymentReference->payment_intent_id,
+            'amount' => 50000,
+            'currency' => 'PHP',
+        ])->assertOk()->assertJsonPath('message', 'Already processed');
+        $this->postCardWebhook('evt_card_paid_again', 'payment.paid', [
+            'payment_intent_id' => $paymentReference->payment_intent_id,
+            'amount' => 50000,
+            'currency' => 'PHP',
+        ])->assertOk()->assertJsonPath('message', 'Card purchase already processed');
+        $this->assertSame(1, Membership::query()->count());
+
+        $court = Court::query()->create([
+            'name' => 'Webhook Card Court',
+            'width' => 10,
+            'length' => 20,
+            'hourly_rate' => 500,
+            'status' => 'active',
+        ]);
+        $date = now('Asia/Manila')->addDay()->toDateString();
+        $bookingResponse = $this->signIn($user)->postJson(route('book.store'), [
+            'court_id' => $court->id,
+            'date' => $date,
+            'slots' => [$date.' 09:00'],
+            'payment_method' => 'qrph',
+            'contact_number' => $user->phone_number,
+            'use_credit' => false,
+            'idempotency_token' => str_repeat('f', 32),
+        ])->assertOk();
+        $this->assertSame(425.0, (float) $bookingResponse->json('bookings.0.amount'));
+    }
+
+    public function test_paid_qr_webhook_uses_a_snapshotted_fixed_expiry(): void
+    {
+        $user = $this->makeUser();
+        $expiryDate = now('Asia/Manila')->addDays(12)->toDateString();
+        $plan = $this->createPlan(['expiry_date' => $expiryDate]);
+        $purchase = $this->createPendingPurchase($user, $plan, false);
+        $paymentReference = $this->attachTestIntent($purchase, 'pi_card_fixed_term');
+
+        $plan->update(['expiry_date' => now('Asia/Manila')->addDays(20)->toDateString()]);
+        $this->postCardWebhook('evt_card_fixed_term', 'payment.paid', [
+            'payment_intent_id' => $paymentReference->payment_intent_id,
+            'amount' => 50000,
+            'currency' => 'PHP',
+        ])->assertOk();
+
+        $this->assertSame(
+            $expiryDate,
+            Membership::query()->sole()->expiry_date->toDateString(),
+        );
+    }
+
+    public function test_paid_partial_credit_purchase_marks_its_hold_paid(): void
+    {
+        $user = $this->makeUser();
+        $plan = $this->createPlan();
+        CreditWallet::query()->create([
+            'user_id' => $user->user_id,
+            'given_balance' => 100,
+            'reserved_balance' => 0,
+        ]);
+        $purchase = $this->createPendingPurchase($user, $plan, true);
+        $paymentReference = $this->attachTestIntent($purchase, 'pi_card_credit_paid');
+
+        $this->postCardWebhook('evt_card_credit_paid', 'payment.paid', [
+            'payment_intent_id' => $paymentReference->payment_intent_id,
+            'amount' => (int) round((float) $purchase->amount_due * 100),
+            'currency' => 'PHP',
+        ])->assertOk();
+
+        $this->assertSame('paid', $purchase->fresh()->status);
+        $this->assertSame('paid', $purchase->creditHold->fresh()->status);
+        $this->assertSame('paid', $paymentReference->fresh()->credit_status);
+
+        $purchase->update(['expires_at' => now()->subMinute()]);
+        Artisan::call('membership:expire-card-purchases');
+
+        $this->assertSame('paid', $purchase->fresh()->status);
+        $this->assertSame('paid', $purchase->creditHold->fresh()->status);
+        $this->assertSame(0, CreditTransaction::query()->where('reason', 'card_purchase_expiry')->count());
+    }
+
+    public function test_amount_and_currency_mismatches_flag_review_without_activating(): void
+    {
+        foreach ([
+            ['amount' => 49999, 'currency' => 'PHP'],
+            ['amount' => 50000, 'currency' => 'USD'],
+        ] as $index => $attributes) {
+            $user = $this->makeUser();
+            $purchase = $this->createPendingPurchase($user, $this->createPlan(), false);
+            $paymentReference = $this->attachTestIntent($purchase, 'pi_card_mismatch_'.$index);
+
+            $this->postCardWebhook('evt_card_mismatch_'.$index, 'payment.paid', array_merge([
+                'payment_intent_id' => $paymentReference->payment_intent_id,
+            ], $attributes))
+                ->assertOk()
+                ->assertJsonPath('message', 'Card purchase payment needs review');
+
+            $this->assertSame('needs_review', $purchase->fresh()->status);
+            $this->assertNull($purchase->fresh()->membership_id);
+            $this->assertNull($paymentReference->fresh()->confirmed_at);
+            $this->assertSame(0, Membership::query()->count());
+        }
+    }
+
+    public function test_late_payment_after_expiry_records_one_reserved_credit_and_never_activates(): void
+    {
+        $user = $this->makeUser();
+        $purchase = $this->createPendingPurchase($user, $this->createPlan(), false);
+        $paymentReference = $this->attachTestIntent($purchase, 'pi_card_late');
+        $purchase->update(['expires_at' => now()->subMinute()]);
+        Artisan::call('membership:expire-card-purchases');
+
+        $this->postCardWebhook('evt_card_late', 'payment.paid', [
+            'payment_intent_id' => $paymentReference->payment_intent_id,
+            'amount' => 50000,
+            'currency' => 'PHP',
+        ])->assertOk()->assertJsonPath('message', 'Late card payment recovery recorded');
+
+        $this->assertSame('expired', $purchase->fresh()->status);
+        $this->assertNull($purchase->fresh()->membership_id);
+        $this->assertSame(0, Membership::query()->count());
+        $wallet = CreditWallet::query()->where('user_id', $user->user_id)->firstOrFail();
+        $this->assertSame(500, (int) $wallet->reserved_balance);
+        $this->assertSame(1, CreditTransaction::query()
+            ->where('payment_reference_id', $paymentReference->id)
+            ->where('late_payment_key', 'late-payment:'.$paymentReference->id)
+            ->where('reason', 'late_cash_reserved')
+            ->count());
+        $this->assertSame(0, \App\Models\ManualCreditRefund::query()->count());
+
+        $this->postCardWebhook('evt_card_late_redelivery', 'payment.paid', [
+            'payment_intent_id' => $paymentReference->payment_intent_id,
+            'amount' => 50000,
+            'currency' => 'PHP',
+        ])->assertOk();
+        $this->assertSame(500, (int) $wallet->fresh()->reserved_balance);
+        $this->assertSame(1, CreditTransaction::query()
+            ->where('late_payment_key', 'late-payment:'.$paymentReference->id)
+            ->count());
+    }
+
+    public function test_late_partial_credit_payment_returns_held_credits_and_credits_the_paid_cash_once(): void
+    {
+        $user = $this->makeUser();
+        $wallet = CreditWallet::query()->create([
+            'user_id' => $user->user_id,
+            'given_balance' => 100,
+            'reserved_balance' => 0,
+        ]);
+        $purchase = $this->createPendingPurchase($user, $this->createPlan(), true);
+        $paymentReference = $this->attachTestIntent($purchase, 'pi_card_late_partial');
+        $purchase->update(['expires_at' => now()->subMinute()]);
+        Artisan::call('membership:expire-card-purchases');
+
+        $this->postCardWebhook('evt_card_late_partial', 'payment.paid', [
+            'payment_intent_id' => $paymentReference->payment_intent_id,
+            'amount' => (int) round((float) $purchase->amount_due * 100),
+            'currency' => 'PHP',
+        ])->assertOk()->assertJsonPath('message', 'Late card payment recovery recorded');
+
+        $this->assertSame(100, (int) $wallet->fresh()->given_balance);
+        $this->assertSame((int) $purchase->amount_due, (int) $wallet->fresh()->reserved_balance);
+        $this->assertSame(1, CreditTransaction::query()
+            ->where('payment_reference_id', $paymentReference->id)
+            ->where('late_payment_key', 'late-payment:'.$paymentReference->id)
+            ->count());
+
+        $this->postCardWebhook('evt_card_late_partial_redelivery', 'payment.paid', [
+            'payment_intent_id' => $paymentReference->payment_intent_id,
+            'amount' => (int) round((float) $purchase->amount_due * 100),
+            'currency' => 'PHP',
+        ])->assertOk();
+        $this->assertSame((int) $purchase->amount_due, (int) $wallet->fresh()->reserved_balance);
+        $this->assertSame(1, CreditTransaction::query()
+            ->where('late_payment_key', 'late-payment:'.$paymentReference->id)
+            ->count());
+    }
+
+    public function test_payment_failed_is_ignored_for_card_purchases(): void
+    {
+        $user = $this->makeUser();
+        $purchase = $this->createPendingPurchase($user, $this->createPlan(), false);
+        $paymentReference = $this->attachTestIntent($purchase, 'pi_card_failed');
+
+        $this->postCardWebhook('evt_card_failed', 'payment.failed', [
+            'payment_intent_id' => $paymentReference->payment_intent_id,
+            'amount' => 50000,
+            'currency' => 'PHP',
+        ])->assertOk()->assertJsonPath('message', 'Ignored');
+
+        $this->assertSame('pending', $purchase->fresh()->status);
+        $this->assertNull($paymentReference->fresh()->confirmed_at);
+        $this->assertSame(0, Membership::query()->count());
+    }
+
+    public function test_qrph_expired_cannot_release_a_paid_card_purchase_hold(): void
+    {
+        $user = $this->makeUser();
+        CreditWallet::query()->create([
+            'user_id' => $user->user_id,
+            'given_balance' => 100,
+            'reserved_balance' => 0,
+        ]);
+        $purchase = $this->createPendingPurchase($user, $this->createPlan(), true);
+        $paymentReference = $this->attachTestIntent($purchase, 'pi_card_qr_expired_after_paid');
+        $this->postCardWebhook('evt_card_expired_after_paid', 'payment.paid', [
+            'payment_intent_id' => $paymentReference->payment_intent_id,
+            'amount' => (int) round((float) $purchase->amount_due * 100),
+            'currency' => 'PHP',
+        ])->assertOk();
+
+        $this->postCardWebhook('evt_card_qr_expired', 'qrph.expired', [
+            'intent_id' => $paymentReference->payment_intent_id,
+        ])->assertOk();
+
+        $this->assertSame('paid', $purchase->fresh()->status);
+        $this->assertSame('paid', $purchase->creditHold->fresh()->status);
+        $this->assertSame('paid', $paymentReference->fresh()->credit_status);
+        $this->assertSame(1, Membership::query()->count());
+    }
+
+    public function test_confirmation_page_is_owner_only_and_waiting_redirects_after_payment(): void
+    {
+        $owner = $this->makeUser();
+        $purchase = $this->createPendingPurchase($owner, $this->createPlan(), false);
+        $paymentReference = $this->attachTestIntent($purchase, 'pi_card_confirmation');
+        $this->postCardWebhook('evt_card_confirmation', 'payment.paid', [
+            'payment_intent_id' => $paymentReference->payment_intent_id,
+            'amount' => 50000,
+            'currency' => 'PHP',
+        ])->assertOk();
+
+        $purchase->refresh()->load('membership');
+        $confirmationUrl = route('user.membership.card-purchases.confirmation', ['purchase' => $purchase->id]);
+        $this->signIn($owner)
+            ->get($confirmationUrl)
+            ->assertOk()
+            ->assertSee($purchase->plan_name)
+            ->assertSee('Amount paid')
+            ->assertSee('₱500.00')
+            ->assertSee('Credits applied')
+            ->assertSee($purchase->paid_at->timezone('Asia/Manila')->format('F j, Y g:i A'))
+            ->assertSee($paymentReference->payment_intent_id)
+            ->assertSee($purchase->membership->start_date->format('F j, Y'))
+            ->assertSee($purchase->membership->expiry_date->format('F j, Y'));
+        $this->get(route('user.membership.card-purchases.waiting', ['purchase' => $purchase->id]))
+            ->assertRedirect($confirmationUrl);
+
+        $otherUser = $this->makeUser();
+        $this->signIn($otherUser)->get($confirmationUrl)->assertNotFound();
+    }
+
+    private function attachTestIntent(CardPurchase $purchase, string $intentId): PaymentReference
+    {
+        $paymentReference = $purchase->paymentReference;
+        $paymentReference->update(['payment_intent_id' => $intentId]);
+
+        return $paymentReference->fresh();
+    }
+
+    private function postCardWebhook(string $eventId, string $type, array $attributes): TestResponse
+    {
+        $resourceId = $type === 'qrph.expired'
+            ? $attributes['intent_id']
+            : 'pay_'.$eventId;
+        $resourceAttributes = $type === 'qrph.expired'
+            ? []
+            : $attributes;
+        $payload = json_encode([
+            'data' => [
+                'id' => $eventId,
+                'attributes' => [
+                    'type' => $type,
+                    'data' => [
+                        'id' => $resourceId,
+                        'attributes' => $resourceAttributes,
+                    ],
+                ],
+            ],
+        ], JSON_THROW_ON_ERROR);
+
+        $secret = 'webhook-test-secret';
+        config(['services.paymongo.webhook_secret' => $secret]);
+        $timestamp = (string) time();
+        $signature = hash_hmac('sha256', $timestamp.'.'.$payload, $secret);
+
+        return $this->call('POST', '/guest-book/payment/qrph/webhook', [], [], [], [
+            'HTTP_PAYMONGO_SIGNATURE' => "t={$timestamp},te={$signature},li=",
+            'CONTENT_TYPE' => 'application/json',
+        ], $payload);
     }
 }
