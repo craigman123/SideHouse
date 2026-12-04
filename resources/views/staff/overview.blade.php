@@ -44,6 +44,7 @@
     @if ($canViewBookings)
         @include('partials.overview-metrics', [
             'overviewMetrics' => $overviewData['metrics'],
+            'overviewMetricsBookingsRoute' => 'staff.bookings',
             'showOpenPlaySessions' => false,
         ])
     @endif

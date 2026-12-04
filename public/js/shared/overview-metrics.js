@@ -19,6 +19,52 @@
         const target = root.querySelector(`[data-metric-detail="${key}"]`);
         if (target) target.textContent = value;
     };
+    const bookingsUrl = (query) => {
+        if (!root.dataset.bookingsUrl) return '';
+        const url = new URL(root.dataset.bookingsUrl, window.location.origin);
+        Object.entries(query).forEach(([key, value]) => {
+            if (value !== null && value !== undefined && value !== '') {
+                url.searchParams.set(key, String(value));
+            }
+        });
+        return url.toString();
+    };
+    const venueDate = (value) => {
+        if (!value) return '';
+        const parts = new Intl.DateTimeFormat('en', {
+            timeZone: 'Asia/Manila',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+        }).formatToParts(new Date(value));
+        const fields = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+        return `${fields.year}-${fields.month}-${fields.day}`;
+    };
+    const updateMetricLinks = (metrics) => {
+        const today = venueDate(metrics.as_of);
+        if (!today) return;
+        const monthStart = `${today.slice(0, 7)}-01`;
+        const links = {
+            'today-bookings': { view: 'board', date: today },
+            'today-pending': { view: 'list', status: 'pending', date: today },
+            'week-bookings': { view: 'list' },
+            'month-bookings': { view: 'month', date: monthStart },
+            'total-bookings': { view: 'list' },
+            'month-cancelled': { view: 'list', status: 'cancelled' },
+            'month-open-plays': { view: 'month', date: monthStart },
+            'busiest-hour': { view: 'month', date: monthStart },
+        };
+        Object.entries(links).forEach(([key, query]) => {
+            const target = root.querySelector(`[data-metric-link="${key}"]`);
+            if (target instanceof HTMLAnchorElement) target.href = bookingsUrl(query);
+        });
+
+        const busiestDay = metrics.busiest_day?.date || today;
+        const busiestDayLink = root.querySelector('[data-metric-link="busiest-day"]');
+        if (busiestDayLink instanceof HTMLAnchorElement) {
+            busiestDayLink.href = bookingsUrl({ view: 'board', date: busiestDay });
+        }
+    };
     const sessionLabel = (session) => {
         const joined = Math.max(0, Number(session.joining_count || 0));
         const maximum = session.max_players === null ? null : Number(session.max_players);
@@ -38,8 +84,15 @@
         }
 
         rows.forEach((session) => {
-            const article = document.createElement('article');
-            article.className = 'overview-metrics-session';
+            const article = document.createElement('a');
+            article.className = 'overview-metrics-session overview-metrics-session--link has-card-icon';
+            article.dataset.accent = 'joining';
+            article.href = bookingsUrl({ view: 'week', date: session.date });
+            article.setAttribute(
+                'aria-label',
+                `View ${session.title || 'Open play'} on ${session.date_label || session.date || ''} in Bookings, ${sessionLabel(session)}`,
+            );
+            article.append(window.SideHouseCardIcons.create('padel'));
             const copy = document.createElement('div');
             copy.className = 'overview-metrics-session-copy';
             const title = document.createElement('h4');
@@ -87,6 +140,7 @@
         setDetail('busiest-hour', busiestHour?.bookings
             ? `${count(busiestHour.bookings)} booking starts`
             : '');
+        updateMetricLinks(metrics);
 
         if (updated && metrics.as_of) {
             updated.textContent = `As of ${new Date(metrics.as_of).toLocaleString('en-PH', {
