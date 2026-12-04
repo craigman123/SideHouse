@@ -24,7 +24,7 @@ Money-related items (5, 9, 11) need a review pass before production. Item 7 is c
 - All tables in the app.git 
 - Headers centered, cells centered too.
 
-## 5. Owner and Admin: Giveaway card and coupon
+## 5. Owner and Admin: Giveaway card and coupon ---- ✅
 - Admin and owner can give away cards and coupons using the member's email.
 - Card = membership card (gives a membership).
 - Coupon types: all.
