@@ -22,9 +22,12 @@ use Illuminate\Http\Request;
 
 class OwnerPageController
 {
-    public function dashboard(DashboardOverviewData $overview): View
+    public function dashboard(DashboardOverviewData $overview, OverviewMetricsService $metrics): View
     {
-        return view('owner.dashboard', $overview->forOwner() + ['ownerView' => true]);
+        return view('owner.dashboard', $overview->forOwner() + [
+            'ownerView' => true,
+            'overviewMetrics' => $metrics->forDashboard(),
+        ]);
     }
 
     public function overviewData(Request $request, UserAccessService $access, OverviewMetricsService $metrics): JsonResponse

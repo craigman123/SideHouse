@@ -29,6 +29,7 @@ class OverviewController extends Controller
         $overviewData = $canViewBookings ? $this->todayData($calendarData) : [];
         if ($canViewBookings) {
             $overviewData['metrics'] = $metrics->forDashboard();
+            $overviewData['booking_count'] = $overviewData['metrics']['periods']['today']['bookings'];
         }
 
         return view('staff.overview', [
@@ -53,6 +54,7 @@ class OverviewController extends Controller
 
         $data = $this->todayData($calendarData);
         $data['metrics'] = $metrics->forDashboard();
+        $data['booking_count'] = $data['metrics']['periods']['today']['bookings'];
 
         return response()->json($data)->header('Cache-Control', 'private, no-store');
     }
@@ -76,6 +78,10 @@ class OverviewController extends Controller
                     .' – '.CarbonImmutable::parse($booking->end_time)->format('g:i A'),
                 'court' => $booking->court?->name ?? ('Court '.$booking->court_id),
                 'status' => ucfirst($booking->status),
+                'starts_at' => CarbonImmutable::parse(
+                    $booking->date->toDateString().' '.$booking->start_time,
+                    'Asia/Manila',
+                )->toIso8601String(),
             ])->values();
 
         $needsAttention = $todayBookings
@@ -134,7 +140,6 @@ class OverviewController extends Controller
 
         return [
             'date' => $now->format('l, F j, Y'),
-            'booking_count' => $todayBookings->count(),
             'court_count' => $courts->where('status', 'Booked')->count(),
             'courts' => $courts,
             'upcoming' => $upcoming,

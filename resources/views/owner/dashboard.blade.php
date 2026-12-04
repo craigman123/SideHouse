@@ -10,4 +10,8 @@
 
 @section('content')
     @include('partials.management.overview')
+    @include('partials.overview-metrics', [
+        'overviewMetricsUrl' => route('owner.overview.data'),
+        'showOpenPlaySessions' => true,
+    ])
 @endsection

@@ -163,7 +163,7 @@ class StaffAreaTest extends TestCase
         }
 
         $data = $this->signInStaff($staff)->getJson('/staff/overview/data')->assertOk();
-        $data->assertJsonPath('booking_count', 2);
+        $data->assertJsonPath('booking_count', 1);
         $this->assertSame(['Pending Customer'], array_column($data->json('needs_attention'), 'customer'));
         $listedCustomers = collect($data->json('upcoming'))->pluck('customer')->all();
         $this->assertNotContains('Cancelled Customer', $listedCustomers);
