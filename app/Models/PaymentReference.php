@@ -56,6 +56,11 @@ class PaymentReference extends Model
         return $this->hasMany(Booking::class, 'payment_reference_id');
     }
 
+    public function cardPurchase()
+    {
+        return $this->hasOne(CardPurchase::class, 'payment_reference_id');
+    }
+
     public function receipt()
     {
         return $this->hasOne(Receipt::class);

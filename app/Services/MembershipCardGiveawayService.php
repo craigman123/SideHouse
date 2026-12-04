@@ -12,6 +12,7 @@ use App\Models\MembershipPlan;
 use App\Models\Notification;
 use App\Models\User;
 use App\Support\ActivityLogger;
+use App\Support\MembershipTerm;
 use App\Support\NotificationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -483,17 +484,11 @@ class MembershipCardGiveawayService
 
     private function termExpiry(MembershipPlan $plan, CarbonImmutable $startDate): CarbonImmutable
     {
-        $expiry = $plan->expiry_date
-            ? CarbonImmutable::parse($plan->expiry_date->toDateString(), self::TIMEZONE)
-            : $startDate->addDays(max(0, (int) $plan->duration_days));
-
-        if ($expiry->lt($startDate)) {
-            throw ValidationException::withMessages([
-                'expires_at' => 'This card plan has already expired and cannot be given.',
-            ]);
-        }
-
-        return $expiry;
+        return MembershipTerm::expiry(
+            $plan->expiry_date?->toDateString(),
+            (int) $plan->duration_days,
+            $startDate,
+        );
     }
 
     private function planFingerprint(MembershipPlan $plan): string

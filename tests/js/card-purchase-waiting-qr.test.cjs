@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const test = require('node:test');
+const vm = require('node:vm');
 const { JSDOM } = require('jsdom');
 
 const script = fs.readFileSync('public/js/payment/card-purchase-waiting.js', 'utf8');
@@ -63,6 +64,69 @@ test('card waiting page hides and clears the test link when payment expires', as
     await waitFor(() => qrSection.hidden);
     assert.equal(testPaymentLink.hidden, true);
     assert.equal(testPaymentLink.hasAttribute('href'), false);
+});
+
+test('card waiting page redirects to confirmation when the status poll reports paid', async (t) => {
+    let redirectedTo = null;
+    const dom = new JSDOM(`<!doctype html>
+        <html>
+            <head><meta name="csrf-token" content="csrf-token"></head>
+            <body>
+                <main id="waitingPage" data-status-url="/status" data-qr-url="/qr"
+                      data-confirmation-url="/confirmation" data-initial-status="pending"
+                      data-paymongo-test-mode="false">
+                    <h1 id="waitTitle"></h1>
+                    <p id="waitStatus"></p>
+                    <div id="waitCountdownRow"><span id="waitCountdown"></span></div>
+                    <section class="wt-section">
+                        <div id="qrBox">
+                            <div id="qrLoading"></div>
+                            <div id="qrImageWrap" hidden><img id="qrImage"></div>
+                            <div id="qrError" hidden><span id="qrErrorMessage"></span></div>
+                            <div id="qrStatusLine" hidden></div>
+                            <a id="qrTestPaymentLink" hidden></a>
+                        </div>
+                    </section>
+                    <button id="qrRetryBtn" type="button">Try again</button>
+                </main>
+            </body>
+        </html>`, {
+        url: 'https://sidehouse.test/card-purchase/waiting',
+    });
+    t.after(() => dom.window.close());
+
+    const window = new Proxy(dom.window, {
+        get(target, property) {
+            if (property === 'location') {
+                return { replace: (url) => { redirectedTo = url; } };
+            }
+            if (property === 'setInterval' || property === 'setTimeout') return () => 1;
+            if (property === 'clearInterval' || property === 'clearTimeout') return () => {};
+            const value = Reflect.get(target, property, target);
+            return typeof value === 'function' ? value.bind(target) : value;
+        },
+    });
+    const context = {
+        window,
+        document: dom.window.document,
+        URL,
+        URLSearchParams,
+        Promise,
+        Date,
+        String,
+        console,
+        setTimeout: () => 1,
+        setInterval: () => 1,
+        clearTimeout: () => {},
+        clearInterval: () => {},
+        fetch: async (url) => url === '/status'
+            ? jsonResponse(200, { status: 'paid' })
+            : jsonResponse(200, { qr_image_url: 'https://paymongo.example/qr.png' }),
+    };
+
+    vm.runInNewContext(script, context);
+    await waitFor(() => redirectedTo !== null);
+    assert.equal(redirectedTo, '/confirmation');
 });
 
 test('card waiting page rejects non-HTTPS URLs and non-PNG data URIs', async (t) => {
