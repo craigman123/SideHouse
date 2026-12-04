@@ -4,6 +4,7 @@ namespace App\Mail;
 
 use App\Models\Receipt;
 use App\Models\PaymentReference;
+use App\Models\CouponRedemption;
 use App\Support\QrCodeGenerator;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
@@ -19,6 +20,7 @@ class PaymentReceiptMail extends Mailable
     public Receipt $receipt;
     public PaymentReference $paymentReference;
     public Collection $bookings;
+    public ?CouponRedemption $couponRedemption;
     private string $qrPng;
 
     public function __construct(Receipt $receipt, Collection $bookings)
@@ -26,6 +28,10 @@ class PaymentReceiptMail extends Mailable
         $this->receipt = $receipt;
         $this->paymentReference = $receipt->paymentReference;
         $this->bookings = $bookings;
+        $redemption = $this->paymentReference->couponRedemption;
+        $this->couponRedemption = $redemption?->status === CouponRedemption::STATUS_REDEEMED
+            ? $redemption
+            : null;
         $this->qrPng = QrCodeGenerator::png($receipt->receipt_token);
     }
 
@@ -37,6 +43,7 @@ class PaymentReceiptMail extends Mailable
                 'receipt'          => $this->receipt,
                 'paymentReference' => $this->paymentReference,
                 'bookings'         => $this->bookings,
+                'couponRedemption' => $this->couponRedemption,
             ])
             ->withSymfonyMessage(function (Email $message): void {
                 $message->addPart(

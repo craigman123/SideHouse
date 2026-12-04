@@ -11,6 +11,7 @@ use App\Models\Membership;
 use App\Models\PaymentReference;
 use App\Models\PaymongoMaintenanceWindow;
 use App\Services\CreditService;
+use App\Services\CouponRedemptionService;
 use App\Services\UserAccessService;
 use App\Support\MembershipTerm;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -909,6 +910,7 @@ class PaymongoQrPhController extends Controller
                         ->update([
                             'cash_paid' => DB::raw('cash_due'),
                         ]);
+                    app(CouponRedemptionService::class)->redeemForPayment($paymentReference);
                 }
 
                 return $latePaymentForCancelledBooking ? 'cancelled_with_pending' : 'success';
@@ -1403,12 +1405,15 @@ class PaymongoQrPhController extends Controller
                 return;
             }
 
-            app(\App\Services\CreditService::class)->releasePaymentHold($paymentReference);
-
             $siblings = Booking::where('payment_reference_id', $paymentReference->id)
                 ->where('status', 'pending')
                 ->lockForUpdate()
                 ->get();
+
+            if ($siblings->isNotEmpty()) {
+                app(\App\Services\CreditService::class)->releasePaymentHold($paymentReference);
+                app(CouponRedemptionService::class)->releaseForUnpaidPayment($paymentReference);
+            }
 
             foreach ($siblings as $sibling) {
                 $sibling->update(['status' => 'cancelled']);

@@ -14,6 +14,13 @@ class MembershipManagementTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['coupons.enabled' => true]);
+    }
+
     private function user(string $role): User
     {
         static $sequence = 0;
@@ -150,7 +157,7 @@ class MembershipManagementTest extends TestCase
             ->assertSessionHas('success', 'Membership plan created.');
 
         $adminPlan = MembershipPlan::query()->where('name', 'Admin Plan')->firstOrFail();
-        $this->assertSame('1250.00', $adminPlan->price);
+        $this->assertSame('0.00', $adminPlan->price);
         $this->assertSame('coupon', $adminPlan->type);
         $this->assertSame('percentage', $adminPlan->discount_type);
         $this->assertSame('15.00', $adminPlan->discount_value);
@@ -241,7 +248,7 @@ class MembershipManagementTest extends TestCase
             [['type' => 'card', 'players' => 'four'], ['players']],
             [['type' => 'unknown'], ['type']],
             [['title' => ''], ['title']],
-            [['price' => ''], ['price']],
+            [['type' => 'card', 'price' => ''], ['price']],
             [['discount_type' => 'fixed', 'discount_value' => '0'], ['discount_value']],
         ];
 

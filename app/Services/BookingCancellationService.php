@@ -8,6 +8,7 @@ use App\Models\PaymentReference;
 use App\Models\User;
 use App\Support\ActivityLogger;
 use App\Support\NotificationService;
+use App\Services\CouponRedemptionService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -72,6 +73,7 @@ class BookingCancellationService
                 $refund = app(CreditService::class)->refundForCancellation($locked, $beneficiary, $actor);
             } elseif ($paymentReference) {
                 app(CreditService::class)->releasePaymentHold($paymentReference);
+                app(CouponRedemptionService::class)->releaseForUnpaidPayment($paymentReference);
             }
 
             $locked->update(['status' => 'cancelled']);
@@ -109,6 +111,7 @@ class BookingCancellationService
 
             if ($siblings->isNotEmpty() && $paymentReference) {
                 app(CreditService::class)->releasePaymentHold($paymentReference);
+                app(CouponRedemptionService::class)->releaseForUnpaidPayment($paymentReference);
             }
 
             $details = [];

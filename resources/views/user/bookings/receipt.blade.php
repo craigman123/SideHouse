@@ -107,6 +107,15 @@
             @endforeach
         </table>
 
+        @if ($couponRedemption)
+            <div class="total">
+                <span class="label">
+                    Coupon{{ $couponRedemption->coupon?->plan?->name ? ' — '.$couponRedemption->coupon->plan->name : '' }}
+                </span>
+                <span class="amount">−&#8369;{{ number_format((float) $couponRedemption->discount_amount, 2) }}</span>
+            </div>
+        @endif
+
         <div class="total">
             @if ((float) $paymentReference->amount <= 0)
                 <span class="label">Payment</span>

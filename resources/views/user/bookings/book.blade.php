@@ -25,6 +25,8 @@
             data-availability-url="{{ route('book.availability') }}"
             data-equipment-url="{{ route('book.equipment-availability') }}"
             data-store-url="{{ route('book.store') }}"
+            data-quote-url="{{ route('book.quote') }}"
+            data-coupons-enabled="{{ $couponsEnabled ? 'true' : 'false' }}"
             data-status-url-template="{{ route('book.status', ['booking' => '__ID__']) }}"
             data-waiting-url-template="{{ route('book.waiting', ['booking' => '__ID__']) }}"
             data-receipt-url-template="{{ route('book.receipt', ['booking' => '__ID__']) }}"
@@ -282,6 +284,45 @@
                         </div>
                     </div>
                 </div>
+
+                @if ($couponsEnabled)
+                    <div class="booking-section booking-coupon-section">
+                        <p class="booking-section-label">Apply coupon</p>
+                        <label for="bookingCustomerCoupon">Held coupon</label>
+                        <select id="bookingCustomerCoupon">
+                            <option value="">No coupon</option>
+                            @foreach ($availableCoupons as $availableCoupon)
+                                @php
+                                    $couponDiscountLabel = $availableCoupon->discount_type === 'percentage'
+                                        ? number_format((float) $availableCoupon->discount_value, 0).'% off'
+                                        : '₱'.number_format((float) $availableCoupon->discount_value, 2).' off';
+                                @endphp
+                                <option value="{{ $availableCoupon->id }}">
+                                    {{ $availableCoupon->plan->name }} — {{ $couponDiscountLabel }}
+                                    (valid through {{ $availableCoupon->expires_at->format('M j, Y') }})
+                                </option>
+                            @endforeach
+                        </select>
+                        <p class="booking-coupon-help">Applies to standard court price only. The better of this coupon or your card discount will be used; discounts do not stack.</p>
+                        <p class="booking-coupon-error" id="bookingCouponError" role="alert" hidden></p>
+                        <button class="btn btn-secondary" type="button" id="retryBookingQuote" hidden>Retry price quote</button>
+                    </div>
+
+                    <section class="booking-section booking-coupon-quote" id="bookingPriceQuote" aria-labelledby="bookingPriceQuoteTitle">
+                        <p class="booking-section-label" id="bookingPriceQuoteTitle">Server price quote</p>
+                        <dl>
+                            <div><dt>Eligible court subtotal</dt><dd id="quoteCourtSubtotal">—</dd></div>
+                            <div><dt>Card saving</dt><dd id="quoteCardSaving">—</dd></div>
+                            <div><dt>Coupon saving</dt><dd id="quoteCouponSaving">—</dd></div>
+                            <div><dt>Discount applied</dt><dd id="quoteAppliedDiscount">—</dd></div>
+                            <div><dt>Court after discount</dt><dd id="quoteCourtTotal">—</dd></div>
+                            <div><dt>Equipment</dt><dd id="quoteEquipmentTotal">—</dd></div>
+                            <div><dt>Booking total</dt><dd id="quoteBookingTotal">—</dd></div>
+                            <div><dt>Credits applied</dt><dd id="quoteCreditsApplied">—</dd></div>
+                            <div><dt>Amount to pay by QR</dt><dd id="quoteQrAmount">—</dd></div>
+                        </dl>
+                    </section>
+                @endif
 
                 {{-- Credit section — only shown when the user has a non-zero balance.
                      IDs match the guest payment page exactly so book.js can share

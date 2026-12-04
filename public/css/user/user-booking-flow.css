@@ -2019,6 +2019,70 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn
     font-size: var(--font-size-body);
 }
 
+#courtPaymentModal .booking-coupon-section > label {
+    display: block;
+    margin-bottom: var(--s2);
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+}
+
+#courtPaymentModal .booking-coupon-section select {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 48px;
+    padding: var(--s3) var(--s4);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    color: var(--text);
+    font: var(--font-weight-body) var(--font-size-body)/var(--line-height-body) var(--font-family);
+}
+
+#courtPaymentModal .booking-coupon-section select:focus-visible {
+    border-color: var(--brand-hover);
+    outline: 2px solid var(--brand-hover);
+    outline-offset: 2px;
+}
+
+#courtPaymentModal .booking-coupon-help,
+#courtPaymentModal .booking-coupon-error {
+    margin: var(--s2) 0 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-body);
+}
+
+#courtPaymentModal .booking-coupon-error {
+    color: var(--danger);
+}
+
+#courtPaymentModal .booking-coupon-quote dl {
+    display: grid;
+    gap: var(--s2);
+    margin: 0;
+}
+
+#courtPaymentModal .booking-coupon-quote dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s3);
+}
+
+#courtPaymentModal .booking-coupon-quote dt {
+    color: var(--text-muted);
+}
+
+#courtPaymentModal .booking-coupon-quote dd {
+    margin: 0;
+    color: var(--text);
+    font-weight: var(--font-weight-button);
+    text-align: right;
+}
+
+#courtPaymentModal .booking-coupon-quote dd[data-saving="true"] {
+    color: var(--brand-hover);
+}
+
 #courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable #contactNumber:focus-visible {
     border-color: var(--brand-hover);
     outline: 2px solid var(--brand-hover);

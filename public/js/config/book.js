@@ -5,6 +5,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const availabilityUrl = grid.dataset.availabilityUrl;
     const equipmentUrl = grid.dataset.equipmentUrl;
     const storeUrl = grid.dataset.storeUrl;
+    const quoteUrl = grid.dataset.quoteUrl || '';
+    const COUPONS_ENABLED = grid.dataset.couponsEnabled === 'true';
     const waitingUrlTemplate = grid.dataset.waitingUrlTemplate;
     const receiptUrlTemplate = grid.dataset.receiptUrlTemplate || '';
     const userPhone = grid.dataset.userPhone || '';
@@ -135,6 +137,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const continueToPaymentBtn = document.getElementById('continueToPayment');
 
     const contactNumberInput = document.getElementById('contactNumber');
+    const customerCouponEl = document.getElementById('bookingCustomerCoupon');
+    const couponErrorEl = document.getElementById('bookingCouponError');
+    const retryQuoteBtn = document.getElementById('retryBookingQuote');
     const paymentGrid = document.getElementById('paymentGrid');
     const bookingSummary = document.getElementById('bookingSummary');
     const summaryDate = document.getElementById('summaryDate');
@@ -152,6 +157,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let paymentSubmissionLocked = false;
     let paymentRedirecting = false;
+    let latestServerQuote = null;
+    let latestQuoteSignature = '';
+    let quoteRequestId = 0;
+    let quoteController = null;
 
     // Idempotency token — generated once per checkout session, reset when
     // the user starts a new booking. Mirrors GuestBookingController's
@@ -169,6 +178,169 @@ document.addEventListener('DOMContentLoaded', () => {
             checkoutIdempotencyToken = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
         }
         return checkoutIdempotencyToken;
+    }
+
+    function bookingQuotePayload() {
+        const payload = {
+            court_id: selectedCourt?.id,
+            court_block_id: selectedOpenPlayId,
+            date: activeSessionDate || selectedDate,
+            slots: [...selectedSlots].sort(),
+            equipment: Object.entries(equipmentSelection).map(([id, quantity]) => ({
+                id: Number(id),
+                quantity,
+            })),
+            use_credit: HAS_CREDITS && useCreditEl?.checked ? 1 : 0,
+        };
+        if (customerCouponEl?.value) {
+            payload.customer_coupon_id = Number(customerCouponEl.value);
+        }
+
+        return payload;
+    }
+
+    function bookingQuoteSignature() {
+        return JSON.stringify(bookingQuotePayload());
+    }
+
+    function hasCurrentServerQuote() {
+        return !COUPONS_ENABLED
+            || (latestServerQuote !== null && latestQuoteSignature === bookingQuoteSignature());
+    }
+
+    function formatPhp(value) {
+        return `₱${Number(value || 0).toLocaleString('en-PH', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        })}`;
+    }
+
+    function renderServerQuote() {
+        if (!COUPONS_ENABLED) return;
+
+        if (!hasCurrentServerQuote()) {
+            if (summaryTotal) summaryTotal.textContent = 'Calculating…';
+            [
+                'quoteCourtSubtotal',
+                'quoteCardSaving',
+                'quoteCouponSaving',
+                'quoteAppliedDiscount',
+                'quoteCourtTotal',
+                'quoteEquipmentTotal',
+                'quoteBookingTotal',
+                'quoteCreditsApplied',
+                'quoteQrAmount',
+            ].forEach((id) => {
+                const element = document.getElementById(id);
+                if (element) element.textContent = '—';
+            });
+            return;
+        }
+
+        const quote = latestServerQuote;
+        const quoteFields = {
+            quoteCourtSubtotal: formatPhp(quote.court_subtotal),
+            quoteCardSaving: formatPhp(quote.card_saving),
+            quoteCouponSaving: formatPhp(quote.coupon_saving),
+            quoteAppliedDiscount: quote.applied_discount === 'coupon'
+                ? 'Coupon'
+                : quote.applied_discount === 'card'
+                    ? 'Membership card'
+                    : 'None',
+            quoteCourtTotal: formatPhp(quote.court_total),
+            quoteEquipmentTotal: formatPhp(quote.equipment_subtotal),
+            quoteBookingTotal: formatPhp(quote.total),
+            quoteCreditsApplied: formatPhp(Number(quote.given_used) + Number(quote.reserved_used)),
+            quoteQrAmount: formatPhp(quote.qr_amount),
+        };
+        Object.entries(quoteFields).forEach(([id, value]) => {
+            const element = document.getElementById(id);
+            if (element) element.textContent = value;
+        });
+
+        const checkoutTotalEl = document.getElementById('guestCreditCheckoutTotal');
+        const givenUsedEl = document.getElementById('guestGivenUsed');
+        const reservedUsedEl = document.getElementById('guestReservedUsed');
+        const discountEl = document.getElementById('guestCreditDiscount');
+        const cashDueEl = document.getElementById('guestCashDue');
+        if (checkoutTotalEl) checkoutTotalEl.textContent = formatPhp(quote.total);
+        if (givenUsedEl) {
+            if (Number(quote.given_used) > 0) setCredit(givenUsedEl, 'given', quote.given_used, true);
+            else givenUsedEl.replaceChildren('—');
+        }
+        if (reservedUsedEl) {
+            if (Number(quote.reserved_used) > 0) setCredit(reservedUsedEl, 'reserved', quote.reserved_used, true);
+            else reservedUsedEl.replaceChildren('—');
+        }
+        if (discountEl) {
+            const totalCredits = Number(quote.given_used) + Number(quote.reserved_used);
+            discountEl.textContent = totalCredits > 0 ? `−${formatPhp(totalCredits)}` : '—';
+        }
+        if (cashDueEl) cashDueEl.textContent = formatPhp(quote.qr_amount);
+        if (summaryTotal) summaryTotal.textContent = formatPhp(quote.qr_amount);
+    }
+
+    async function requestServerQuote() {
+        if (!COUPONS_ENABLED) return true;
+        if (!quoteUrl || !selectedCourt || !selectedDate || selectedSlots.length === 0) return false;
+
+        const payload = bookingQuotePayload();
+        const signature = JSON.stringify(payload);
+        if (latestServerQuote !== null && latestQuoteSignature === signature) {
+            renderServerQuote();
+            return true;
+        }
+
+        quoteRequestId++;
+        const requestId = quoteRequestId;
+        quoteController?.abort();
+        quoteController = new AbortController();
+        latestServerQuote = null;
+        latestQuoteSignature = '';
+        couponErrorEl.hidden = true;
+        couponErrorEl.textContent = '';
+        if (retryQuoteBtn) retryQuoteBtn.hidden = true;
+        renderServerQuote();
+        confirmBtn.disabled = true;
+        confirmBtn.setAttribute('aria-disabled', 'true');
+
+        try {
+            const response = await fetch(quoteUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    ...csrfHeaders(),
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify(payload),
+                signal: quoteController.signal,
+            });
+            const data = await response.json();
+            if (requestId !== quoteRequestId) return false;
+            if (!response.ok || !data.quote) {
+                const validationMessage = Object.values(data.errors || {}).flat()[0];
+                throw new Error(validationMessage || data.message || 'Unable to calculate the booking quote.');
+            }
+
+            latestServerQuote = data.quote;
+            latestQuoteSignature = signature;
+            renderServerQuote();
+            return true;
+        } catch (error) {
+            if (requestId === quoteRequestId && error.name !== 'AbortError') {
+                couponErrorEl.textContent = error.message || 'Unable to calculate the booking quote. Try again.';
+                couponErrorEl.hidden = false;
+                if (retryQuoteBtn) retryQuoteBtn.hidden = false;
+            }
+            return false;
+        } finally {
+            if (requestId === quoteRequestId && !paymentSubmissionLocked) {
+                confirmBtn.disabled = !hasCurrentServerQuote();
+                if (confirmBtn.disabled) confirmBtn.setAttribute('aria-disabled', 'true');
+                else confirmBtn.removeAttribute('aria-disabled');
+            }
+        }
     }
 
     // ---------- Credit UI ----------
@@ -222,6 +394,10 @@ document.addEventListener('DOMContentLoaded', () => {
      * display-only so the user sees what they will owe before confirming.
      */
     function updateCreditSummary() {
+        if (COUPONS_ENABLED) {
+            renderServerQuote();
+            return;
+        }
         if (!HAS_CREDITS) return;
 
         const total = Math.round(selectedSlotsTotal() + equipmentTotal());
@@ -296,6 +472,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Re-run the breakdown whenever the checkbox flips.
     useCreditEl?.addEventListener('change', updateCreditSummary);
+    useCreditEl?.addEventListener('change', () => {
+        if (COUPONS_ENABLED) void requestServerQuote();
+    });
+    customerCouponEl?.addEventListener('change', () => {
+        if (COUPONS_ENABLED) void requestServerQuote();
+    });
+    retryQuoteBtn?.addEventListener('click', () => {
+        void requestServerQuote();
+    });
 
     function setPaymentSubmissionLocked(locked) {
         paymentSubmissionLocked = locked;
@@ -310,9 +495,11 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         contactNumberInput.disabled = locked;
+        if (customerCouponEl) customerCouponEl.disabled = locked;
+        if (useCreditEl) useCreditEl.disabled = locked;
         paymentGrid.querySelector('.payment-btn-qrph')?.classList.toggle('is-busy', locked);
 
-        confirmBtn.disabled = locked;
+        confirmBtn.disabled = locked || !hasCurrentServerQuote();
         if (locked) {
             confirmBtn.setAttribute('aria-disabled', 'true');
             confirmBtn.textContent = 'Processing...';
@@ -454,6 +641,7 @@ document.addEventListener('DOMContentLoaded', () => {
         updateCreditSummary(); // refreshes the credit panel and summaryTotal
         updateBookingProgress(3);
         paymentModal.classList.add('open');
+        if (COUPONS_ENABLED) void requestServerQuote();
     }
 
     function closePaymentModal() {
@@ -468,6 +656,16 @@ document.addEventListener('DOMContentLoaded', () => {
         activeSessionDate = null;
         bookedRanges = [];
         equipmentSelection = {};
+        if (customerCouponEl) customerCouponEl.value = '';
+        latestServerQuote = null;
+        latestQuoteSignature = '';
+        quoteRequestId++;
+        quoteController?.abort();
+        if (couponErrorEl) {
+            couponErrorEl.hidden = true;
+            couponErrorEl.textContent = '';
+        }
+        if (retryQuoteBtn) retryQuoteBtn.hidden = true;
         calendarCursor = new Date();
         // A new booking session gets a fresh idempotency token so the old
         // checkout key cannot accidentally deduplicate a genuinely new booking.
@@ -1496,6 +1694,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     confirmBtn.addEventListener('click', async () => {
         if (paymentSubmissionLocked) return;
+        if (COUPONS_ENABLED && !hasCurrentServerQuote()) {
+            const quoteReady = await requestServerQuote();
+            if (!quoteReady) return;
+        }
         const missing = getMissingPaymentRequirements();
         if (missing.length > 0) {
             showToast(`Please provide ${formatList(missing)} to continue.`, 'error');
@@ -1511,6 +1713,26 @@ document.addEventListener('DOMContentLoaded', () => {
             id: Number(id),
             quantity,
         }));
+        const bookingPayload = {
+            court_id: selectedCourt.id,
+            court_block_id: selectedOpenPlayId,
+            date: activeSessionDate || selectedDate,
+            slots: selectedSlots,
+            payment_method: 'qrph',
+            contact_number: contactNumberInput.value.trim(),
+            equipment: equipmentPayload,
+            // Server recomputes the actual split from the wallet —
+            // the browser only sends the user's intent toggle.
+            use_credit: HAS_CREDITS && useCreditEl?.checked ? 1 : 0,
+            // One token per checkout session. The server hashes it
+            // as credit_checkout_key so a double-click or network
+            // retry returns the existing booking without debiting
+            // credits a second time.
+            idempotency_token: getOrCreateIdempotencyToken(),
+        };
+        if (COUPONS_ENABLED && customerCouponEl?.value) {
+            bookingPayload.customer_coupon_id = Number(customerCouponEl.value);
+        }
 
         let requestTimedOut = false;
 
@@ -1531,23 +1753,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     Accept: 'application/json',
                     ...csrfHeaders(),
                 },
-                body: JSON.stringify({
-                    court_id: selectedCourt.id,
-                    court_block_id: selectedOpenPlayId,
-                    date: activeSessionDate || selectedDate,
-                    slots: selectedSlots,
-                    payment_method: 'qrph',
-                    contact_number: contactNumberInput.value.trim(),
-                    equipment: equipmentPayload,
-                    // Server recomputes the actual split from the wallet —
-                    // the browser only sends the user's intent toggle.
-                    use_credit: HAS_CREDITS && useCreditEl?.checked ? 1 : 0,
-                    // One token per checkout session. The server hashes it
-                    // as credit_checkout_key so a double-click or network
-                    // retry returns the existing booking without debiting
-                    // credits a second time.
-                    idempotency_token: getOrCreateIdempotencyToken(),
-                }),
+                body: JSON.stringify(bookingPayload),
                 signal: controller.signal,
             });
 

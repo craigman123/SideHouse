@@ -8,6 +8,7 @@ use App\Models\Court;
 use App\Models\CourtBlock;
 use App\Models\ActivityLog;
 use App\Models\CreditWallet;
+use App\Models\CustomerCoupon;
 use App\Models\Membership;
 use App\Models\MembershipPlan;
 use App\Models\MembershipProfile;
@@ -161,6 +162,73 @@ class MembershipProfileTest extends TestCase
             '/<a href="'.preg_quote(route('user.feedback.index'), '/').'" class="active"\s+aria-current="page"\s+aria-label="Feedback and Suggestions" title="Feedback and Suggestions"/',
             $this->get(route('user.feedback.index'))->getContent(),
         );
+    }
+
+    public function test_held_coupons_are_available_to_customers_without_a_membership_profile(): void
+    {
+        config(['coupons.enabled' => true]);
+        $user = $this->makeUser();
+        $availablePlan = $this->createPlan([
+            'name' => 'Profileless Available Coupon',
+            'type' => 'coupon',
+            'price' => 0,
+            'discount_type' => 'percentage',
+            'discount_value' => 15,
+        ]);
+        $reservedPlan = $this->createPlan([
+            'name' => 'Profileless Reserved Coupon',
+            'type' => 'coupon',
+            'price' => 0,
+            'discount_type' => 'fixed',
+            'discount_value' => 100,
+        ]);
+        $usedPlan = $this->createPlan([
+            'name' => 'Profileless Used Coupon',
+            'type' => 'coupon',
+            'price' => 0,
+        ]);
+
+        foreach ([
+            [$availablePlan, CustomerCoupon::STATUS_AVAILABLE],
+            [$reservedPlan, CustomerCoupon::STATUS_RESERVED],
+            [$usedPlan, CustomerCoupon::STATUS_REDEEMED],
+        ] as [$plan, $status]) {
+            CustomerCoupon::query()->create([
+                'user_id' => $user->user_id,
+                'membership_plan_id' => $plan->id,
+                'discount_type' => $plan->discount_type,
+                'discount_value' => $plan->discount_value,
+                'expires_at' => now('Asia/Manila')->addDays(10)->toDateString(),
+                'status' => $status,
+            ]);
+        }
+
+        $this->signIn($user)
+            ->get(route('user.membership'))
+            ->assertOk()
+            ->assertSee('Held coupons')
+            ->assertSee('Profileless Available Coupon')
+            ->assertSee('15% off')
+            ->assertSee('Profileless Reserved Coupon')
+            ->assertSee('₱100.00 off')
+            ->assertSee('Profileless Used Coupon')
+            ->assertSee('Available')
+            ->assertSee('Reserved')
+            ->assertSee('Used')
+            ->assertSee('Not a member yet')
+            ->assertDontSee('Buy perks');
+    }
+
+    public function test_held_coupon_section_is_hidden_when_coupon_feature_is_disabled(): void
+    {
+        config(['coupons.enabled' => false]);
+        $user = $this->makeUser();
+
+        $this->signIn($user)
+            ->get(route('user.membership'))
+            ->assertOk()
+            ->assertDontSee('Held coupons')
+            ->assertDontSee('Apply coupon');
     }
 
     public function test_guest_is_redirected_and_users_see_member_state_after_signing_up(): void
