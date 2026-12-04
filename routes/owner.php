@@ -27,6 +27,12 @@ Route::middleware(['auth', 'owner.only', 'admin.mfa', 'throttle.admin-management
         Route::get('/memberships/giveaway/list', [MembershipCardGiveawayController::class, 'leaderboard'])
             ->middleware('throttle:10,1,membership-card-giveaway-list')
             ->name('memberships.giveaway.list');
+        Route::post('/memberships/giveaway/multi/preview', [MembershipCardGiveawayController::class, 'multiPreview'])
+            ->middleware('throttle:5,1,membership-card-giveaway-multi')
+            ->name('memberships.giveaway.multi.preview');
+        Route::post('/memberships/giveaway/multi', [MembershipCardGiveawayController::class, 'multiGive'])
+            ->middleware('throttle:5,1,membership-card-giveaway-multi')
+            ->name('memberships.giveaway.multi');
         Route::post('/memberships/{membershipPlan}/giveaway/preview', [MembershipCardGiveawayController::class, 'preview'])
             ->middleware('throttle:5,1,membership-card-giveaway')
             ->name('memberships.giveaway.preview');

@@ -13,14 +13,12 @@ use App\Models\MembershipPlan;
 use App\Models\Notification;
 use App\Models\User;
 use App\Support\ActivityLogger;
-use App\Support\MembershipTerm;
 use App\Support\NotificationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use JsonException;
@@ -49,46 +47,7 @@ class MembershipCardGiveawayService
         }
 
         $startDate = CarbonImmutable::now(self::TIMEZONE)->startOfDay();
-        $isCoupon = $plan->type === 'coupon';
-        $termExpiry = $isCoupon ? null : $this->termExpiry($plan, $startDate);
-        $planExpiry = $isCoupon && $plan->expiry_date
-            ? CarbonImmutable::parse($plan->expiry_date->toDateString(), self::TIMEZONE)
-            : null;
-        $requestedExpiryDate = $requestedExpiry
-            ? CarbonImmutable::createFromFormat('!Y-m-d', $requestedExpiry, self::TIMEZONE)
-            : null;
-
-        if ($isCoupon) {
-            if ($requestedExpiryDate && $requestedExpiryDate->lt($startDate)) {
-                throw ValidationException::withMessages(['expires_at' => 'The expiry date must be today or later.']);
-            }
-
-            if ($requestedExpiryDate && $planExpiry && $requestedExpiryDate->gt($planExpiry)) {
-                throw ValidationException::withMessages([
-                    'expires_at' => 'A coupon cannot expire after the plan expiry date.',
-                ]);
-            }
-
-            $expiresAt = $planExpiry && $requestedExpiryDate
-                ? ($planExpiry->lte($requestedExpiryDate) ? $planExpiry : $requestedExpiryDate)
-                : ($planExpiry ?? $requestedExpiryDate);
-
-            if ($expiresAt === null) {
-                $this->assertCouponExpiryColumnNullable();
-            }
-        } else {
-            $expiresAt = $requestedExpiryDate ?? $termExpiry;
-
-            if (! $expiresAt || $expiresAt->lt($startDate)) {
-                throw ValidationException::withMessages(['expires_at' => 'The expiry date must be today or later.']);
-            }
-
-            if ($expiresAt->gt($termExpiry)) {
-                throw ValidationException::withMessages([
-                    'expires_at' => 'A gifted item cannot expire after the plan term.',
-                ]);
-            }
-        }
+        $terms = app(MembershipGiveawayPlanRules::class)->expiryTerms($plan, $startDate, $requestedExpiry);
 
         $entries = $mode === 'all'
             ? $this->allCustomerEntries()
@@ -108,10 +67,8 @@ class MembershipCardGiveawayService
             'mode' => $mode,
             'entries' => $entries,
             'start_date' => $startDate->toDateString(),
-            'term_expiry' => $isCoupon
-                ? $planExpiry?->toDateString()
-                : $termExpiry->toDateString(),
-            'expires_at' => $expiresAt?->toDateString(),
+            'term_expiry' => $terms['term_expiry'],
+            'expires_at' => $terms['expires_at'],
             'plan_fingerprint' => $this->planFingerprint($plan),
             'idempotency_key' => $confirmationId,
             'expires_at_timestamp' => now()->addMinutes(self::TOKEN_LIFETIME_MINUTES)->timestamp,
@@ -132,7 +89,7 @@ class MembershipCardGiveawayService
             'recipient_mode' => $mode,
             'recipient_count' => count($entries),
             'preflight_skipped' => $skipCounts,
-            'expires_at' => $expiresAt?->toDateString(),
+            'expires_at' => $terms['expires_at'],
             'token_expires_at' => CarbonImmutable::createFromTimestamp($payload['expires_at_timestamp'])->toIso8601String(),
         ];
     }
@@ -432,69 +389,12 @@ class MembershipCardGiveawayService
 
     private function emailEntries(array $emails): array
     {
-        $addresses = collect($emails)
-            ->flatMap(static fn ($email): array => preg_split('/[,\\r\\n]+/u', (string) $email, -1, PREG_SPLIT_NO_EMPTY) ?: [])
-            ->map(static fn (string $email): string => mb_strtolower(trim($email)))
-            ->filter()
-            ->unique()
-            ->values();
-
-        if ($addresses->isEmpty()) {
-            throw ValidationException::withMessages(['emails' => 'Enter at least one customer email address.']);
-        }
-
-        if ($addresses->count() > self::MAX_RECIPIENTS) {
-            throw ValidationException::withMessages(['emails' => 'Give cards to no more than 100 customers at a time.']);
-        }
-
-        return $addresses->map(function (string $email): array {
-            if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                return ['user_id' => null, 'reason' => 'unknown_email'];
-            }
-
-            $matches = User::query()
-                ->whereRaw('LOWER(email) = ?', [$email])
-                ->limit(2)
-                ->get(['user_id', 'role']);
-
-            if ($matches->isEmpty()) {
-                return ['user_id' => null, 'reason' => 'unknown_email'];
-            }
-
-            if ($matches->count() > 1) {
-                return ['user_id' => null, 'reason' => 'ambiguous_email'];
-            }
-
-            $recipient = $matches->first();
-            if ($recipient->role !== 'user') {
-                return ['user_id' => null, 'reason' => 'not_customer'];
-            }
-
-            return ['user_id' => (int) $recipient->user_id, 'reason' => null];
-        })->all();
+        return app(MembershipGiveawayRecipientResolver::class)->emailEntries($emails);
     }
 
     private function allCustomerEntries(): array
     {
-        $userIds = User::query()
-            ->where('role', 'user')
-            ->orderBy('user_id')
-            ->limit(self::MAX_RECIPIENTS + 1)
-            ->pluck('user_id');
-
-        if ($userIds->count() > self::MAX_RECIPIENTS) {
-            throw ValidationException::withMessages([
-                'recipients' => 'All customers exceeds the 100-recipient limit. Select up to 100 customers by email.',
-            ]);
-        }
-
-        if ($userIds->isEmpty()) {
-            throw ValidationException::withMessages(['recipients' => 'There are no registered customers to receive this item.']);
-        }
-
-        return $userIds
-            ->map(static fn ($id): array => ['user_id' => (int) $id, 'reason' => null])
-            ->all();
+        return app(MembershipGiveawayRecipientResolver::class)->allCustomerEntries();
     }
 
     private function decodeToken(string $token): array
@@ -550,123 +450,27 @@ class MembershipCardGiveawayService
 
     private function assertTokenPlanTerms(array $payload, MembershipPlan $plan): void
     {
-        $startDate = CarbonImmutable::createFromFormat('!Y-m-d', $payload['start_date'], self::TIMEZONE);
-
-        if ($plan->type === 'coupon') {
-            $planExpiry = $plan->expiry_date?->toDateString();
-            $tokenExpiryValue = $payload['expires_at'];
-            $tokenExpiry = is_string($tokenExpiryValue)
-                ? CarbonImmutable::createFromFormat('!Y-m-d', $tokenExpiryValue, self::TIMEZONE)
-                : null;
-            $expiryIsValid = $tokenExpiryValue === null
-                ? $planExpiry === null
-                : $tokenExpiry instanceof CarbonImmutable
-                    && $startDate instanceof CarbonImmutable
-                    && $tokenExpiry->gte($startDate)
-                    && ($planExpiry === null || $tokenExpiry->toDateString() <= $planExpiry);
-
-            if (
-                ! $startDate
-                || ($payload['term_expiry'] ?? null) !== $planExpiry
-                || $this->planFingerprint($plan) !== $payload['plan_fingerprint']
-                || ! $expiryIsValid
-            ) {
-                throw ValidationException::withMessages([
-                    'confirmation_token' => 'The plan changed. Review the giveaway and confirm again.',
-                ]);
-            }
-
-            return;
-        }
-
-        $termExpiry = $startDate ? $this->termExpiry($plan, $startDate) : null;
-
-        if (
-            ! $termExpiry
-            || $termExpiry->toDateString() !== $payload['term_expiry']
-            || $this->planFingerprint($plan) !== $payload['plan_fingerprint']
-            || CarbonImmutable::parse($payload['expires_at'], self::TIMEZONE)->gt($termExpiry)
-        ) {
-            throw ValidationException::withMessages([
-                'confirmation_token' => 'The plan changed. Review the giveaway and confirm again.',
-            ]);
-        }
+        app(MembershipGiveawayPlanRules::class)->assertTokenTerms($payload, $plan);
     }
 
     private function assertGiveawayPlan(MembershipPlan $plan): void
     {
-        if ($plan->type === 'card') {
-            $this->assertCardPlan($plan);
-
-            return;
-        }
-
-        abort_unless($plan->type === 'coupon' && config('coupons.enabled'), 404);
-
-        $today = CarbonImmutable::now(self::TIMEZONE)->toDateString();
-        if ($plan->status !== 'active') {
-            throw ValidationException::withMessages([
-                'membership_plan' => 'Inactive coupon plans cannot be given.',
-            ]);
-        }
-        if ($plan->expiry_date && $plan->expiry_date->toDateString() < $today) {
-            throw ValidationException::withMessages([
-                'expires_at' => 'This coupon plan has expired and cannot be given.',
-            ]);
-        }
+        app(MembershipGiveawayPlanRules::class)->assertEligible($plan);
     }
 
     private function assertCouponExpiryColumnNullable(): void
     {
-        $expiryColumn = collect(Schema::getColumns('customer_coupons'))
-            ->firstWhere('name', 'expires_at');
-
-        if (! $expiryColumn || ! ($expiryColumn['nullable'] ?? false)) {
-            throw ValidationException::withMessages([
-                'expires_at' => 'No-expiry coupons require the customer coupon expiry migration. Apply database migrations and try again.',
-            ]);
-        }
-    }
-
-    private function assertCardPlan(MembershipPlan $plan): void
-    {
-        abort_unless($plan->type === 'card', 404);
-
-        if (
-            $plan->expiry_date
-            && $plan->expiry_date->toDateString() < CarbonImmutable::now(self::TIMEZONE)->toDateString()
-        ) {
-            throw ValidationException::withMessages([
-                'expires_at' => 'This card plan has already expired and cannot be given.',
-            ]);
-        }
+        app(MembershipGiveawayPlanRules::class)->assertCouponExpiryColumnNullable();
     }
 
     private function termExpiry(MembershipPlan $plan, CarbonImmutable $startDate): CarbonImmutable
     {
-        return MembershipTerm::expiry(
-            $plan->expiry_date?->toDateString(),
-            (int) $plan->duration_days,
-            $startDate,
-        );
+        return app(MembershipGiveawayPlanRules::class)->termExpiry($plan, $startDate);
     }
 
     private function planFingerprint(MembershipPlan $plan): string
     {
-        return hash('sha256', json_encode([
-            'id' => (int) $plan->id,
-            'name' => $plan->name,
-            'description' => $plan->description,
-            'price' => (string) $plan->price,
-            'discount_type' => $plan->discount_type,
-            'discount_value' => (string) $plan->discount_value,
-            'discount_percent' => (int) $plan->discount_percent,
-            'players' => (int) $plan->players,
-            'duration_days' => (int) $plan->duration_days,
-            'expiry_date' => $plan->expiry_date?->toDateString(),
-            'status' => $plan->status,
-            'type' => $plan->type,
-        ], JSON_THROW_ON_ERROR));
+        return app(MembershipGiveawayPlanRules::class)->fingerprint($plan);
     }
 
     private function incrementReason(array &$counts, string $reason): void
