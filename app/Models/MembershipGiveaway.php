@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class MembershipGiveaway extends Model
 {
@@ -41,5 +42,10 @@ class MembershipGiveaway extends Model
     public function membership(): BelongsTo
     {
         return $this->belongsTo(Membership::class, 'membership_id');
+    }
+
+    public function customerCoupon(): HasOne
+    {
+        return $this->hasOne(CustomerCoupon::class, 'membership_giveaway_id');
     }
 }

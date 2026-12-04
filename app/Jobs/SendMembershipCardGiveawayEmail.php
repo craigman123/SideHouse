@@ -26,6 +26,7 @@ class SendMembershipCardGiveawayEmail implements ShouldQueue
         public string $cardName,
         public string $expiresAt,
         public int $giveawayId,
+        public string $planType = 'card',
     ) {}
 
     public function handle(): void
@@ -33,7 +34,12 @@ class SendMembershipCardGiveawayEmail implements ShouldQueue
         BrevoMailer::send(
             $this->email,
             $this->customerName,
-            new MembershipCardGiveawayMail($this->customerName, $this->cardName, $this->expiresAt),
+            new MembershipCardGiveawayMail(
+                $this->customerName,
+                $this->cardName,
+                $this->expiresAt,
+                $this->planType,
+            ),
         );
     }
 

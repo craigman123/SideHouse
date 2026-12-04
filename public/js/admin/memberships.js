@@ -19,6 +19,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const titleInput = document.getElementById('membershipTitle');
     const descriptionInput = document.getElementById('membershipDescription');
     const priceInput = document.getElementById('membershipPrice');
+    const priceField = document.getElementById('membershipPriceField');
     const discountType = document.getElementById('membershipDiscountType');
     const discountValue = document.getElementById('membershipDiscountValue');
     const discountSuffix = document.getElementById('membershipDiscountSuffix');
@@ -107,6 +108,9 @@ document.addEventListener('DOMContentLoaded', () => {
     function configurePlanFields() {
         const isCard = planType.value === 'card';
         const isCoupon = planType.value === 'coupon';
+        priceField.hidden = isCoupon;
+        priceInput.disabled = isCoupon;
+        priceInput.required = isCard;
         playersField.hidden = !isCard;
         playersInput.disabled = !isCard;
         playersInput.required = isCard;
@@ -488,7 +492,8 @@ document.addEventListener('DOMContentLoaded', () => {
         giveawayCancelButton.textContent = 'Cancel';
         giveawayEmailField.hidden = giveawayMode.value === 'all';
         validateGiveawayEmailDuplicates();
-        document.getElementById('membershipGiveawayTitle').textContent = `Give ${trigger.dataset.cardName} card`;
+        const itemLabel = trigger.dataset.planType === 'coupon' ? 'coupon' : 'card';
+        document.getElementById('membershipGiveawayTitle').textContent = `Give ${trigger.dataset.cardName} ${itemLabel}`;
 
         if (!activeModal) {
             previousBodyOverflow = document.body.style.overflow;
@@ -524,6 +529,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ambiguous_email: 'ambiguous email',
             already_active_card: 'already has an active card',
             pending_purchase: 'has a pending card purchase',
+            held_coupon: 'already holds an available or reserved coupon',
         };
 
         return Object.entries(reasons)
@@ -587,7 +593,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const recipientLabel = giveawayMode.value === 'all'
                 ? `${data.recipient_count} customers`
                 : `${data.recipient_count} entered email addresses`;
-            giveawaySummary.textContent = `Give ${data.card.name} to ${recipientLabel}? Expiry: ${formatDate(data.expires_at)}.`;
+            const itemLabel = data.plan_type === 'coupon' ? 'coupon' : 'card';
+            giveawaySummary.textContent = `Give ${data.card.name} ${itemLabel} to ${recipientLabel}? Expiry: ${formatDate(data.expires_at)}.`;
             const preflightSkips = skipReasonSummary(data.preflight_skipped);
             giveawayPreflight.textContent = preflightSkips
                 ? `Some recipients will be skipped: ${preflightSkips}.`
@@ -767,6 +774,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('membershipDetailsPrice').textContent = Number(data.price) === 0
             ? 'Free'
             : formatCurrency(data.price);
+        document.getElementById('membershipDetailsPriceRow').hidden = data.type === 'coupon';
         document.getElementById('membershipDetailsPlayers').textContent = data.type === 'card'
             ? data.players
             : 'Not applicable';
@@ -915,6 +923,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('membershipSummaryName').textContent = membership.title;
         document.getElementById('membershipSummaryDescription').textContent = membership.description || 'No description';
         document.getElementById('membershipSummaryPrice').textContent = formatCurrency(membership.price);
+        document.getElementById('membershipSummaryPriceRow').hidden = membership.type === 'coupon';
         document.getElementById('membershipSummaryDiscount').textContent = membership.discount_type === 'percentage'
             ? `${Number(membership.discount_value).toLocaleString('en-PH')}% off`
             : `${formatCurrency(membership.discount_value)} off`;

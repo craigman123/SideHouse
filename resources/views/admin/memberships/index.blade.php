@@ -29,7 +29,13 @@
         <div id="flash-data" data-success="{{ session('success') }}"></div>
 
         <header class="memberships-header">
-            <p class="memberships-header-description">Create Coupon and Card plans. Each QR contains plan information only; it is not a redemption code.</p>
+            <p class="memberships-header-description">
+                @if ($couponsEnabled)
+                    Create Coupon and Card plans. Each QR contains plan information only; it is not a redemption code.
+                @else
+                    Create Card plans. Each QR contains plan information only; it is not a redemption code.
+                @endif
+            </p>
             <button type="button" class="memberships-button memberships-button-primary" id="openMembershipModal" aria-haspopup="dialog" aria-controls="membershipModal">
                 Add membership
             </button>
@@ -43,8 +49,10 @@
                     @php
                         $currentMembersCount = (int) $membershipPlan->current_members_count;
                         $planExpiryDate = $membershipPlan->expiry_date?->toDateString();
-                        $canGiveCard = $membershipPlan->type === 'card'
+                        $canGivePlan = in_array($membershipPlan->type, ['card', 'coupon'], true)
                             && ($planExpiryDate === null || $planExpiryDate >= now('Asia/Manila')->toDateString());
+                        $canGivePlan = $canGivePlan
+                            && ($membershipPlan->type !== 'coupon' || ($couponsEnabled && $membershipPlan->status === 'active'));
                         $modalMembers = $membershipPlan->memberships
                             ->map(fn ($membership) => $membership->user?->name)
                             ->filter()
@@ -161,7 +169,7 @@
                                 </div>
                             @endif
                         </div>
-                        @if ($canGiveCard)
+                        @if ($canGivePlan)
                             <button
                                 class="memberships-button memberships-button-secondary membership-card-giveaway-trigger"
                                 type="button"
@@ -169,10 +177,11 @@
                                 data-giveaway-url="{{ route($membershipGiveawayRoute, ['membershipPlan' => $membershipPlan->id]) }}"
                                 data-giveaway-suggestions-url="{{ route($membershipGiveawaySuggestionsRoute) }}"
                                 data-card-name="{{ $membershipPlan->name }}"
+                                data-plan-type="{{ $membershipPlan->type }}"
                                 aria-haspopup="dialog"
                                 aria-controls="membershipGiveawayModal"
-                                aria-label="Give {{ $membershipPlan->name }} membership card"
-                            >Give card</button>
+                                aria-label="Give {{ $membershipPlan->name }} {{ $membershipPlan->type === 'coupon' ? 'coupon' : 'membership card' }}"
+                            >Give {{ $membershipPlan->type === 'coupon' ? 'coupon' : 'card' }}</button>
                         @endif
                         @if ($membershipPlan->expiry_status === 'expired')
                             <span class="membership-card-expired-overlay" aria-hidden="true"><span>EXPIRED</span></span>
@@ -196,7 +205,7 @@
                         <p class="membership-details-description" id="membershipDetailsDescription"></p>
                         <dl class="membership-details-list">
                             <div><dt>Discount</dt><dd id="membershipDetailsDiscount"></dd></div>
-                            <div><dt>Price</dt><dd id="membershipDetailsPrice"></dd></div>
+                            <div id="membershipDetailsPriceRow"><dt>Price</dt><dd id="membershipDetailsPrice"></dd></div>
                             <div><dt>Member limit</dt><dd id="membershipDetailsPlayers"></dd></div>
                             <div><dt>Expiry</dt><dd id="membershipDetailsExpiry"></dd></div>
                             <div>
@@ -233,8 +242,8 @@
         <div class="modal-overlay memberships-modal" id="membershipGiveawayModal" role="presentation" aria-hidden="true" hidden>
             <section class="modal-box memberships-modal-box memberships-giveaway-box" role="dialog" aria-modal="true" aria-labelledby="membershipGiveawayTitle" tabindex="-1">
                 <header class="modal-header">
-                    <h2 id="membershipGiveawayTitle">Give membership card</h2>
-                    <button type="button" class="modal-close" id="membershipGiveawayClose" aria-label="Close give membership card dialog">&times;</button>
+                    <h2 id="membershipGiveawayTitle">Give membership</h2>
+                    <button type="button" class="modal-close" id="membershipGiveawayClose" aria-label="Close give membership dialog">&times;</button>
                 </header>
 
                 <form id="membershipGiveawayForm">
@@ -339,8 +348,10 @@
                         <div class="memberships-field">
                             <label for="membershipType">Plan type</label>
                             <select id="membershipType" name="type" required aria-invalid="{{ $errors->has('type') ? 'true' : 'false' }}">
-                                <option value="" @selected($formType === '') disabled>Select Coupon or Card</option>
-                                <option value="coupon" @selected($formType === 'coupon')>Coupon</option>
+                                <option value="" @selected($formType === '') disabled>{{ $couponsEnabled ? 'Select Coupon or Card' : 'Select Card' }}</option>
+                                @if ($couponsEnabled)
+                                    <option value="coupon" @selected($formType === 'coupon')>Coupon</option>
+                                @endif
                                 <option value="card" @selected($formType === 'card')>Card</option>
                             </select>
                             <span class="memberships-field-error" data-membership-error="type" role="alert">@error('type'){{ $message }}@enderror</span>
@@ -358,7 +369,7 @@
                             <span class="memberships-field-error" data-membership-error="description" role="alert">@error('description'){{ $message }}@enderror</span>
                         </div>
 
-                        <div class="memberships-field">
+                        <div class="memberships-field" id="membershipPriceField">
                             <label for="membershipPrice">Price in PHP</label>
                             <input type="number" id="membershipPrice" name="price" value="{{ old('price', $editingPlan?->price) }}" min="0" max="99999999.99" step="0.01" required aria-invalid="{{ $errors->has('price') ? 'true' : 'false' }}">
                             <span class="memberships-field-error" data-membership-error="price" role="alert">@error('price'){{ $message }}@enderror</span>
@@ -428,7 +439,7 @@
                         <p id="membershipSummaryDescription"></p>
                     </div>
                     <dl class="membership-receipt-details">
-                        <div>
+                        <div id="membershipSummaryPriceRow">
                             <dt>Type</dt>
                             <dd id="membershipSummaryType"></dd>
                         </div>

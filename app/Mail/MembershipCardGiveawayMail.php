@@ -16,11 +16,16 @@ class MembershipCardGiveawayMail extends Mailable
         public string $customerName,
         public string $cardName,
         public string $expiresAt,
+        public string $planType = 'card',
     ) {}
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: 'You received a Side House membership card');
+        return new Envelope(
+            subject: $this->planType === 'coupon'
+                ? 'You received a Side House membership coupon'
+                : 'You received a Side House membership card',
+        );
     }
 
     public function content(): Content
@@ -31,6 +36,7 @@ class MembershipCardGiveawayMail extends Mailable
                 'customerName' => $this->customerName,
                 'cardName' => $this->cardName,
                 'expiresAt' => $this->expiresAt,
+                'itemLabel' => $this->planType === 'coupon' ? 'coupon' : 'membership card',
             ],
         );
     }

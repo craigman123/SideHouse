@@ -4,6 +4,7 @@ namespace App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreMembershipProfileRequest;
+use App\Models\CustomerCoupon;
 use App\Models\Membership;
 use App\Models\MembershipPlan;
 use App\Models\MembershipProfile;
@@ -40,6 +41,43 @@ class MembershipProfileController extends Controller
         $user = $request->user();
         $isAdminViewingAsCustomer = $user?->role === 'admin'
             && $request->session()->get(GuardSessionState::key('view_as', 'admin')) === 'customer';
+        $showHeldCoupons = (bool) config('coupons.enabled') && ! $isAdminViewingAsCustomer;
+        $heldCoupons = collect();
+        if ($showHeldCoupons) {
+            $today = CarbonImmutable::now('Asia/Manila')->toDateString();
+            $heldCoupons = CustomerCoupon::query()
+                ->with('plan')
+                ->where('user_id', $user->user_id)
+                ->orderByDesc('expires_at')
+                ->orderByDesc('id')
+                ->get()
+                ->map(function (CustomerCoupon $coupon) use ($today): CustomerCoupon {
+                    $expired = $coupon->expires_at->toDateString() < $today;
+                    $statusLabel = match ($coupon->status) {
+                        CustomerCoupon::STATUS_REDEEMED => 'Used',
+                        CustomerCoupon::STATUS_RESERVED => 'Reserved',
+                        CustomerCoupon::STATUS_AVAILABLE => $expired ? 'Expired' : 'Available',
+                        CustomerCoupon::STATUS_EXPIRED => 'Expired',
+                        CustomerCoupon::STATUS_REVOKED => 'Unavailable',
+                        default => 'Unavailable',
+                    };
+                    $discountLabel = $coupon->discount_type === 'percentage'
+                        ? number_format((float) $coupon->discount_value, 0).'% off'
+                        : '₱'.number_format((float) $coupon->discount_value, 2).' off';
+
+                    $coupon->setAttribute('display_status', strtolower($statusLabel));
+                    $coupon->setAttribute('status_label', $statusLabel);
+                    $coupon->setAttribute('discount_label', $discountLabel);
+                    $coupon->setAttribute(
+                        'expiry_label',
+                        $expired
+                            ? 'Expired '.$coupon->expires_at->format('M j, Y')
+                            : 'Valid through '.$coupon->expires_at->format('M j, Y')
+                    );
+
+                    return $coupon;
+                });
+        }
 
         $profile = MembershipProfile::query()
             ->with('days')
@@ -144,6 +182,8 @@ class MembershipProfileController extends Controller
             'cardPlans' => $cardPlans,
             'activeCards' => $activeCards,
             'customerCards' => $customerCards,
+            'heldCoupons' => $heldCoupons,
+            'showHeldCoupons' => $showHeldCoupons,
             'canEditMembershipProfile' => ! $isAdminViewingAsCustomer,
             'profileUpdateUrl' => route('user.membership.profile.update'),
             'profileDayNumbers' => $profile?->days->pluck('weekday')->map(fn ($day) => (int) $day)->all() ?? [],

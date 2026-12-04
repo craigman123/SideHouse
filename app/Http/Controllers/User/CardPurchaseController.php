@@ -49,6 +49,10 @@ class CardPurchaseController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
+            if ($plan->type !== 'card') {
+                return ['error' => 'Coupon plans can only be given and cannot be purchased.', 'status_code' => 422];
+            }
+
             if (! MembershipProfile::query()->where('user_id', $user->user_id)->exists()) {
                 return ['error' => 'Join as a member before purchasing a Card.', 'status_code' => 403];
             }
