@@ -14,6 +14,9 @@ Route::middleware(['auth', 'owner.only', 'admin.mfa', 'throttle.admin-management
     ->controller(OwnerPageController::class)
     ->group(function () {
         Route::get('/dashboard', 'dashboard')->name('dashboard');
+        Route::get('/overview/data', 'overviewData')
+            ->middleware(['can.access:bookings.view', 'throttle:60,1,owner-overview-data'])
+            ->name('overview.data');
         Route::get('/bookings', 'bookings')->name('bookings');
         Route::get('/courts', 'courts')->name('courts');
         Route::get('/configuration', 'configuration')->name('configuration');
