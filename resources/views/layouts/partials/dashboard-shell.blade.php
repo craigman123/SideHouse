@@ -20,6 +20,7 @@
     <script src="{{ asset('js/shared/card-icons.js') . '?v=' . filemtime(public_path('js/shared/card-icons.js')) }}" defer></script>
     <script src="{{ asset('js/config/back-guard.js') . '?v=' . filemtime(public_path('js/config/back-guard.js')) }}" defer></script>
     @stack('styles')
+    <link rel="stylesheet" href="{{ asset('css/shared/table-alignment.css') . '?v=' . filemtime(public_path('css/shared/table-alignment.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/shared/dashboard-shell.css') . '?v=' . filemtime(public_path('css/shared/dashboard-shell.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/shared/page-glow.css') . '?v=' . filemtime(public_path('css/shared/page-glow.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/shared/switch-access.css') . '?v=' . filemtime(public_path('css/shared/switch-access.css')) }}">

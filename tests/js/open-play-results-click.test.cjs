@@ -450,7 +450,12 @@ test('attendance column stays synced with the expanded checkbox and is read-only
         const table = editablePage.resultsOverlay.querySelector('.open-play-results-roster-table');
         assert.deepEqual(
             Array.from(table.querySelectorAll('thead th')).map((header) => header.textContent),
-            ['Placement', 'Name', 'Wins', 'Losses', 'Attendance'],
+            ['Rank', 'Name', 'Wins', 'Losses', 'Attendance'],
+        );
+        assert.equal(table.classList.contains('data-table'), true);
+        assert.deepEqual(
+            Array.from(table.querySelectorAll('thead th.col-num')).map((header) => header.textContent),
+            ['Wins', 'Losses', 'Attendance'],
         );
         let group = table.querySelector('[data-result-player]');
         let attendance = group.querySelector('[data-attendance-toggle]');
@@ -655,7 +660,7 @@ test('guest form requires a name and valid email, allows optional phone, and sho
         const table = page.resultsOverlay.querySelector('[data-results-players] table');
         assert.deepEqual(
             Array.from(table.querySelectorAll('thead th'), (cell) => cell.textContent),
-            ['Placement', 'Name', 'Wins', 'Losses', 'Attendance'],
+            ['Rank', 'Name', 'Wins', 'Losses', 'Attendance'],
         );
         await clickModalButton(page, page.resultsOverlay.querySelector('[data-results-open-add-player]'));
         await clickModalButton(page, page.resultsOverlay.querySelector('[data-add-player-tab="guest"]'));
@@ -773,7 +778,7 @@ test('roster table expands guest details and locks contacts at the cutoff while 
         const table = page.resultsOverlay.querySelector('[data-results-players] table');
         assert.deepEqual(
             Array.from(table.querySelectorAll('thead th'), (cell) => cell.textContent),
-            ['Placement', 'Name', 'Wins', 'Losses', 'Attendance'],
+            ['Rank', 'Name', 'Wins', 'Losses', 'Attendance'],
         );
 
         page.window.fetch = async (url, options) => {

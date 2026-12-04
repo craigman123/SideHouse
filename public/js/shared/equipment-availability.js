@@ -212,10 +212,10 @@ document.addEventListener('DOMContentLoaded', () => {
             <tr class="equip-skeleton-row">
                 <td><span class="skeleton"></span></td>
                 <td><span class="skeleton"></span></td>
-                <td><span class="skeleton"></span></td>
-                <td><span class="skeleton"></span></td>
-                <td><span class="skeleton"></span></td>
-                <td><span class="skeleton"></span></td>
+                <td class="col-num"><span class="skeleton"></span></td>
+                <td class="col-num"><span class="skeleton"></span></td>
+                <td class="col-num"><span class="skeleton"></span></td>
+                <td class="col-num"><span class="skeleton"></span></td>
                 <td><span class="skeleton"></span></td>
             </tr>
         `).join('');
@@ -236,11 +236,12 @@ document.addEventListener('DOMContentLoaded', () => {
         categoryTd.appendChild(el('span', 'equip-category-pill', item.category || '—'));
         tr.appendChild(categoryTd);
 
-        tr.appendChild(el('td', null, formatPrice(item.price)));
-        tr.appendChild(el('td', null, String(Number(item.stock_total) || 0)));
-        tr.appendChild(el('td', null, String(Number(item.reserved_peak) || 0)));
+        tr.appendChild(el('td', 'col-num', formatPrice(item.price)));
+        tr.appendChild(el('td', 'col-num', String(Number(item.stock_total) || 0)));
+        tr.appendChild(el('td', 'col-num', String(Number(item.reserved_peak) || 0)));
 
         const availableTd = document.createElement('td');
+        availableTd.className = 'col-num';
         const availableToday = Number(item.available_today) || 0;
         availableTd.appendChild(el(
             'span',

@@ -37,13 +37,13 @@
         <div class="bookings-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
 
         <div class="table-responsive" aria-busy="true">
-            <table>
+            <table class="data-table">
                 <thead>
                     <tr>
                         <th>Court</th>
                         <th>Date</th>
                         <th>Time</th>
-                        <th>Amount</th>
+                        <th class="col-num">Amount</th>
                         <th>Payment</th>
                         <th>Status</th>
                         <th>Actions</th>
@@ -75,7 +75,7 @@
                                 &ndash;
                                 {{ \Carbon\Carbon::parse($booking->end_time)->format('g:i A') }}
                             </td>
-                            <td data-label="Total">&#8369;{{ number_format($booking->amount, 2) }}</td>
+                            <td class="col-num" data-label="Total">&#8369;{{ number_format($booking->amount, 2) }}</td>
                             <td class="cell-muted" data-label="Payment">
                                 {{ match ($booking->payment_method) {
                                     'gcash' => 'GCash',

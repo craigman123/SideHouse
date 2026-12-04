@@ -48,8 +48,9 @@
         element.classList.toggle('is-error', isError);
     }
 
-    function cell(row, value) {
+    function cell(row, value, className = '') {
         const element = document.createElement('td');
+        if (className) element.className = className;
         element.textContent = value === null || value === undefined || value === '' ? '—' : String(value);
         row.appendChild(element);
         return element;
@@ -363,11 +364,11 @@
                     badge.className = 'user-ranks-level';
                     badge.textContent = member.skill_level.charAt(0).toUpperCase() + member.skill_level.slice(1);
                     levelCell.appendChild(badge);
-                    cell(row, member.open_plays_played);
-                    cell(row, member.wins);
-                    cell(row, member.losses);
-                    cell(row, member.podiums);
-                    cell(row, member.total_tokens);
+                    cell(row, member.open_plays_played, 'col-num');
+                    cell(row, member.wins, 'col-num');
+                    cell(row, member.losses, 'col-num');
+                    cell(row, member.podiums, 'col-num');
+                    cell(row, member.total_tokens, 'col-num');
                     leaderboardRows.appendChild(row);
                 });
             }
@@ -456,9 +457,9 @@
                     typeBadge.className = 'user-ranks-player-type';
                     typeBadge.textContent = player.type;
                     typeCell.appendChild(typeBadge);
-                    cell(row, player.wins);
-                    cell(row, player.losses);
-                    cell(row, player.tokens);
+                    cell(row, player.wins, 'col-num');
+                    cell(row, player.losses, 'col-num');
+                    cell(row, player.tokens, 'col-num');
                     cell(row, player.adjustments.map((adjustment) => `${adjustment.delta > 0 ? '+' : ''}${adjustment.delta}: ${adjustment.reason}`).join(' | '));
                     standingsRows.appendChild(row);
                 });
@@ -516,8 +517,8 @@
                     const row = document.createElement('tr');
                     cell(row, `${event.date} | ${event.title} | ${event.court_label}`);
                     cell(row, event.placement === null ? '—' : `#${event.placement}`);
-                    cell(row, `${event.wins}-${event.losses}`);
-                    cell(row, event.tokens);
+                    cell(row, `${event.wins}-${event.losses}`, 'col-num');
+                    cell(row, event.tokens, 'col-num');
                     cell(row, event.adjustments.map((adjustment) => `${adjustment.delta > 0 ? '+' : ''}${adjustment.delta}: ${adjustment.reason}`).join(' | '));
                     detailOpenPlayRows.appendChild(row);
                 });

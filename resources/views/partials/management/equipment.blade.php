@@ -70,15 +70,15 @@
         </details>
 
         <div class="equip-table-wrap">
-            <table class="equip-table">
+            <table class="equip-table data-table">
                 <thead>
                     <tr>
                         <th>Item</th>
                         <th>Category</th>
-                        <th>Price</th>
-                        <th>Owned</th>
-                        <th>Reserved (peak)</th>
-                        <th>Available Today</th>
+                        <th class="col-num">Price</th>
+                        <th class="col-num">Owned</th>
+                        <th class="col-num">Reserved (peak)</th>
+                        <th class="col-num">Available Today</th>
                         <th>Actions</th>
                     </tr>
                 </thead>
@@ -88,10 +88,10 @@
                         <tr class="equip-skeleton-row">
                             <td><span class="skeleton"></span></td>
                             <td><span class="skeleton"></span></td>
-                            <td><span class="skeleton"></span></td>
-                            <td><span class="skeleton"></span></td>
-                            <td><span class="skeleton"></span></td>
-                            <td><span class="skeleton"></span></td>
+                            <td class="col-num"><span class="skeleton"></span></td>
+                            <td class="col-num"><span class="skeleton"></span></td>
+                            <td class="col-num"><span class="skeleton"></span></td>
+                            <td class="col-num"><span class="skeleton"></span></td>
                             <td><span class="skeleton"></span></td>
                         </tr>
                     @endfor

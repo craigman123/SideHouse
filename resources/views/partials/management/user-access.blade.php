@@ -75,7 +75,7 @@
             </div>
 
             <div class="user-access-table-wrap" id="userAccessTableWrap" hidden>
-                <table class="user-access-table">
+                <table class="user-access-table data-table">
                     <thead><tr>
                         <th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th>
                         <th scope="col">MFA</th><th scope="col">Last login</th><th scope="col">Promoted by</th><th scope="col"><span class="sr-only">Actions</span></th>

@@ -805,12 +805,15 @@
         nameCell.append(badges);
 
         const winsCell = document.createElement('td');
+        winsCell.className = 'col-num';
         winsCell.dataset.liveWins = '';
         winsCell.textContent = String(player.wins ?? 0);
         const lossesCell = document.createElement('td');
+        lossesCell.className = 'col-num';
         lossesCell.dataset.liveLosses = '';
         lossesCell.textContent = String(player.losses ?? 0);
         const attendanceCell = document.createElement('td');
+        attendanceCell.className = 'col-num';
         const attendanceLabel = document.createElement('label');
         const attendanceEditable = !writeDisabled && result.status === 'draft';
         attendanceLabel.className = 'open-play-results-attendance';
@@ -1011,12 +1014,13 @@
         tableWrap.setAttribute('tabindex', '0');
         tableWrap.setAttribute('aria-label', 'Open-play roster table');
         const table = document.createElement('table');
-        table.className = 'open-play-results-roster-table';
+        table.className = 'open-play-results-roster-table data-table';
         table.setAttribute('aria-label', 'Open-play roster');
         const head = document.createElement('thead');
         const headingRow = document.createElement('tr');
-        ['Rank', 'Name', 'Wins', 'Losses', 'Attendance'].forEach((label) => {
-            headingRow.append(escapeSafeText('th', '', label));
+        ['Rank', 'Name', 'Wins', 'Losses', 'Attendance'].forEach((label, index) => {
+            const heading = escapeSafeText('th', index >= 2 ? 'col-num' : '', label);
+            headingRow.append(heading);
         });
         head.append(headingRow);
         table.append(head);
@@ -1241,10 +1245,13 @@
         const typeCell = document.createElement('td');
         typeCell.textContent = playerTypeLabel(player);
         const winsCell = document.createElement('td');
+        winsCell.className = 'col-num';
         winsCell.textContent = String(Number(player.wins) || 0);
         const lossesCell = document.createElement('td');
+        lossesCell.className = 'col-num';
         lossesCell.textContent = String(Number(player.losses) || 0);
         const tokensCell = document.createElement('td');
+        tokensCell.className = 'col-num';
         tokensCell.textContent = String(Number(player.effective_tokens) || 0);
         row.append(placeCell, playerCell, typeCell, winsCell, lossesCell, tokensCell);
         return row;

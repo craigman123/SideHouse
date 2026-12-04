@@ -236,7 +236,7 @@
     <div class="panel">
         <h2>Upcoming Bookings</h2>
         <div class="table-responsive">
-            <table>
+            <table class="data-table">
                 <thead>
                     <tr>
                         <th>Court</th>
@@ -272,12 +272,12 @@
     <div class="panel">
         <h2>Recent Activity</h2>
         <div class="table-responsive">
-            <table>
+            <table class="data-table">
                 <thead>
                     <tr>
                         <th>Court</th>
                         <th>Date</th>
-                        <th>Amount</th>
+                        <th class="col-num">Amount</th>
                         <th>Status</th>
                     </tr>
                 </thead>
@@ -286,7 +286,7 @@
                         <tr>
                             <td class="cell-name">Court {{ $booking->court_id }}</td>
                             <td>{{ \Carbon\Carbon::parse($booking->date)->format('d M Y') }}</td>
-                            <td>&#8369;{{ number_format($booking->amount, 0) }}</td>
+                            <td class="col-num">&#8369;{{ number_format($booking->amount, 0) }}</td>
                             <td>
                                 <span class="status status-{{ $booking->status }}">
                                     {{ ucfirst($booking->status) }}

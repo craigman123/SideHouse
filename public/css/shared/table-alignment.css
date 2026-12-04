@@ -1,0 +1,9 @@
+.data-table th,
+.data-table td {
+    text-align: left;
+}
+
+.data-table th.col-num,
+.data-table td.col-num {
+    text-align: right;
+}

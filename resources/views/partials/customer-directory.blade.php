@@ -49,7 +49,7 @@
         </div>
 
         <div class="customers-table-wrap">
-            <table class="customers-table">
+            <table class="customers-table data-table">
                 <thead>
                     <tr>
                         <th class="col-rank">#</th>

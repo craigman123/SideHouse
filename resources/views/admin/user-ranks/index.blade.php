@@ -62,17 +62,17 @@
 
             <p class="user-ranks-message" role="status" aria-live="polite" data-leaderboard-message></p>
             <div class="user-ranks-table-wrap" tabindex="0" aria-label="Leaderboard table">
-                <table class="user-ranks-table">
+                <table class="user-ranks-table data-table">
                     <thead>
                         <tr>
                             <th scope="col">Position</th>
                             <th scope="col">Name</th>
                             <th scope="col">Level</th>
-                            <th scope="col">Open plays</th>
-                            <th scope="col">Wins</th>
-                            <th scope="col">Losses</th>
-                            <th scope="col">Podiums</th>
-                            <th scope="col">Total tokens</th>
+                            <th scope="col" class="col-num">Open plays</th>
+                            <th scope="col" class="col-num">Wins</th>
+                            <th scope="col" class="col-num">Losses</th>
+                            <th scope="col" class="col-num">Podiums</th>
+                            <th scope="col" class="col-num">Total tokens</th>
                         </tr>
                     </thead>
                     <tbody data-leaderboard-rows></tbody>
@@ -112,15 +112,15 @@
             </p>
             <div class="user-ranks-event-summary" data-open-play-summary hidden></div>
             <div class="user-ranks-table-wrap" tabindex="0" aria-label="Open play standings table">
-                <table class="user-ranks-table">
+                <table class="user-ranks-table data-table">
                     <thead>
                         <tr>
                             <th scope="col">Placement</th>
                             <th scope="col">Player</th>
                             <th scope="col">Type</th>
-                            <th scope="col">Wins</th>
-                            <th scope="col">Losses</th>
-                            <th scope="col">Tokens</th>
+                            <th scope="col" class="col-num">Wins</th>
+                            <th scope="col" class="col-num">Losses</th>
+                            <th scope="col" class="col-num">Tokens</th>
                             <th scope="col">Adjustments</th>
                         </tr>
                     </thead>
@@ -160,7 +160,7 @@
                 <section>
                     <h3>Level history</h3>
                     <div class="user-ranks-table-wrap" tabindex="0" aria-label="Player level history">
-                        <table class="user-ranks-table">
+                        <table class="user-ranks-table data-table">
                             <thead><tr><th scope="col">Date</th><th scope="col">Change</th><th scope="col">Reason</th></tr></thead>
                             <tbody data-player-level-rows></tbody>
                         </table>
@@ -174,8 +174,8 @@
                 <section>
                     <h3>Open plays and adjustments</h3>
                     <div class="user-ranks-table-wrap" tabindex="0" aria-label="Player open play history">
-                        <table class="user-ranks-table">
-                            <thead><tr><th scope="col">Open play</th><th scope="col">Placement</th><th scope="col">W-L</th><th scope="col">Tokens</th><th scope="col">Adjustments</th></tr></thead>
+                        <table class="user-ranks-table data-table">
+                            <thead><tr><th scope="col">Open play</th><th scope="col">Placement</th><th scope="col" class="col-num">W-L</th><th scope="col" class="col-num">Tokens</th><th scope="col">Adjustments</th></tr></thead>
                             <tbody data-player-open-play-rows></tbody>
                         </table>
                     </div>
