@@ -36,6 +36,8 @@ class MembershipPlanController extends Controller
             'admin.memberships.giveaway',
             'admin.memberships.giveaway.suggestions',
             'admin.memberships.giveaway.list',
+            'admin.memberships.giveaway.multi.preview',
+            'admin.memberships.giveaway.multi',
             'css/shared/dashboard-base.css'
         );
     }
@@ -54,6 +56,8 @@ class MembershipPlanController extends Controller
             'owner.memberships.giveaway',
             'owner.memberships.giveaway.suggestions',
             'owner.memberships.giveaway.list',
+            'owner.memberships.giveaway.multi.preview',
+            'owner.memberships.giveaway.multi',
             'css/owner/owner-base.css'
         );
     }
@@ -124,6 +128,8 @@ class MembershipPlanController extends Controller
         string $giveawayRoute,
         string $giveawaySuggestionsRoute,
         string $giveawayListRoute,
+        string $multiGiveawayPreviewRoute,
+        string $multiGiveawayRoute,
         string $membershipModalStylesheet
     ): View {
         $membershipPlans = $this->membershipPlans();
@@ -140,6 +146,8 @@ class MembershipPlanController extends Controller
             'membershipGiveawayRoute' => $giveawayRoute,
             'membershipGiveawaySuggestionsRoute' => $giveawaySuggestionsRoute,
             'membershipGiveawayListRoute' => $giveawayListRoute,
+            'membershipMultiGiveawayPreviewRoute' => $multiGiveawayPreviewRoute,
+            'membershipMultiGiveawayRoute' => $multiGiveawayRoute,
             'membershipModalStylesheet' => $membershipModalStylesheet,
             'membershipPlans' => $membershipPlans,
             'editingPlan' => $membershipPlans->firstWhere('id', old('editing_plan_id')),

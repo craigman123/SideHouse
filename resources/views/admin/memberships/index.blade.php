@@ -27,6 +27,7 @@
 @section('content')
     <section class="memberships-page" aria-label="Memberships">
         <div id="flash-data" data-success="{{ session('success') }}"></div>
+        <div class="memberships-giveaway-mode-backdrop" id="membershipGiveawayModeBackdrop" aria-hidden="true" hidden></div>
 
         <header class="memberships-header">
             <p class="memberships-header-description">
@@ -40,6 +41,15 @@
                 <button type="button" class="memberships-button memberships-button-primary" id="openMembershipModal" aria-haspopup="dialog" aria-controls="membershipModal">
                     Add membership
                 </button>
+                <button
+                    type="button"
+                    class="memberships-button memberships-button-secondary memberships-giveaway-mode-toggle"
+                    id="membershipGiveawayModeToggle"
+                    aria-pressed="false"
+                    aria-controls="membershipsPlanGrid"
+                    data-giveaway-suggestions-url="{{ route($membershipGiveawaySuggestionsRoute) }}"
+                    @disabled($membershipPlans->isEmpty())
+                >Giveaway Coupons</button>
                 <button
                     type="button"
                     class="memberships-button memberships-button-secondary memberships-filter-toggle"
@@ -101,7 +111,18 @@
                 No plans match these filters.
                 <button type="button" class="memberships-button memberships-button-secondary" id="membershipNoMatchesClear">Clear</button>
             </p>
-            <div class="memberships-grid">
+            <p class="memberships-empty memberships-no-give-plans" id="membershipNoGivePlans" hidden>
+                No plans available to give.
+                <button type="button" class="memberships-button memberships-button-secondary" id="membershipNoGivePlansCancel">Cancel</button>
+            </p>
+            <div class="memberships-giveaway-mode-panel" id="membershipGiveawayModePanel" role="region" aria-label="Giveaway mode controls" hidden>
+                <p class="memberships-giveaway-mode-count" id="membershipGiveawayModeCount" role="status" aria-live="polite">0 plans selected</p>
+                <div class="memberships-giveaway-mode-actions">
+                    <button type="button" class="memberships-button memberships-button-secondary" id="membershipGiveawayModeCancel">Cancel</button>
+                    <button type="button" class="memberships-button memberships-button-primary" id="membershipGiveawayModeConfirm" aria-haspopup="dialog" aria-controls="membershipGiveawayModal" disabled>Give selected</button>
+                </div>
+            </div>
+            <div class="memberships-grid" id="membershipsPlanGrid">
                 @foreach ($membershipPlans as $membershipPlan)
                     @php
                         $currentMembersCount = (int) $membershipPlan->current_members_count;
@@ -343,8 +364,14 @@
                 <form
                     id="membershipGiveawayForm"
                     data-list-url="{{ route($membershipGiveawayListRoute) }}"
+                    data-multi-preview-url="{{ route($membershipMultiGiveawayPreviewRoute) }}"
+                    data-multi-give-url="{{ route($membershipMultiGiveawayRoute) }}"
                 >
                     @csrf
+                    <section class="memberships-giveaway-selected-plans" id="membershipGiveawaySelectedPlanList" aria-labelledby="membershipGiveawaySelectedPlanHeading" hidden>
+                        <h3 id="membershipGiveawaySelectedPlanHeading">Selected plans</h3>
+                        <ul id="membershipGiveawaySelectedPlans"></ul>
+                    </section>
                     <div class="memberships-form-grid" data-giveaway-inputs>
                         <div class="memberships-field">
                             <div class="memberships-giveaway-recipient-heading">
@@ -420,6 +447,7 @@
                     <section class="memberships-giveaway-confirmation" id="membershipGiveawayConfirmation" aria-live="polite" hidden>
                         <p id="membershipGiveawaySummary"></p>
                         <p id="membershipGiveawayPreflight" class="memberships-field-hint"></p>
+                        <ul class="memberships-giveaway-review-pairs" id="membershipGiveawayReviewPairs" aria-label="Giveaway recipients" hidden></ul>
                     </section>
                     <p class="memberships-giveaway-result" id="membershipGiveawayResult" role="status" aria-live="polite" hidden></p>
 
