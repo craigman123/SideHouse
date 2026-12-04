@@ -1,0 +1,157 @@
+html.admin-layout-shell .overview-metrics {
+    display: grid;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    gap: var(--s4);
+    margin-top: var(--s5);
+}
+
+html.admin-layout-shell .overview-metrics-header,
+html.admin-layout-shell .overview-metrics-session {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s3);
+}
+
+html.admin-layout-shell .overview-metrics-header h2,
+html.admin-layout-shell .overview-metrics-sessions h3 {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--font-size-h3);
+    font-weight: var(--font-weight-h3);
+}
+
+html.admin-layout-shell .overview-metrics-header p,
+html.admin-layout-shell .overview-metrics-session p,
+html.admin-layout-shell .overview-metrics-empty {
+    margin: var(--s1) 0 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-body);
+}
+
+html.admin-layout-shell .overview-metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+    gap: var(--s3);
+    min-width: 0;
+}
+
+html.admin-layout-shell .overview-metric-card,
+html.admin-layout-shell .overview-metrics-sessions {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    padding: var(--s4);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow-card);
+}
+
+html.admin-layout-shell .overview-metric-card {
+    overflow-wrap: anywhere;
+}
+
+html.admin-layout-shell .overview-metric-card h3 {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-small);
+    line-height: var(--line-height-body);
+}
+
+html.admin-layout-shell .overview-metric-card p {
+    margin: var(--s2) 0 0;
+    color: var(--brand);
+    font-size: var(--font-size-h3);
+    font-weight: 700;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+html.admin-layout-shell .overview-metric-card span {
+    display: block;
+    margin-top: var(--s1);
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-body);
+}
+
+html.admin-layout-shell .overview-metrics-sessions {
+    display: grid;
+    gap: var(--s3);
+}
+
+html.admin-layout-shell .overview-metrics-session-list {
+    display: grid;
+    gap: var(--s2);
+    min-width: 0;
+}
+
+html.admin-layout-shell .overview-metrics-session {
+    padding: var(--s3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+}
+
+html.admin-layout-shell .overview-metrics-session-copy {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+html.admin-layout-shell .overview-metrics-session h4 {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--font-size-body);
+    font-weight: var(--font-weight-h3);
+}
+
+html.admin-layout-shell .overview-metrics-session .overview-metrics-joining {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    min-height: 32px;
+    margin: 0;
+    padding: 0 var(--s3);
+    border: 1px solid var(--brand);
+    border-radius: var(--r-pill);
+    color: var(--text);
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-button);
+    white-space: nowrap;
+}
+
+html.admin-layout-shell .overview-metrics-error {
+    margin: 0;
+    color: var(--danger);
+    font-size: var(--font-size-small);
+}
+
+html.admin-layout-shell .overview-metrics-error .btn-secondary {
+    min-height: 36px;
+    margin-left: var(--s2);
+}
+
+@media (max-width: 600px) {
+    html.admin-layout-shell .overview-metrics-session {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    html.admin-layout-shell .overview-metrics-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 380px) {
+    html.admin-layout-shell .overview-metrics-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

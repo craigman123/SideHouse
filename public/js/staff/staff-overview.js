@@ -106,8 +106,13 @@
 
             const players = element('div', 'staff-open-play-players');
             const participantNames = Array.isArray(session.participants) ? session.participants.slice(0, 3) : [];
-            const participantCount = Math.max(0, Number(session.participant_count || 0));
-            players.append(element('p', 'staff-open-play-player-count', `${participantCount} players joined`));
+            const metricSession = current.metrics?.open_play_sessions?.find((item) => String(item.id) === String(session.id));
+            const participantCount = Math.max(0, Number(metricSession?.joining_count ?? session.participant_count ?? 0));
+            const maxPlayers = metricSession?.max_players;
+            const joiningLabel = maxPlayers === null || maxPlayers === undefined
+                ? `${participantCount} joining`
+                : `${participantCount} / ${Number(maxPlayers)} joining`;
+            players.append(element('p', 'staff-open-play-player-count', joiningLabel));
             if (participantNames.length > 0) {
                 const names = element('div', 'staff-open-play-player-names');
                 participantNames.forEach((name) => names.append(element('span', 'staff-open-play-player-name', name || 'Player')));
@@ -127,12 +132,42 @@
         current = data;
         bookingCount.textContent = Number(data.booking_count || 0).toLocaleString();
         courtCount.textContent = Number(data.court_count || 0).toLocaleString();
-        renderRows(courts, data.courts, 'No courts are configured yet.', (court) => buildRow(court.name, court.status, ''));
-        renderRows(upcoming, data.upcoming, 'No upcoming bookings today.', (booking) =>
-            buildRow(booking.customer, booking.time, [booking.court, booking.status].filter(Boolean).join(' · ')));
+        const courtMetrics = new Map((data.metrics?.courts_now || []).map((court) => [String(court.court_id), court]));
+        renderRows(courts, data.courts, 'No courts are configured yet.', (court) => {
+            const metrics = courtMetrics.get(String(court.court_id));
+            const details = [];
+            if (metrics) {
+                const bookingCount = Number(metrics.booking_count || 0);
+                const pendingCount = Number(metrics.pending_count || 0);
+                details.push(`${bookingCount} ${bookingCount === 1 ? 'booking' : 'bookings'}`);
+                if (pendingCount > 0) details.push(`${pendingCount} pending`);
+                if (metrics.open_play_active && metrics.open_play_player_count !== null) {
+                    details.push(`${Number(metrics.open_play_player_count || 0)} open-play players`);
+                }
+            }
+            return buildRow(court.name, court.status, details.join(' · '));
+        });
+
+        const upcomingRows = [
+            ...(Array.isArray(data.upcoming) ? data.upcoming.map((booking) => ({ type: 'booking', ...booking })) : []),
+            ...(data.metrics?.open_play_sessions || [])
+                .filter((session) => session.status !== 'active')
+                .map((session) => ({ type: 'open_play', ...session })),
+        ].sort((left, right) => Date.parse(left.starts_at || '') - Date.parse(right.starts_at || ''));
+        renderRows(upcoming, upcomingRows, 'No upcoming bookings or open play.', (item) => {
+            if (item.type === 'open_play') {
+                const count = Math.max(0, Number(item.joining_count || 0));
+                const joining = item.max_players === null
+                    ? `${count} joining`
+                    : `${count} / ${Number(item.max_players)} joining`;
+                return buildRow(item.title || 'Open play', `${item.date_label || item.date} · ${item.time}`, [item.court, joining].filter(Boolean).join(' · '));
+            }
+            return buildRow(item.customer, item.time, [item.court, item.status].filter(Boolean).join(' · '));
+        });
         renderOpenPlay(data.open_play);
         renderRows(equipmentPrep, data.equipment_prep, 'No equipment is reserved for today.', (item) =>
             buildRow(item.name, `${Number(item.quantity || 0)} reserved`, 'Prepare for today’s bookings'));
+        window.SideHouseOverviewMetrics?.render(data.metrics);
         sync.textContent = 'Updated just now';
         sync.classList.remove('is-paused');
         error.hidden = true;

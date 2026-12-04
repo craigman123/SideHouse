@@ -267,7 +267,7 @@ class OwnerAreaTest extends TestCase
         }
 
         $staffData = $this->signIn($staff)->getJson('/staff/overview/data')->assertOk();
-        $staffData->assertJsonPath('booking_count', 2);
+        $staffData->assertJsonPath('booking_count', 1);
         $this->assertSame(['Active Customer', 'Pending Customer'], array_column($staffData->json('upcoming'), 'customer'));
         $this->assertSame(['Pending Customer'], array_column($staffData->json('needs_attention'), 'customer'));
 

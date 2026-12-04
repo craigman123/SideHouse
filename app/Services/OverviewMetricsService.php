@@ -81,6 +81,7 @@ class OverviewMetricsService
                 'date' => $session['start']->toDateString(),
                 'date_label' => $session['start']->format('l, F j, Y'),
                 'time' => $session['start']->format('g:i A').' – '.$session['end']->format('g:i A'),
+                'starts_at' => $session['start']->toIso8601String(),
                 'court' => $session['block']->court?->name
                     ?? ($session['block']->court_id === null ? 'All courts' : 'Court '.$session['block']->court_id),
                 'status' => $session['active'] ? 'active' : ($session['start']->isToday() ? 'upcoming' : 'soon'),
