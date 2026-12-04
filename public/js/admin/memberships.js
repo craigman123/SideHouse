@@ -8,8 +8,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const cancelButton = document.getElementById('cancelMembershipModal');
     const detailsCloseButton = document.getElementById('membershipDetailsClose');
     const detailsEditButton = document.getElementById('membershipDetailsEdit');
+    const detailsDeleteButton = document.getElementById('membershipDetailsDelete');
     const detailsReactivateButton = document.getElementById('membershipDetailsReactivate');
     const detailsDeactivateForm = document.getElementById('membershipDetailsDeactivateForm');
+    const detailsDeleteForm = document.getElementById('membershipDetailsDeleteForm');
+    const deactivateConfirmModal = document.getElementById('membershipDeactivateConfirmModal');
+    const deleteConfirmModal = document.getElementById('membershipDeleteConfirmModal');
+    const deactivateConfirmCancel = document.getElementById('membershipDeactivateConfirmCancel');
+    const deactivateConfirmAction = document.getElementById('membershipDeactivateConfirmAction');
+    const deleteConfirmCancel = document.getElementById('membershipDeleteConfirmCancel');
+    const deleteConfirmAction = document.getElementById('membershipDeleteConfirmAction');
+    const deleteConfirmError = document.getElementById('membershipDeleteConfirmError');
     const summaryCloseButton = document.getElementById('membershipSummaryClose');
     const backButton = document.getElementById('backToMembershipForm');
     const previewButton = document.getElementById('previewMembershipButton');
@@ -83,9 +92,12 @@ document.addEventListener('DOMContentLoaded', () => {
             .map((element) => [element.name, element])
     );
     let activeModal = null;
+    let activeConfirmationModal = null;
+    let confirmationReturnFocus = null;
     let returnFocus = openButton;
     let previousBodyOverflow = '';
     let allowStoreSubmit = false;
+    let allowDeactivateSubmit = false;
     let originalPlan = null;
     let originalPlanHasMembers = form.dataset.initialHasMembers === 'true';
     let activePlanTrigger = null;
@@ -352,11 +364,87 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function closeDetailsModal() {
-        if (activeModal !== detailsModal) return;
+        if (activeModal !== detailsModal || activeConfirmationModal) return;
         setModalVisible(detailsModal, false);
         activeModal = null;
         document.body.style.overflow = previousBodyOverflow;
         if (returnFocus instanceof HTMLElement && returnFocus.isConnected) returnFocus.focus();
+    }
+
+    function openPlanConfirmation(target, focusTarget) {
+        if (!target) return;
+        if (activeConfirmationModal) closePlanConfirmation();
+        confirmationReturnFocus = focusTarget || document.activeElement;
+        activeConfirmationModal = target;
+        if (activeModal) activeModal.setAttribute('aria-hidden', 'true');
+        setModalVisible(target, true);
+        target.querySelector('[data-plan-confirm-cancel]')?.focus();
+    }
+
+    function closePlanConfirmation(restoreFocus = true) {
+        if (!activeConfirmationModal) return;
+
+        const closedModal = activeConfirmationModal;
+        setModalVisible(closedModal, false);
+        activeConfirmationModal = null;
+        if (activeModal) activeModal.setAttribute('aria-hidden', 'false');
+
+        if (
+            restoreFocus
+            && confirmationReturnFocus instanceof HTMLElement
+            && confirmationReturnFocus.isConnected
+        ) {
+            confirmationReturnFocus.focus();
+        }
+        confirmationReturnFocus = null;
+    }
+
+    async function deleteMembershipPlan() {
+        if (!detailsDeleteForm || !deleteConfirmError || !deleteConfirmAction) return;
+
+        deleteConfirmError.hidden = true;
+        deleteConfirmError.textContent = '';
+        deleteConfirmAction.disabled = true;
+
+        try {
+            const csrfToken = detailsDeleteForm.querySelector('input[name="_token"]')?.value || '';
+            const response = await fetch(detailsDeleteForm.action, {
+                method: 'DELETE',
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                },
+            });
+
+            let data;
+            try {
+                data = await response.json();
+            } catch {
+                throw new Error('Unable to delete the plan. Refresh the page and try again.');
+            }
+
+            if (!response.ok) {
+                throw new Error(
+                    data && typeof data.message === 'string'
+                        ? data.message
+                        : 'Unable to delete the plan. Refresh the page and try again.'
+                );
+            }
+
+            closePlanConfirmation(false);
+            setModalVisible(detailsModal, false);
+            activeModal = null;
+            document.body.style.overflow = previousBodyOverflow;
+            window.location.reload();
+        } catch (error) {
+            deleteConfirmError.textContent = error instanceof Error
+                ? error.message
+                : 'Unable to delete the plan. Refresh the page and try again.';
+            deleteConfirmError.hidden = false;
+        } finally {
+            deleteConfirmAction.disabled = false;
+        }
     }
 
     function giveawayEmailInputs() {
@@ -1252,7 +1340,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         detailsEditButton.textContent = data.type ? 'Edit' : 'Set type';
         detailsDeactivateForm.action = trigger.dataset.deactivateUrl;
-        detailsDeactivateForm.dataset.planName = data.title || 'this plan';
+        detailsDeleteForm.action = trigger.dataset.deleteUrl;
+        document.getElementById('membershipDeactivateConfirmName').textContent = data.title || '';
+        document.getElementById('membershipDeleteConfirmName').textContent = data.title || '';
+        deleteConfirmError.hidden = true;
+        deleteConfirmError.textContent = '';
         detailsDeactivateForm.hidden = data.status === 'inactive';
         detailsReactivateButton.hidden = data.status !== 'inactive';
         activePlanTrigger = trigger;
@@ -1429,10 +1521,16 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.querySelectorAll('.membership-deactivate-form').forEach((deactivateForm) => {
         deactivateForm.addEventListener('submit', (event) => {
-            const planName = deactivateForm.dataset.planName || 'this plan';
-            if (!window.confirm(`Deactivate "${planName}"? Existing member records will be kept.`)) {
-                event.preventDefault();
+            if (allowDeactivateSubmit) {
+                allowDeactivateSubmit = false;
+                return;
             }
+
+            event.preventDefault();
+            openPlanConfirmation(
+                deactivateConfirmModal,
+                deactivateForm.querySelector('button[type="submit"]')
+            );
         });
     });
     closeButton?.addEventListener('click', closeFormModal);
@@ -1441,8 +1539,26 @@ document.addEventListener('DOMContentLoaded', () => {
     detailsEditButton?.addEventListener('click', () => {
         if (activePlanTrigger) openEditForm(activePlanTrigger);
     });
+    detailsDeleteButton?.addEventListener('click', () => {
+        if (activePlanTrigger) openPlanConfirmation(deleteConfirmModal, detailsDeleteButton);
+    });
     detailsReactivateButton?.addEventListener('click', () => {
         if (activePlanTrigger) openEditForm(activePlanTrigger, 'active');
+    });
+    deactivateConfirmCancel?.addEventListener('click', () => closePlanConfirmation());
+    deactivateConfirmAction?.addEventListener('click', () => {
+        closePlanConfirmation(false);
+        if (typeof detailsDeactivateForm.requestSubmit === 'function') {
+            allowDeactivateSubmit = true;
+            detailsDeactivateForm.requestSubmit();
+        } else {
+            detailsDeactivateForm.submit();
+        }
+    });
+    deleteConfirmCancel?.addEventListener('click', () => closePlanConfirmation());
+    detailsDeleteForm?.addEventListener('submit', (event) => {
+        event.preventDefault();
+        void deleteMembershipPlan();
     });
     summaryCloseButton?.addEventListener('click', returnToForm);
     backButton?.addEventListener('click', returnToForm);
@@ -1489,6 +1605,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.addEventListener('keydown', (event) => {
+        if (activeConfirmationModal && event.key === 'Escape') {
+            event.preventDefault();
+            closePlanConfirmation();
+            return;
+        }
+
         if (!activeModal) return;
 
         if (event.key === 'Escape') {
@@ -1502,10 +1624,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (event.key !== 'Tab') return;
-        const focusable = focusableElements(activeModal);
+        const modalToTrap = activeConfirmationModal || activeModal;
+        const focusable = focusableElements(modalToTrap);
         if (!focusable.length) {
             event.preventDefault();
-            activeModal.focus();
+            modalToTrap.focus();
             return;
         }
 

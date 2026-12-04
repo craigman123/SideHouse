@@ -830,6 +830,53 @@ html.owner-layout-shell .modal-overlay.memberships-modal {
     z-index: 1400;
 }
 
+html.admin-layout-shell .modal-overlay.membership-plan-confirm-modal,
+html.owner-layout-shell .modal-overlay.membership-plan-confirm-modal {
+    z-index: 1420;
+}
+
+.membership-plan-confirm-box {
+    width: min(100%, 520px);
+    max-width: 520px;
+}
+
+.membership-plan-confirm-name {
+    margin: 0 0 var(--s2);
+    color: var(--text);
+    font-weight: var(--font-weight-button);
+    overflow-wrap: anywhere;
+}
+
+.membership-plan-confirm-description {
+    margin: 0;
+    color: var(--text-muted);
+    line-height: var(--line-height-body);
+}
+
+.membership-plan-confirm-error {
+    margin: var(--s3) 0 0;
+    color: var(--danger);
+    line-height: var(--line-height-body);
+}
+
+.membership-plan-confirm-error[hidden] {
+    display: none;
+}
+
+.membership-plan-confirm-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: var(--s2);
+    margin-top: var(--s5);
+}
+
+.membership-plan-confirm-delete-form {
+    display: flex;
+    margin: 0;
+}
+
 .memberships-giveaway-box [hidden] {
     display: none !important;
 }
