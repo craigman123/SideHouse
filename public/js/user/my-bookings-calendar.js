@@ -32,9 +32,25 @@
     const detailsContent = document.getElementById('bookingDetailsContent');
     const detailsQr = document.getElementById('bookingDetailsQr');
     const detailsQrPlaceholder = document.getElementById('bookingDetailsQrPlaceholder');
+    const detailsActions = document.getElementById('bookingDetailsActions');
+    const actionModal = document.getElementById('bookingActionModal');
+    const actionDialog = actionModal?.querySelector('.booking-action-modal');
+    const actionModalTitle = document.getElementById('bookingActionModalTitle');
+    const actionModalMessage = document.getElementById('bookingActionModalMessage');
+    const actionModalError = document.getElementById('bookingActionModalError');
+    const actionModalClose = document.getElementById('bookingActionModalClose');
+    const actionModalCancel = document.getElementById('bookingActionModalCancel');
+    const actionModalConfirm = document.getElementById('bookingActionModalConfirm');
     let detailsRequest = null;
     let loadedBookingId = null;
     let detailsOpener = null;
+    let activeDetails = null;
+    let moveBooking = null;
+    let moveHint = '';
+    let interactionBusy = false;
+    let interactionLabel = '';
+    let actionModalState = null;
+    let modalOpener = null;
 
     const pad = (value) => String(value).padStart(2, '0');
     const toDateValue = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -81,6 +97,13 @@
             ? String(value || '')
             : date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
     };
+    const isUpcomingBooking = (details) => {
+        const status = String(details.status || '').toLowerCase();
+        if (!['pending', 'paid', 'confirmed'].includes(status)) return false;
+        const date = String(details.date || '').slice(0, 10);
+        const start = toMinutes(details.start_time);
+        return date > today || (date === today && start > venueNowMinutes);
+    };
     const setDetailsState = (state) => {
         if (!detailsPanel) return;
         detailsLoading.hidden = state !== 'loading';
@@ -89,6 +112,7 @@
         detailsPanel.setAttribute('aria-busy', String(state === 'loading'));
     };
     const fillDetails = (details) => {
+        activeDetails = details;
         const values = {
             bookingDetailsCode: details.booking_code,
             bookingDetailsCourt: details.court,
@@ -116,6 +140,7 @@
         const safeStatus = String(details.status || 'unknown').replace(/[^a-z0-9_-]/gi, '');
         status.textContent = String(details.status || 'Unknown');
         status.className = `booking-details-status status-${safeStatus}`;
+        renderDetailsActions(details);
 
         detailsQr.hidden = true;
         detailsQr.removeAttribute('src');
@@ -139,20 +164,25 @@
         detailsQr.src = qrSource;
     };
     const closeDetails = () => {
-        if (!detailsOverlay || detailsOverlay.hidden) return;
+        if (!detailsOverlay || detailsOverlay.hidden || interactionBusy || (actionModal && !actionModal.hidden)) return;
         detailsRequest?.controller.abort();
         detailsRequest = null;
         loadedBookingId = null;
+        activeDetails = null;
+        exitMoveMode();
         detailsOverlay.hidden = true;
         document.body.classList.remove('booking-details-open');
         setDetailsState('loading');
         if (detailsOpener?.isConnected) detailsOpener.focus();
         detailsOpener = null;
     };
-    const openDetails = async (bookingId, opener) => {
-        if (!detailsOverlay || !detailsPanel || !bookingId) return;
+    const openDetails = async (bookingId, opener, allowWhileBusy = false) => {
+        if (!detailsOverlay || !detailsPanel || !bookingId
+            || (interactionBusy && !allowWhileBusy)
+            || (actionModal && !actionModal.hidden)) return;
         const id = String(bookingId);
         if (detailsRequest?.id === id || (loadedBookingId === id && !detailsOverlay.hidden)) return;
+        if (moveBooking && String(moveBooking.id) !== id) exitMoveMode();
         detailsRequest?.controller.abort();
         detailsRequest = null;
         loadedBookingId = null;
@@ -181,11 +211,13 @@
             }
             if (!response.ok) throw new Error('Booking details request failed.');
             if (detailsRequest !== request) return;
-            fillDetails(details);
+            fillDetails({ ...details, id });
             loadedBookingId = id;
             setDetailsState('content');
         } catch (error) {
             if (error.name === 'AbortError' || detailsRequest !== request) return;
+            activeDetails = null;
+            detailsActions?.replaceChildren();
             setDetailsState('error');
         } finally {
             if (detailsRequest === request) detailsRequest = null;
@@ -210,6 +242,248 @@
         if (className) element.className = className;
         if (text !== undefined) element.textContent = text;
         return element;
+    };
+
+    const showToast = (message, type = 'success') => {
+        if (typeof window.showToast === 'function') {
+            window.showToast(message, type);
+            return;
+        }
+
+        const container = document.getElementById('toastContainer');
+        if (!container) return;
+        const toast = make('div', `booking-calendar-toast${type === 'error' ? ' is-error' : ''}`, message);
+        toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+        container.append(toast);
+        window.setTimeout(() => toast.remove(), 4500);
+    };
+
+    const renderDetailsActions = (details) => {
+        if (!detailsActions) return;
+        detailsActions.replaceChildren();
+        if (!isUpcomingBooking(details)) return;
+
+        const controls = make('div', 'booking-action-controls');
+        const addButton = (label, className, handler) => {
+            const button = make('button', `booking-action-button ${className}`, label);
+            button.type = 'button';
+            button.disabled = interactionBusy || (actionModal && !actionModal.hidden);
+            button.addEventListener('click', handler);
+            controls.append(button);
+        };
+
+        if (moveBooking && String(moveBooking.id) === String(details.id)) {
+            const instruction = make(
+                'p',
+                moveHint ? 'booking-action-error' : 'booking-action-hint',
+                moveHint || 'Choose a start time in the calendar to move this booking.'
+            );
+            instruction.setAttribute('aria-live', 'polite');
+            detailsActions.append(instruction);
+            if (interactionBusy) {
+                const loading = make('p', 'booking-action-hint', interactionLabel || 'Please wait…');
+                loading.setAttribute('aria-live', 'polite');
+                detailsActions.append(loading);
+            }
+            addButton('Cancel move', 'booking-action-button-secondary', exitMoveMode);
+            detailsActions.append(controls);
+            return;
+        }
+
+        if (interactionBusy) {
+            const loading = make('p', 'booking-action-hint', interactionLabel || 'Please wait…');
+            loading.setAttribute('aria-live', 'polite');
+            detailsActions.append(loading);
+        }
+        addButton('Reschedule', 'booking-action-button-primary', () => enterMoveMode(details));
+        addButton('Cancel', 'booking-action-button-danger', () => startCancellation(details));
+        detailsActions.append(controls);
+    };
+
+    const setInteractionBusy = (busy, label = '') => {
+        interactionBusy = busy;
+        interactionLabel = busy ? label : '';
+        const pageControlsDisabled = busy || Boolean(actionModal && !actionModal.hidden);
+        if (detailsClose) detailsClose.disabled = pageControlsDisabled;
+        root.querySelectorAll('[data-bookings-view], [data-calendar-view], [data-calendar-nav]')
+            .forEach((button) => { button.disabled = pageControlsDisabled; });
+        monthInput.disabled = pageControlsDisabled;
+        weekInput.disabled = pageControlsDisabled;
+        if (activeDetails) renderDetailsActions(activeDetails);
+        actionDialog?.setAttribute('aria-busy', String(busy));
+        if (actionModalClose) actionModalClose.disabled = busy;
+        if (actionModalCancel) actionModalCancel.disabled = busy;
+        if (actionModalConfirm) {
+            actionModalConfirm.disabled = busy;
+            actionModalConfirm.textContent = busy
+                ? (actionModalState?.busyText || 'Please wait…')
+                : (actionModalState?.confirmText || 'Confirm');
+        }
+    };
+
+    const setMoveHint = (message, isError = false) => {
+        moveHint = isError ? message : '';
+        if (activeDetails) renderDetailsActions(activeDetails);
+    };
+
+    const exitMoveMode = (force = false) => {
+        if (interactionBusy && !force) return;
+        moveBooking = null;
+        moveHint = '';
+        calendarView.classList.remove('is-move-mode');
+        renderCalendar();
+        if (activeDetails) renderDetailsActions(activeDetails);
+    };
+
+    const enterMoveMode = (details) => {
+        if (interactionBusy) return;
+        moveBooking = details;
+        moveHint = '';
+        calendarView.classList.add('is-move-mode');
+        renderDetailsActions(details);
+        renderCalendar();
+    };
+
+    const showActionModal = (state) => {
+        if (!actionModal) return;
+        actionModalState = state;
+        modalOpener = document.activeElement;
+        actionModalTitle.textContent = state.title;
+        actionModalMessage.textContent = state.message;
+        actionModalError.hidden = true;
+        actionModalError.textContent = '';
+        actionModalConfirm.textContent = state.confirmText;
+        actionModal.hidden = false;
+        setInteractionBusy(false);
+        actionModalConfirm.focus();
+    };
+
+    const closeActionModal = (keepMoveMode = false) => {
+        if (!actionModal || actionModal.hidden || interactionBusy) return;
+        const shouldExitMoveMode = actionModalState?.kind === 'reschedule' && !keepMoveMode;
+        actionModal.hidden = true;
+        actionModalState = null;
+        actionModalError.hidden = true;
+        actionModalError.textContent = '';
+        if (shouldExitMoveMode) exitMoveMode();
+        setInteractionBusy(false);
+        if (modalOpener?.isConnected) modalOpener.focus();
+        modalOpener = null;
+    };
+
+    const postJson = async (dataKey, bookingId, payload) => {
+        const template = detailsOverlay.dataset[dataKey];
+        const url = template.replace(':id', encodeURIComponent(String(bookingId)));
+        const csrfToken = detailsOverlay.dataset.csrfToken
+            || document.querySelector('meta[name="csrf-token"]')?.content
+            || '';
+        const headers = {
+            Accept: 'application/json',
+            'X-CSRF-TOKEN': csrfToken,
+        };
+        const options = {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers,
+        };
+        if (payload !== null) {
+            headers['Content-Type'] = 'application/json';
+            options.body = JSON.stringify(payload);
+        }
+
+        const response = await fetch(url, options);
+        let responseData;
+        try {
+            responseData = await response.json();
+        } catch {
+            throw new Error('The server response was not valid JSON.');
+        }
+        if (!response.ok) {
+            const error = new Error(responseData.message || 'The request could not be completed.');
+            error.code = String(responseData.code || '');
+            error.status = response.status;
+            throw error;
+        }
+        return responseData;
+    };
+
+    const updateCreditBalance = (data) => {
+        const given = Number(data.given_balance) || 0;
+        const reserved = Number(data.reserved_balance) || 0;
+        const total = given + reserved;
+        const formatted = formatCurrency(total);
+        document.querySelectorAll([
+            '[data-credit-balance-value]',
+            '[data-credit-balance]',
+            '#userCreditBalance',
+            '#creditBalance',
+            '#user-credit-balance',
+            '#credit-balance',
+        ].join(',')).forEach((element) => {
+            element.textContent = formatted;
+        });
+        window.dispatchEvent(new CustomEvent('sidehouse:credit-balance-updated', {
+            detail: {
+                given_balance: given,
+                reserved_balance: reserved,
+                balance: total,
+            },
+        }));
+    };
+
+    const formatListDate = (value) => {
+        const dateValue = String(value || '').slice(0, 10);
+        const date = parseDate(dateValue);
+        return Number.isNaN(date.getTime())
+            ? dateValue
+            : date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    };
+    const normalizeClock = (value, fallback) => {
+        const clock = String(value || '').match(/(?:T|\s)(\d{2}:\d{2})/);
+        return clock ? clock[1] : String(value || fallback).slice(0, 5);
+    };
+
+    const updateListRowMoved = (bookingId, target, preview, responseData) => {
+        const row = Array.from(listView.querySelectorAll('[data-booking-id]'))
+            .find((item) => item.dataset.bookingId === String(bookingId));
+        if (!row) return;
+        const updatedBooking = responseData.booking && typeof responseData.booking === 'object'
+            ? responseData.booking
+            : {};
+        const date = String(updatedBooking.date || preview.new_date || target.date).slice(0, 10);
+        const start = normalizeClock(updatedBooking.start_time || preview.new_start_time, target.start_time);
+        const duration = Number(activeDetails?.duration_minutes) || 0;
+        const endAt = toMinutes(start) + duration;
+        const computedEnd = `${pad(Math.floor((endAt % 1440) / 60))}:${pad(endAt % 60)}`;
+        const end = normalizeClock(updatedBooking.end_time || preview.new_end_time, computedEnd);
+        const cells = row.querySelectorAll('td');
+        if (cells[1]) cells[1].textContent = formatListDate(date);
+        if (cells[2]) cells[2].textContent = `${formatClock(start)} – ${formatClock(end)}`;
+        row.dataset.booking = `${cells[0]?.textContent.trim() || 'Court'} · ${formatListDate(date)}, ${formatClock(start)}`;
+    };
+
+    const updateListRowCancelled = (bookingId) => {
+        const row = Array.from(listView.querySelectorAll('[data-booking-id]'))
+            .find((item) => item.dataset.bookingId === String(bookingId));
+        if (!row) return;
+        row.classList.remove('booking-row-confirmed', 'booking-row-paid', 'booking-row-pending');
+        row.classList.add('booking-row-cancelled');
+        const cells = row.querySelectorAll('td');
+        const status = cells[5]?.querySelector('.status');
+        if (status) {
+            status.className = 'status status-cancelled';
+            status.textContent = 'Cancelled';
+        }
+        const actions = cells[6];
+        if (actions) actions.replaceChildren(make('span', 'cell-muted', '—'));
+    };
+
+    const refreshBookingViews = async (bookingId) => {
+        await loadCalendarRange();
+        if (!detailsOverlay.hidden) {
+            loadedBookingId = null;
+            await openDetails(bookingId, detailsOpener, true);
+        }
     };
 
     const setRangeInput = (view) => {
@@ -248,6 +522,7 @@
 
         grid.replaceChildren();
         grid.className = `court-month-grid${isWeek ? ' court-week-grid' : ''}`;
+        grid.classList.toggle('is-move-mode', Boolean(moveBooking));
         grid.style.width = isWeek ? '100%' : `${visibleWidth}px`;
 
         const header = make('div', 'court-month-header');
@@ -311,6 +586,13 @@
             hourLabels.forEach((hour) => {
                 const cell = make('div', 'court-month-hour-cell');
                 cell.style.height = `${rowHeight}px`;
+                if (moveBooking) {
+                    cell.dataset.moveDate = dateValue;
+                    cell.dataset.moveTime = `${pad(hour % 24)}:00`;
+                    cell.setAttribute('role', 'button');
+                    cell.setAttribute('tabindex', '0');
+                    cell.setAttribute('aria-label', `Choose ${formatHour(hour)} on ${date.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`);
+                }
                 column.append(cell);
             });
 
@@ -334,10 +616,21 @@
                     make('span', 'court-month-bar-copy', booking.court),
                     make('span', 'court-month-bar-time', eventTime)
                 );
-                bar.addEventListener('click', () => openDetails(booking.id, bar));
+                bar.addEventListener('click', (event) => {
+                    if (moveBooking) {
+                        event.stopPropagation();
+                        setMoveHint('Choose an empty time cell to move this booking.', true);
+                        return;
+                    }
+                    openDetails(booking.id, bar);
+                });
                 bar.addEventListener('keydown', (event) => {
                     if (event.key === 'Enter' || event.key === ' ' || event.code === 'Space') {
                         event.preventDefault();
+                        if (moveBooking) {
+                            setMoveHint('Choose an empty time cell to move this booking.', true);
+                            return;
+                        }
                         openDetails(booking.id, bar);
                     }
                 });
@@ -349,6 +642,22 @@
         });
         grid.append(body);
     };
+
+    const handleMoveTarget = (event) => {
+        if (!moveBooking || interactionBusy) return;
+        const cell = event.target.closest('.court-month-hour-cell[data-move-date]');
+        if (!cell) return;
+        event.preventDefault();
+        requestMovePreview(cell.dataset.moveDate, cell.dataset.moveTime);
+    };
+
+    grid.addEventListener('click', handleMoveTarget);
+    grid.addEventListener('keydown', (event) => {
+        if ((event.key === 'Enter' || event.key === ' ' || event.code === 'Space')
+            && event.target.matches('.court-month-hour-cell[data-move-date]')) {
+            handleMoveTarget(event);
+        }
+    });
 
     const loadCalendarRange = async () => {
         const range = visibleRange();
@@ -398,9 +707,180 @@
         }
     };
 
+    const invalidMoveCodes = new Set([
+        'insufficient_credit',
+        'conflict',
+        'past_slot',
+        'invalid_slot',
+    ]);
+    const changedBookingCodes = new Set([
+        'booking_not_upcoming',
+        'booking_not_fully_paid',
+        'booking_not_reschedulable',
+    ]);
+
+    const handleMoveError = async (error, bookingId, fromModal) => {
+        if (invalidMoveCodes.has(error.code)) {
+            if (fromModal) closeActionModal(true);
+            setMoveHint("Can't move here", true);
+            return;
+        }
+
+        if (changedBookingCodes.has(error.code)) {
+            if (fromModal) closeActionModal();
+            exitMoveMode();
+            await refreshBookingViews(bookingId);
+            return;
+        }
+
+        if (fromModal) {
+            actionModalError.textContent = 'Could not reschedule this booking. Please try again.';
+            actionModalError.hidden = false;
+            return;
+        }
+
+        setMoveHint('Could not check this time. Please try again.', true);
+        showToast('Could not reschedule this booking. Please try again.', 'error');
+    };
+
+    const finishReschedule = async (bookingId, target, preview, responseData) => {
+        const givenRefund = Number(responseData.refunded_credit) || 0;
+        const reservedRefund = Number(responseData.refunded_reserved_credit) || 0;
+        const totalRefund = givenRefund + reservedRefund;
+
+        if (actionModal && !actionModal.hidden) {
+            setInteractionBusy(false);
+            closeActionModal();
+        } else {
+            exitMoveMode(true);
+        }
+
+        updateListRowMoved(bookingId, target, preview, responseData);
+        updateCreditBalance(responseData);
+        showToast(
+            totalRefund > 0
+                ? `Booking rescheduled. ${formatCurrency(totalRefund)} credit returned.`
+                : (responseData.message || 'Booking rescheduled.'),
+            'success'
+        );
+
+        setInteractionBusy(true, 'Updating booking…');
+        await refreshBookingViews(bookingId);
+        setInteractionBusy(false);
+    };
+
+    const requestMovePreview = async (date, startTime) => {
+        if (!moveBooking || interactionBusy) return;
+        const bookingId = String(moveBooking.id);
+        const target = { date, start_time: startTime };
+        setMoveHint('');
+        setInteractionBusy(true, 'Checking selected time…');
+
+        try {
+            const preview = await postJson('reschedulePreviewUrl', bookingId, target);
+            if (preview.preview === true) {
+                setInteractionBusy(false);
+                showActionModal({
+                    kind: 'reschedule',
+                    bookingId,
+                    target,
+                    preview,
+                    title: 'Confirm reschedule',
+                    message: `Moving this booking costs an additional ${formatCurrency(preview.extra)} because it is a peak time and your paid amount does not cover it. The extra will be taken from your credit.`,
+                    confirmText: 'Confirm move',
+                    busyText: 'Moving…',
+                });
+                return;
+            }
+
+            const responseData = await postJson('rescheduleUrl', bookingId, target);
+            await finishReschedule(bookingId, target, preview, responseData);
+        } catch (error) {
+            setInteractionBusy(false);
+            await handleMoveError(error, bookingId, false);
+        } finally {
+            if (interactionBusy) setInteractionBusy(false);
+        }
+    };
+
+    const startCancellation = async (details) => {
+        if (interactionBusy) return;
+        const bookingId = String(details.id);
+        setInteractionBusy(true, 'Checking refund…');
+        try {
+            const preview = await postJson('cancelPreviewUrl', bookingId, null);
+            const given = Number(preview.refunded_credit) || 0;
+            const reserved = Number(preview.refunded_reserved_credit) || 0;
+            setInteractionBusy(false);
+            showActionModal({
+                kind: 'cancel',
+                bookingId,
+                title: 'Cancel this booking?',
+                message: `This will free the slot. ${formatCurrency(given)} will be returned as given credit and ${formatCurrency(reserved)} as reserved credit.`,
+                confirmText: 'Confirm cancellation',
+                busyText: 'Cancelling…',
+            });
+        } catch (error) {
+            setInteractionBusy(false);
+            showToast('Could not check the cancellation refund. Please try again.', 'error');
+        }
+    };
+
+    const finishCancellation = async (bookingId, responseData) => {
+        const given = Number(responseData.refunded_credit) || 0;
+        const reserved = Number(responseData.refunded_reserved_credit) || 0;
+        setInteractionBusy(false);
+        closeActionModal();
+        exitMoveMode();
+        updateListRowCancelled(bookingId);
+        updateCreditBalance(responseData);
+        showToast(
+            given + reserved > 0
+                ? `${formatCurrency(given)} given credit and ${formatCurrency(reserved)} reserved credit returned.`
+                : (responseData.message || 'Booking cancelled.'),
+            'success'
+        );
+
+        setInteractionBusy(true, 'Updating booking…');
+        await refreshBookingViews(bookingId);
+        setInteractionBusy(false);
+    };
+
+    const confirmActionModal = async () => {
+        if (!actionModalState || interactionBusy) return;
+        const state = actionModalState;
+        actionModalError.hidden = true;
+        actionModalError.textContent = '';
+        setInteractionBusy(true, state.busyText);
+
+        try {
+            if (state.kind === 'reschedule') {
+                const responseData = await postJson('rescheduleUrl', state.bookingId, state.target);
+                await finishReschedule(state.bookingId, state.target, state.preview, responseData);
+                return;
+            }
+
+            if (state.kind === 'cancel') {
+                const responseData = await postJson('cancelUrl', state.bookingId, null);
+                await finishCancellation(state.bookingId, responseData);
+            }
+        } catch (error) {
+            setInteractionBusy(false);
+            if (state.kind === 'reschedule') {
+                await handleMoveError(error, state.bookingId, true);
+                return;
+            }
+            actionModalError.textContent = 'Could not cancel this booking. Please try again.';
+            actionModalError.hidden = false;
+        } finally {
+            if (interactionBusy) setInteractionBusy(false);
+        }
+    };
+
     viewButtons.forEach((button) => {
         button.addEventListener('click', () => {
             const showCalendar = button.dataset.bookingsView === 'table';
+            if (!showCalendar) exitMoveMode();
             viewButtons.forEach((item) => {
                 const active = item === button;
                 item.classList.toggle('is-active', active);
@@ -437,11 +917,26 @@
         });
     });
 
+    actionModalClose?.addEventListener('click', closeActionModal);
+    actionModalCancel?.addEventListener('click', closeActionModal);
+    actionModalConfirm?.addEventListener('click', confirmActionModal);
+    actionModal?.addEventListener('click', (event) => {
+        if (event.target === actionModal) closeActionModal();
+    });
     detailsClose?.addEventListener('click', closeDetails);
     detailsOverlay?.addEventListener('click', (event) => {
         if (event.target === detailsOverlay) closeDetails();
     });
     document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && detailsOverlay && !detailsOverlay.hidden) closeDetails();
+        if (event.key !== 'Escape') return;
+        if (actionModal && !actionModal.hidden) {
+            if (!interactionBusy) closeActionModal();
+            return;
+        }
+        if (moveBooking) {
+            exitMoveMode();
+            return;
+        }
+        if (detailsOverlay && !detailsOverlay.hidden) closeDetails();
     });
 })();

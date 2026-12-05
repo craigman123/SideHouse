@@ -198,7 +198,17 @@
         JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP
     ) !!}</script>
 
-    <div class="booking-details-overlay" id="bookingDetailsOverlay" data-details-url="{{ route('user.bookings.details', ':id') }}" hidden>
+    <div
+        class="booking-details-overlay"
+        id="bookingDetailsOverlay"
+        data-details-url="{{ route('user.bookings.details', ':id') }}"
+        data-cancel-preview-url="{{ route('user.bookings.cancel.preview', ':id') }}"
+        data-cancel-url="{{ route('user.bookings.cancel', ':id') }}"
+        data-reschedule-preview-url="{{ route('user.bookings.reschedule.preview', ':id') }}"
+        data-reschedule-url="{{ route('user.bookings.reschedule', ':id') }}"
+        data-csrf-token="{{ csrf_token() }}"
+        hidden
+    >
         <section class="booking-details-panel" role="dialog" aria-modal="true" aria-labelledby="bookingDetailsTitle" aria-busy="false">
             <header class="booking-details-header">
                 <div>
@@ -242,6 +252,28 @@
                 </div>
 
                 <div class="booking-details-actions" id="bookingDetailsActions" aria-label="Booking actions"></div>
+            </div>
+        </section>
+    </div>
+
+    <div class="booking-action-overlay" id="bookingActionModal" hidden>
+        <section
+            class="booking-action-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bookingActionModalTitle"
+            aria-describedby="bookingActionModalMessage"
+            aria-busy="false"
+        >
+            <header class="booking-action-modal-header">
+                <h2 id="bookingActionModalTitle">Confirm booking action</h2>
+                <button type="button" class="booking-action-modal-close" id="bookingActionModalClose" aria-label="Close">&times;</button>
+            </header>
+            <p id="bookingActionModalMessage"></p>
+            <p class="booking-action-modal-error" id="bookingActionModalError" role="alert" hidden></p>
+            <div class="booking-action-modal-buttons">
+                <button type="button" class="booking-action-button booking-action-button-secondary" id="bookingActionModalCancel">Cancel</button>
+                <button type="button" class="booking-action-button booking-action-button-primary" id="bookingActionModalConfirm">Confirm</button>
             </div>
         </section>
     </div>
