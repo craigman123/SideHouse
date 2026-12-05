@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Booking;
 use App\Models\CourtBlock;
+use App\Models\CreditWallet;
 use App\Models\PaymentReference;
 use App\Models\User;
 use App\Support\ActivityLogger;
@@ -31,50 +32,29 @@ class BookingCancellationService
                 : null;
             $locked = Booking::query()->whereKey($booking->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->status === 'cancelled') {
-                return ['status' => 'already_cancelled'];
-            }
-
-            if (! in_array($locked->status, ['pending', 'paid'], true)) {
-                return ['status' => 'not_cancellable'];
-            }
-
             $role = $this->normalizeRole($actorRole);
-            $activePaymentHolds = app(ActivePaymentHoldService::class);
-            if (in_array($role, ['staff', 'admin', 'owner'], true)
-                && $activePaymentHolds->isActive($locked)) {
-                return [
-                    'status' => 'active_payment_hold',
-                    'message' => $activePaymentHolds->message($locked),
-                ];
-            }
-
-            if ($role === 'customer' && $locked->date->toDateString() < now('Asia/Manila')->toDateString()) {
-                return ['status' => 'past'];
-            }
-
-            if ($role === 'staff') {
-                if (! $this->bookingHasNotEnded($locked)) {
-                    return ['status' => 'past'];
-                }
-
-                if ($this->isOpenPlayBooking($locked)) {
-                    return ['status' => 'open_play'];
-                }
+            $rejection = $this->cancellationRejection($locked, $role);
+            if ($rejection !== null) {
+                return $rejection;
             }
 
             $wasPaid = $locked->status === 'paid';
             $refund = ['given' => 0, 'reserved' => 0, 'qrph' => 0, 'has_stored_split' => false];
+            $beneficiary = $locked->user;
+            if (! $beneficiary && $paymentReference?->matched_credit_user_id) {
+                $beneficiary = User::query()->whereKey($paymentReference->matched_credit_user_id)->first();
+            }
+
             if ($wasPaid) {
-                $beneficiary = $locked->user;
-                if (! $beneficiary && $paymentReference?->matched_credit_user_id) {
-                    $beneficiary = User::query()->whereKey($paymentReference->matched_credit_user_id)->first();
-                }
                 $refund = app(CreditService::class)->refundForCancellation($locked, $beneficiary, $actor);
             } elseif ($paymentReference) {
                 app(CreditService::class)->releasePaymentHold($paymentReference);
                 app(CouponRedemptionService::class)->releaseForUnpaidPayment($paymentReference);
             }
+
+            $wallet = $beneficiary
+                ? CreditWallet::query()->where('user_id', $beneficiary->user_id)->lockForUpdate()->first()
+                : null;
 
             $locked->update(['status' => 'cancelled']);
             $locked->slots()->update(['is_active' => false]);
@@ -82,7 +62,12 @@ class BookingCancellationService
             $details = $this->bookingDetails($locked, $wasPaid, $refund, $reason);
             $this->logCancellation($locked, $actor, $role, $reason, $refund);
 
-            return ['status' => 'cancelled', 'bookings' => [$details]];
+            return [
+                'status' => 'cancelled',
+                'bookings' => [$details],
+                'given_balance' => (int) ($wallet?->given_balance ?? 0),
+                'reserved_balance' => (int) ($wallet?->reserved_balance ?? 0),
+            ];
         });
 
         if ($result['status'] === 'cancelled') {
@@ -90,6 +75,38 @@ class BookingCancellationService
         }
 
         return $result;
+    }
+
+    public function previewOne(Booking $booking, string $actorRole): array
+    {
+        return DB::transaction(function () use ($booking, $actorRole): array {
+            $paymentReference = $booking->payment_reference_id
+                ? PaymentReference::query()->whereKey($booking->payment_reference_id)->lockForUpdate()->first()
+                : null;
+            $locked = Booking::query()->whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            $role = $this->normalizeRole($actorRole);
+            $rejection = $this->cancellationRejection($locked, $role);
+
+            if ($rejection !== null) {
+                return $rejection;
+            }
+
+            $refund = ['given' => 0, 'reserved' => 0];
+            if ($locked->status === 'paid') {
+                $beneficiary = $locked->user;
+                if (! $beneficiary && $paymentReference?->matched_credit_user_id) {
+                    $beneficiary = User::query()->whereKey($paymentReference->matched_credit_user_id)->first();
+                }
+
+                $refund = app(CreditService::class)->calculateCancellationRefund($locked, $beneficiary);
+            }
+
+            return [
+                'status' => 'preview',
+                'refund_given' => (int) ($refund['given'] ?? 0),
+                'refund_reserved' => (int) ($refund['reserved'] ?? 0),
+            ];
+        });
     }
 
     public function cancelGuestCheckout(Booking $booking): array
@@ -149,6 +166,42 @@ class BookingCancellationService
         }
 
         return $endAt->isAfter(now('Asia/Manila'));
+    }
+
+    private function cancellationRejection(Booking $booking, string $role): ?array
+    {
+        if ($booking->status === 'cancelled') {
+            return ['status' => 'already_cancelled'];
+        }
+
+        if (! in_array($booking->status, ['pending', 'paid'], true)) {
+            return ['status' => 'not_cancellable'];
+        }
+
+        $activePaymentHolds = app(ActivePaymentHoldService::class);
+        if (in_array($role, ['staff', 'admin', 'owner'], true)
+            && $activePaymentHolds->isActive($booking)) {
+            return [
+                'status' => 'active_payment_hold',
+                'message' => $activePaymentHolds->message($booking),
+            ];
+        }
+
+        if ($role === 'customer' && $booking->date->toDateString() < now('Asia/Manila')->toDateString()) {
+            return ['status' => 'past'];
+        }
+
+        if ($role === 'staff') {
+            if (! $this->bookingHasNotEnded($booking)) {
+                return ['status' => 'past'];
+            }
+
+            if ($this->isOpenPlayBooking($booking)) {
+                return ['status' => 'open_play'];
+            }
+        }
+
+        return null;
     }
 
     private function isOpenPlayBooking(Booking $booking): bool

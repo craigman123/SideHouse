@@ -340,7 +340,12 @@ class User_UserController extends Controller
 
     public function cancelBooking(Booking $booking)
     {
-        abort_unless($booking->user_id === auth()->id(), 403);
+        if ((int) $booking->user_id !== (int) auth()->id()) {
+            return response()->json([
+                'message' => 'This booking does not belong to you.',
+                'code' => 'not_owner',
+            ], 403);
+        }
 
         $user = auth()->user();
         $result = app(\App\Services\BookingCancellationService::class)
@@ -350,10 +355,10 @@ class User_UserController extends Controller
             $message = match ($result['status']) {
                 'already_cancelled' => 'This booking is already cancelled.',
                 'past'      => 'Past bookings cannot be cancelled.',
-                default     => 'This booking can no longer be cancelled.',
+                default     => $result['message'] ?? 'This booking can no longer be cancelled.',
             };
 
-            return response()->json(['message' => $message], 422);
+            return response()->json(['message' => $message, 'code' => $result['status']], 422);
         }
 
         $bookingDetails = $result['bookings'][0];
@@ -367,7 +372,41 @@ class User_UserController extends Controller
             ? 'Booking cancelled. ₱' . number_format($refundGiven) . ' returned as given credit and ₱' . number_format($refundReserved) . ' returned as reserved credit.'
             : 'Booking cancelled.';
 
-        return response()->json(['message' => $message]);
+        return response()->json([
+            'message' => $message,
+            'refunded_credit' => $refundGiven,
+            'refunded_reserved_credit' => $refundReserved,
+            'given_balance' => (int) $result['given_balance'],
+            'reserved_balance' => (int) $result['reserved_balance'],
+        ]);
+    }
+
+    public function previewCancelBooking(Booking $booking): JsonResponse
+    {
+        if ((int) $booking->user_id !== (int) auth()->id()) {
+            return response()->json([
+                'message' => 'This booking does not belong to you.',
+                'code' => 'not_owner',
+            ], 403);
+        }
+
+        $result = app(\App\Services\BookingCancellationService::class)
+            ->previewOne($booking, 'customer');
+
+        if ($result['status'] !== 'preview') {
+            $message = match ($result['status']) {
+                'already_cancelled' => 'This booking is already cancelled.',
+                'past' => 'Past bookings cannot be cancelled.',
+                default => $result['message'] ?? 'This booking can no longer be cancelled.',
+            };
+
+            return response()->json(['message' => $message, 'code' => $result['status']], 422);
+        }
+
+        return response()->json([
+            'refunded_credit' => $result['refund_given'],
+            'refunded_reserved_credit' => $result['refund_reserved'],
+        ]);
     }
 
     public function previewReschedule(Request $request, Booking $booking): JsonResponse

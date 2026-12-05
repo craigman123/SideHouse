@@ -333,57 +333,16 @@ class CreditService
             ];
         }
 
-        $givenUsed = (int) $locked->given_used;
-        $reservedUsed = (int) $locked->reserved_used;
-        $cashPaid = (int) $locked->cash_paid;
-        $cashDue = (int) $locked->cash_due;
-        $qrphUsed = $cashPaid > 0 ? $cashPaid : ($locked->status === 'paid' ? $cashDue : 0);
+        $refund = $this->calculateCancellationRefund($locked, $user);
+        $user = $refund['beneficiary'];
+        unset($refund['beneficiary']);
 
-        $hasStoredSplit = $givenUsed > 0 || $reservedUsed > 0 || $cashPaid > 0 || $cashDue > 0;
-        if (! $hasStoredSplit) {
-            // Old bookings had no usable split. Preserve the old behavior:
-            // the former total formula found no refundable amount.
-            return [
-                'refunded' => false,
-                'given' => 0,
-                'reserved' => 0,
-                'qrph' => 0,
-                'has_stored_split' => false,
-            ];
+        if (! $refund['refunded']) {
+            return $refund;
         }
 
-        if (! $user) {
-            $userId = $locked->user_id;
-            if (! $userId && $locked->payment_reference_id) {
-                $userId = \App\Models\PaymentReference::query()
-                    ->whereKey($locked->payment_reference_id)
-                    ->value('matched_credit_user_id');
-            }
-            $user = $userId ? User::query()->whereKey($userId)->first() : null;
-        }
-
-        if (! $user) {
-            return [
-                'refunded' => false,
-                'given' => 0,
-                'reserved' => 0,
-                'qrph' => $qrphUsed,
-                'has_stored_split' => true,
-            ];
-        }
-
-        $givenRefund = $givenUsed;
-        $reservedRefund = $reservedUsed + $qrphUsed;
-
-        if ($givenRefund + $reservedRefund <= 0) {
-            return [
-                'refunded' => false,
-                'given' => 0,
-                'reserved' => 0,
-                'qrph' => $qrphUsed,
-                'has_stored_split' => true,
-            ];
-        }
+        $givenRefund = $refund['given'];
+        $reservedRefund = $refund['reserved'];
 
         $wallet = CreditWallet::query()
             ->where('user_id', $user->user_id)
@@ -444,16 +403,81 @@ class CreditService
             properties: [
                 'given_refunded' => $givenRefund,
                 'reserved_refunded' => $reservedRefund,
-                'qrph_refunded_as_reserved' => $qrphUsed,
+                'qrph_refunded_as_reserved' => $refund['qrph'],
             ],
         );
 
+        return $refund;
+    }
+
+    public function calculateCancellationRefund(
+        \App\Models\Booking $booking,
+        ?User $user = null,
+    ): array {
+        $locked = $booking;
+
+        if ($locked->status === 'cancelled') {
+            return [
+                'refunded' => false,
+                'given' => 0,
+                'reserved' => 0,
+                'qrph' => 0,
+                'has_stored_split' => false,
+                'beneficiary' => $user,
+            ];
+        }
+
+        $givenUsed = (int) $locked->given_used;
+        $reservedUsed = (int) $locked->reserved_used;
+        $cashPaid = (int) $locked->cash_paid;
+        $cashDue = (int) $locked->cash_due;
+        $qrphUsed = $cashPaid > 0 ? $cashPaid : ($locked->status === 'paid' ? $cashDue : 0);
+
+        $hasStoredSplit = $givenUsed > 0 || $reservedUsed > 0 || $cashPaid > 0 || $cashDue > 0;
+        if (! $hasStoredSplit) {
+            // Old bookings had no usable split. Preserve the old behavior:
+            // the former total formula found no refundable amount.
+            return [
+                'refunded' => false,
+                'given' => 0,
+                'reserved' => 0,
+                'qrph' => 0,
+                'has_stored_split' => false,
+                'beneficiary' => $user,
+            ];
+        }
+
+        if (! $user) {
+            $userId = $locked->user_id;
+            if (! $userId && $locked->payment_reference_id) {
+                $userId = \App\Models\PaymentReference::query()
+                    ->whereKey($locked->payment_reference_id)
+                    ->value('matched_credit_user_id');
+            }
+            $user = $userId ? User::query()->whereKey($userId)->first() : null;
+        }
+
+        if (! $user) {
+            return [
+                'refunded' => false,
+                'given' => 0,
+                'reserved' => 0,
+                'qrph' => $qrphUsed,
+                'has_stored_split' => true,
+                'beneficiary' => null,
+            ];
+        }
+
+        $givenRefund = $givenUsed;
+        $reservedRefund = $reservedUsed + $qrphUsed;
+
         return [
-            'refunded' => true,
+            'refunded' => $givenRefund + $reservedRefund > 0,
             'given' => $givenRefund,
             'reserved' => $reservedRefund,
             'qrph' => $qrphUsed,
             'has_stored_split' => true,
+            'beneficiary' => $user,
         ];
     }
 

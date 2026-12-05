@@ -479,9 +479,15 @@ class BookingCancellationTest extends TestCase
         ]);
         $url = route('user.bookings.cancel', ['booking' => $booking->id]);
 
-        $this->postAs($customer, $url)->assertOk();
+        $this->postAs($customer, $url)
+            ->assertOk()
+            ->assertJsonPath('refunded_credit', 100)
+            ->assertJsonPath('refunded_reserved_credit', 0)
+            ->assertJsonPath('given_balance', 100)
+            ->assertJsonPath('reserved_balance', 0);
         $this->postAs($customer, $url)->assertUnprocessable()
-            ->assertJsonPath('message', 'This booking is already cancelled.');
+            ->assertJsonPath('message', 'This booking is already cancelled.')
+            ->assertJsonPath('code', 'already_cancelled');
 
         $this->assertSame('cancelled', $booking->fresh()->status);
         $this->assertSame(100, $wallet->fresh()->given_balance);
@@ -489,6 +495,107 @@ class BookingCancellationTest extends TestCase
         $this->assertSame(1, ActivityLog::query()->where('action', 'booking.cancelled')->where('subject_id', $booking->id)->count());
         $this->assertSame(1, Notification::query()->where('user_id', $customer->user_id)->count());
         Queue::assertPushed(SendBookingCancellationEmail::class, 1);
+    }
+
+    public function test_customer_cancel_returns_refund_amounts_and_updated_balances(): void
+    {
+        Queue::fake();
+        $customer = $this->user('user');
+        $wallet = CreditWallet::query()->create([
+            'user_id' => $customer->user_id,
+            'given_balance' => 5,
+            'reserved_balance' => 7,
+        ]);
+        $reference = $this->paymentReference($customer, [
+            'given_used' => 40,
+            'reserved_used' => 20,
+            'cash_due' => 40,
+            'cash_paid' => 40,
+        ]);
+        $booking = $this->booking([
+            'user_id' => $customer->user_id,
+            'payment_reference_id' => $reference->id,
+            'status' => 'paid',
+            'given_used' => 40,
+            'reserved_used' => 20,
+            'cash_due' => 40,
+            'cash_paid' => 40,
+        ]);
+
+        $this->postAs($customer, route('user.bookings.cancel', ['booking' => $booking->id]))
+            ->assertOk()
+            ->assertJsonPath('refunded_credit', 40)
+            ->assertJsonPath('refunded_reserved_credit', 60)
+            ->assertJsonPath('given_balance', 45)
+            ->assertJsonPath('reserved_balance', 67);
+
+        $this->assertSame(45, $wallet->fresh()->given_balance);
+        $this->assertSame(67, $wallet->fresh()->reserved_balance);
+    }
+
+    public function test_cancel_preview_matches_cancel_without_mutating_state(): void
+    {
+        Queue::fake();
+        $customer = $this->user('user');
+        $wallet = CreditWallet::query()->create([
+            'user_id' => $customer->user_id,
+            'given_balance' => 5,
+            'reserved_balance' => 7,
+        ]);
+        $reference = $this->paymentReference($customer, [
+            'given_used' => 40,
+            'reserved_used' => 20,
+            'cash_due' => 40,
+            'cash_paid' => 40,
+        ]);
+        $booking = $this->booking([
+            'user_id' => $customer->user_id,
+            'payment_reference_id' => $reference->id,
+            'status' => 'paid',
+            'given_used' => 40,
+            'reserved_used' => 20,
+            'cash_due' => 40,
+            'cash_paid' => 40,
+        ]);
+
+        $this->postAs($customer, route('user.bookings.cancel.preview', ['booking' => $booking->id]))
+            ->assertOk()
+            ->assertExactJson([
+                'refunded_credit' => 40,
+                'refunded_reserved_credit' => 60,
+            ]);
+
+        $this->assertSame('paid', $booking->fresh()->status);
+        $this->assertSame(5, $wallet->fresh()->given_balance);
+        $this->assertSame(7, $wallet->fresh()->reserved_balance);
+        $this->assertSame(0, CreditTransaction::query()->where('booking_id', $booking->id)->count());
+        $this->assertSame(0, ActivityLog::query()->where('subject_id', $booking->id)->count());
+
+        $this->postAs($customer, route('user.bookings.cancel', ['booking' => $booking->id]))
+            ->assertOk()
+            ->assertJsonPath('refunded_credit', 40)
+            ->assertJsonPath('refunded_reserved_credit', 60);
+    }
+
+    public function test_customer_cannot_preview_or_cancel_another_users_booking(): void
+    {
+        $owner = $this->user('user');
+        $otherUser = $this->user('user');
+        $booking = $this->booking([
+            'user_id' => $owner->user_id,
+            'status' => 'paid',
+            'given_used' => 100,
+        ]);
+
+        $this->postAs($otherUser, route('user.bookings.cancel.preview', ['booking' => $booking->id]))
+            ->assertForbidden()
+            ->assertJsonPath('code', 'not_owner');
+        $this->postAs($otherUser, route('user.bookings.cancel', ['booking' => $booking->id]))
+            ->assertForbidden()
+            ->assertJsonPath('code', 'not_owner');
+
+        $this->assertSame('paid', $booking->fresh()->status);
+        $this->assertSame(0, CreditTransaction::query()->where('booking_id', $booking->id)->count());
     }
 
     public function test_guest_cancel_all_emails_once_for_all_pending_dates(): void

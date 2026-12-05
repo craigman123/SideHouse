@@ -510,6 +510,9 @@ Route::middleware(['auth', 'admin.mfa', 'customer.only', 'customer.mfa', 'thrott
         ->name('user.bookings.details');
     // Cancellation typically fires a confirmation email — tighter than
     // the group baseline.
+    Route::post('/my-bookings/{booking}/cancel/preview', [User_UserController::class, 'previewCancelBooking'])
+        ->middleware('throttle:10,1')
+        ->name('user.bookings.cancel.preview');
     Route::post('/my-bookings/{booking}/cancel', [User_UserController::class, 'cancelBooking'])
         ->middleware('throttle:10,1')
         ->name('user.bookings.cancel');
