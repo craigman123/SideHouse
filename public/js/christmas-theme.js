@@ -302,6 +302,15 @@
                 return Math.round((r.left - h.left) * 2) + '|' + Math.round(r.width * 2) + '|' + Math.round(r.height);
             }
 
+            /* Fast scrolling: the page scrolls ahead of the canvas, so piles are hidden briefly. */
+            function onScroll() {
+                const y = window.scrollY;
+                if (Math.abs(y - lastScrollY) > FAST_SCROLL_PX) {
+                    scrollingUntil = performance.now() + 180;
+                }
+                lastScrollY = y;
+            }
+
             const glyphCanvas = document.createElement('canvas');
             const glyphCtx = glyphCanvas.getContext('2d', { willReadFrequently: true });
 
@@ -378,6 +387,10 @@
             let rebuildTimer = 0;
             let landSurface = null;
             let landIndex = 0;
+            let scrollFade = 1;
+            let scrollingUntil = 0;
+            let lastScrollY = window.scrollY;
+            const FAST_SCROLL_PX = 24; // pixels per scroll event that counts as "fast"
 
             const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
             const smooth = t => t * t * (3 - 2 * t);
@@ -991,7 +1004,8 @@
                 ctx.fillStyle = light ? '#ffffff' : '#f6fafe';
                 ctx.strokeStyle = light ? 'rgba(110, 138, 163, 0.85)' : 'rgba(165, 188, 206, 0.55)';
 
-                // Piles on scrolling content are hidden behind the fixed navigation.
+                // Piles on scrolling content are hidden behind the fixed navigation,
+                // and fade out while the page is being scrolled fast.
                 ctx.save();
                 ctx.beginPath();
                 ctx.rect(0, 0, W, H);
@@ -1002,11 +1016,14 @@
                 ctx.clip('evenodd');
                 for (let k = 0; k < active.length; k++) {
                     if (active[k].fixed) continue;
-                    ctx.globalAlpha = active[k].alpha;
+                    const a = active[k].alpha * scrollFade;
+                    if (a < 0.02) continue;
+                    ctx.globalAlpha = a;
                     drawPile(active[k]);
                 }
                 ctx.restore();
 
+                // Piles on the fixed navigation never lag, so they stay visible.
                 for (let k = 0; k < active.length; k++) {
                     if (!active[k].fixed) continue;
                     ctx.globalAlpha = active[k].alpha;
@@ -1047,6 +1064,9 @@
                 const dt = lastTime ? Math.min((time - lastTime) / 1000, 0.05) : 0.016;
                 lastTime = time;
 
+                const fadeTarget = time < scrollingUntil ? 0 : 1;
+                scrollFade += (fadeTarget - scrollFade) * Math.min(1, dt * (fadeTarget ? 6 : 30));
+
                 modalClock += dt;
                 if (modalClock > 0.25) {
                     modalClock = 0;
@@ -1081,6 +1101,7 @@
             function start() {
                 if (running) return;
                 running = true;
+                window.addEventListener('scroll', onScroll, { passive: true });
                 lastTime = 0;
                 resize();
                 build();
@@ -1104,6 +1125,7 @@
 
             function stop() {
                 running = false;
+                window.removeEventListener('scroll', onScroll);
                 pause();
                 window.clearTimeout(rebuildTimer);
                 rebuildTimer = 0;

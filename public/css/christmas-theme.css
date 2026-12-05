@@ -436,21 +436,32 @@
 }
 
 @media (max-width: 600px) {
-    /* no static snow cap on the footer (reduced-motion case) */
-    .christmas-theme [data-christmas-snow-panel="footer"]::after {
+    /* keep only 5 bulbs (hide every other one) */
+    .christmas-theme .christmas-tree-lights i:not(:nth-child(2)):not(:nth-child(7)):not(:nth-child(13)):not(:nth-child(24)):not(:nth-child(33)) {
         display: none;
     }
 
-    /* tree: only 5 bulbs, spread top to bottom */
+    /* make the remaining 5 bigger so they're visible at the small scale */
     .christmas-theme .christmas-tree-lights i {
-        display: none;
+        width: 0.9em;
+        height: 0.9em;
+        margin: -0.45em 0 0 -0.45em;
+    }
+}
+
+@media (max-width: 600px) {
+    .christmas-theme .christmas-lights {
+        height: 59px;
+        background-size: 235px 59px;   /* wire scaled up with the bulbs */
     }
 
-    .christmas-theme .christmas-tree-lights i:nth-child(2),
-    .christmas-theme .christmas-tree-lights i:nth-child(7),
-    .christmas-theme .christmas-tree-lights i:nth-child(13),
-    .christmas-theme .christmas-tree-lights i:nth-child(24),
-    .christmas-theme .christmas-tree-lights i:nth-child(33) {
-        display: block;
+    .christmas-theme .christmas-lights i {
+        background-size: 235px 59px;
+    }
+
+    /* keep red + green only, so you get ~5 bulbs across the screen */
+    .christmas-theme .christmas-lights i:nth-child(2),
+    .christmas-theme .christmas-lights i:nth-child(4) {
+        display: none;
     }
 }
