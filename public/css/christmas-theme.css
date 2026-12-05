@@ -434,3 +434,23 @@
     .christmas-theme .christmas-tree-glow,
     .christmas-theme .christmas-tree-star { animation: none; opacity: 1; }
 }
+
+@media (max-width: 600px) {
+    /* no static snow cap on the footer (reduced-motion case) */
+    .christmas-theme [data-christmas-snow-panel="footer"]::after {
+        display: none;
+    }
+
+    /* tree: only 5 bulbs, spread top to bottom */
+    .christmas-theme .christmas-tree-lights i {
+        display: none;
+    }
+
+    .christmas-theme .christmas-tree-lights i:nth-child(2),
+    .christmas-theme .christmas-tree-lights i:nth-child(7),
+    .christmas-theme .christmas-tree-lights i:nth-child(13),
+    .christmas-theme .christmas-tree-lights i:nth-child(24),
+    .christmas-theme .christmas-tree-lights i:nth-child(33) {
+        display: block;
+    }
+}

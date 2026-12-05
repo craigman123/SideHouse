@@ -594,7 +594,7 @@
 
                 layoutRoot.querySelectorAll('[data-christmas-snow-panel]').forEach(element => {
                     const kind = element.dataset.christmasSnowPanel;
-                    if (mobile && !['nav', 'booking', 'auth'].includes(kind)) return;
+                    if (mobile && !['nav', 'booking', 'auth', 'footer'].includes(kind)) return;
                     addElementSurface(element, kind === 'nav' ? 8 : 12, 'panel', seen);
                 });
 
@@ -604,7 +604,7 @@
                     });
                 });
 
-                if (!mobile) layoutRoot.querySelectorAll(TEXT_SELECTOR).forEach(addTextHost);
+                layoutRoot.querySelectorAll(TEXT_SELECTOR).forEach(addTextHost);
 
                 clipElements = Array.from(layoutRoot.querySelectorAll('.landing-nav, .landing-nav-actions'));
                 setFlakeCount();

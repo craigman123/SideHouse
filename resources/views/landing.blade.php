@@ -23,10 +23,6 @@
     <link rel="stylesheet" href="{{ asset('css/shared/table-alignment.css') . '?v=' . filemtime(public_path('css/shared/table-alignment.css')) }}">
     @if ($christmasThemeEnabled)
         <link rel="stylesheet" href="{{ asset('css/christmas-theme.css') . '?v=' . filemtime(public_path('css/christmas-theme.css')) }}">
-        <script src="{{ asset('js/christmas-theme.js') . '?v=' . filemtime(public_path('js/christmas-theme.js')) }}" defer></script>
-    @endif
-    @if ($christmasThemeEnabled)
-        <link rel="stylesheet" href="{{ asset('css/christmas-theme.css') . '?v=' . filemtime(public_path('css/christmas-theme.css')) }}">
         <link rel="stylesheet" href="{{ asset('css/christmas-pickleball.css') . '?v=' . filemtime(public_path('css/christmas-pickleball.css')) }}">
         <script src="{{ asset('js/christmas-theme.js') . '?v=' . filemtime(public_path('js/christmas-theme.js')) }}" defer></script>
         <script src="{{ asset('js/christmas-pickleball.js') . '?v=' . filemtime(public_path('js/christmas-pickleball.js')) }}" defer></script>
