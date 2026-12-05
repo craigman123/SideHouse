@@ -503,30 +503,30 @@ Route::middleware(['auth', 'admin.mfa', 'customer.only', 'customer.mfa', 'thrott
     // Booking history
     Route::get('/my-bookings', [User_UserController::class, 'myBookings'])->name('user.bookings.index');
     Route::get('/my-bookings/calendar-feed', [User_UserController::class, 'bookingsCalendarFeed'])
-        ->middleware('throttle:30,1')
+        ->middleware('throttle:my-bookings-read')
         ->name('user.bookings.calendar-feed');
     Route::get('/my-bookings/busy-feed', [User_UserController::class, 'bookingsBusyFeed'])
-        ->middleware('throttle:30,1')
+        ->middleware('throttle:my-bookings-read')
         ->name('user.bookings.busy-feed');
     Route::get('/my-bookings/{booking}/move-options', [User_UserController::class, 'bookingMoveOptions'])
-        ->middleware('throttle:10,1')
+        ->middleware('throttle:my-bookings-read')
         ->name('user.bookings.move-options');
     Route::get('/my-bookings/{booking}/details', [User_UserController::class, 'bookingDetails'])
-        ->middleware('throttle:30,1')
+        ->middleware('throttle:my-bookings-read')
         ->name('user.bookings.details');
     // Cancellation typically fires a confirmation email — tighter than
     // the group baseline.
     Route::post('/my-bookings/{booking}/cancel/preview', [User_UserController::class, 'previewCancelBooking'])
-        ->middleware('throttle:10,1')
+        ->middleware('throttle:my-bookings-preview')
         ->name('user.bookings.cancel.preview');
     Route::post('/my-bookings/{booking}/cancel', [User_UserController::class, 'cancelBooking'])
-        ->middleware('throttle:10,1')
+        ->middleware('throttle:my-bookings-actions')
         ->name('user.bookings.cancel');
     Route::post('/my-bookings/{booking}/reschedule/preview', [User_UserController::class, 'previewReschedule'])
-        ->middleware('throttle:30,1')
+        ->middleware('throttle:my-bookings-preview')
         ->name('user.bookings.reschedule.preview');
     Route::post('/my-bookings/{booking}/reschedule', [User_UserController::class, 'rescheduleBooking'])
-        ->middleware('throttle:10,1')
+        ->middleware('throttle:my-bookings-actions')
         ->name('user.bookings.reschedule');
 
     // Profile

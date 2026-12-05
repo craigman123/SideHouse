@@ -13,7 +13,14 @@
     let bookings = [];
     let busyRanges = [];
     let calendarRequestSequence = 0;
-    let calendarRequestController = null;
+    let calendarCacheVersion = 0;
+    let moveOptionsCacheVersion = 0;
+    let moveOptionsVisibleRangeKey = '';
+    const calendarFeedCache = new Map();
+    const calendarFeedRequests = new Map();
+    const moveOptionsCache = new Map();
+    const moveOptionsRequests = new Map();
+    let calendarLoadDebounceTimer = null;
     const viewButtons = root.querySelectorAll('[data-bookings-view]');
     const calendarViews = root.querySelector('.my-bookings-calendar-views');
     const today = calendarView.dataset.calendarToday || '';
@@ -66,6 +73,49 @@
         || (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
 
     const pad = (value) => String(value).padStart(2, '0');
+    const retryAfterSeconds = (response) => {
+        const value = response.headers.get('Retry-After');
+        if (!value) return null;
+        const seconds = Number(value);
+        if (Number.isFinite(seconds) && seconds > 0) return Math.ceil(seconds);
+        const retryAt = Date.parse(value);
+        return Number.isNaN(retryAt) ? null : Math.max(1, Math.ceil((retryAt - Date.now()) / 1000));
+    };
+    const rateLimitMessage = (error) => error.retryAfter
+        ? `Too many requests, try again in a few seconds (${error.retryAfter}s).`
+        : 'Too many requests, try again in a few seconds.';
+    const readJsonResponse = async (response, invalidJsonMessage) => {
+        let responseData = {};
+        try {
+            responseData = await response.json();
+        } catch {
+            if (response.ok) throw new Error(invalidJsonMessage);
+        }
+        if (!response.ok) {
+            const error = new Error(responseData.message || 'The request could not be completed.');
+            error.code = String(responseData.code || '');
+            error.status = response.status;
+            error.retryAfter = retryAfterSeconds(response);
+            throw error;
+        }
+        return responseData;
+    };
+    const invalidateCalendarCaches = () => {
+        calendarCacheVersion += 1;
+        moveOptionsCacheVersion += 1;
+        calendarFeedCache.clear();
+        calendarFeedRequests.clear();
+        moveOptionsCache.clear();
+        moveOptionsRequests.clear();
+    };
+    const invalidateMoveOptionsForNavigation = (rangeKey) => {
+        if (moveOptionsVisibleRangeKey && moveOptionsVisibleRangeKey !== rangeKey) {
+            moveOptionsCacheVersion += 1;
+            moveOptionsCache.clear();
+            moveOptionsRequests.clear();
+        }
+        moveOptionsVisibleRangeKey = rangeKey;
+    };
     const toDateValue = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
     const parseDate = (value) => new Date(`${value}T00:00:00`);
     const addDays = (date, amount) => {
@@ -205,6 +255,7 @@
         detailsOpener = opener || document.activeElement;
         detailsOverlay.hidden = false;
         document.body.classList.add('booking-details-open');
+        if (detailsError) detailsError.textContent = 'Could not load booking details. Please try again.';
         setDetailsState('loading');
         detailsClose?.focus();
 
@@ -219,13 +270,7 @@
                 headers: { Accept: 'application/json' },
                 signal: controller.signal,
             });
-            let details;
-            try {
-                details = await response.json();
-            } catch {
-                throw new Error('Booking details response was not valid JSON.');
-            }
-            if (!response.ok) throw new Error('Booking details request failed.');
+            const details = await readJsonResponse(response, 'Booking details response was not valid JSON.');
             if (detailsRequest !== request) return;
             fillDetails({ ...details, id });
             loadedBookingId = id;
@@ -234,6 +279,9 @@
             if (error.name === 'AbortError' || detailsRequest !== request) return;
             activeDetails = null;
             detailsActions?.replaceChildren();
+            detailsError.textContent = error.status === 429
+                ? rateLimitMessage(error)
+                : 'Could not load booking details. Please try again.';
             setDetailsState('error');
         } finally {
             if (detailsRequest === request) detailsRequest = null;
@@ -419,19 +467,7 @@
         }
 
         const response = await fetch(url, options);
-        let responseData;
-        try {
-            responseData = await response.json();
-        } catch {
-            throw new Error('The server response was not valid JSON.');
-        }
-        if (!response.ok) {
-            const error = new Error(responseData.message || 'The request could not be completed.');
-            error.code = String(responseData.code || '');
-            error.status = response.status;
-            throw error;
-        }
-        return responseData;
+        return readJsonResponse(response, 'The server response was not valid JSON.');
     };
 
     const updateCreditBalance = (data) => {
@@ -515,6 +551,7 @@
     };
 
     const refreshBookingViews = async (bookingId) => {
+        invalidateCalendarCaches();
         await loadCalendarRange();
         if (!detailsOverlay.hidden) {
             loadedBookingId = null;
@@ -531,7 +568,7 @@
             button.classList.toggle('is-active', active);
             button.setAttribute('aria-pressed', String(active));
         });
-        loadCalendarRange();
+        scheduleCalendarRangeLoad();
     };
 
     const renderCalendar = () => {
@@ -887,10 +924,7 @@
         const optionRangeMatches = state.moveOptionsRangeKey === visibleRangeKey();
         const optionsLoaded = state.moveOptionsStatus === 'loaded' && optionRangeMatches;
         const moveOption = optionsLoaded ? getMoveOption(state, date, startTime) : null;
-        const optionsUnavailable = state.moveOptionsStatus === 'error';
-        const isInvalid = !optionsUnavailable && (
-            isPast || isConflict || (optionsLoaded && !moveOption)
-        );
+        const isInvalid = isPast || isConflict || (optionsLoaded && !moveOption);
 
         clearDragHighlights();
         Array.from(grid.querySelectorAll('.court-month-hour-cell[data-slot-date][data-slot-time]'))
@@ -1027,7 +1061,6 @@
             moveOptions: [],
             moveOptionsStatus: 'idle',
             moveOptionsRangeKey: '',
-            moveOptionsController: null,
             moveOptionsPromise: null,
             moveOptionsSequence: 0,
         };
@@ -1082,7 +1115,6 @@
             moveOptions: [],
             moveOptionsStatus: 'idle',
             moveOptionsRangeKey: '',
-            moveOptionsController: null,
             moveOptionsPromise: null,
             moveOptionsSequence: 0,
         };
@@ -1184,7 +1216,6 @@
 
     const rejectDragDrop = async (state, { knownInvalid = true } = {}) => {
         if (pendingDropState === state) pendingDropState = null;
-        state.moveOptionsController?.abort();
         state.moveOptionsSequence += 1;
         clearMoveOptionOverlays();
         setInteractionBusy(true, 'Returning booking…');
@@ -1203,7 +1234,6 @@
         const state = pendingDropState;
         if (!state) return;
         pendingDropState = null;
-        state.moveOptionsController?.abort();
         state.moveOptionsSequence += 1;
         dragDropPending = false;
         clearMoveOptionOverlays();
@@ -1215,7 +1245,6 @@
     const beginMoveAfterDrag = async (state, target) => {
         const bookingId = String(state.booking.id);
         if (moveLocks.has(bookingId) || interactionBusy) {
-            state.moveOptionsController?.abort();
             state.moveOptionsSequence += 1;
             clearMoveOptionOverlays();
             clearDragVisuals(state);
@@ -1228,13 +1257,22 @@
 
         while (pendingDropState === state) {
             if (state.moveOptionsRangeKey !== visibleRangeKey() || state.moveOptionsStatus === 'idle') {
-                void loadMoveOptionsForDrag(state, true);
+                void loadMoveOptionsForDrag(state);
             }
             await (state.moveOptionsPromise || Promise.resolve());
             if (pendingDropState !== state) return;
             if (state.moveOptionsRangeKey === visibleRangeKey()) break;
         }
         if (pendingDropState !== state) return;
+        if (state.moveOptionsRateLimited) {
+            pendingDropState = null;
+            setInteractionBusy(false);
+            dragDropPending = false;
+            await snapBackDragClone(state);
+            clearDragVisuals(state);
+            setMoveHint(rateLimitMessage(state.moveOptionsError), false, false, true);
+            return;
+        }
         const optionsUnavailable = state.moveOptionsStatus === 'error';
         const option = state.moveOptionsStatus === 'loaded'
             ? getMoveOption(state, target.date, target.start_time)
@@ -1243,7 +1281,7 @@
             await rejectDragDrop(state, { knownInvalid: false });
             return;
         }
-        if (!optionsUnavailable && (target.isPast || target.isConflict || !option)) {
+        if (target.isPast || target.isConflict || (!optionsUnavailable && !option)) {
             await rejectDragDrop(state);
             return;
         }
@@ -1289,7 +1327,6 @@
             return;
         }
         if (interactionBusy || dragDropPending) {
-            state.moveOptionsController?.abort();
             state.moveOptionsSequence += 1;
             clearMoveOptionOverlays();
             clearDragVisuals(state);
@@ -1301,7 +1338,6 @@
         }
         const originalStart = String(state.booking.start).slice(0, 5);
         if (target.date === state.booking.date && target.start_time === originalStart) {
-            state.moveOptionsController?.abort();
             state.moveOptionsSequence += 1;
             clearMoveOptionOverlays();
             setMoveHint(state.moveOptionsStatus === 'error' ? "Couldn't check available times." : '');
@@ -1355,12 +1391,18 @@
         const state = bookingDrag;
         if (!state) return;
         if (state.longPressTimer) window.clearTimeout(state.longPressTimer);
-        state.moveOptionsController?.abort();
         state.moveOptionsSequence += 1;
         bookingDrag = null;
         clearMoveOptionOverlays();
         clearDragVisuals(state);
-        setMoveHint(state.moveOptionsStatus === 'error' ? "Couldn't check available times." : '');
+        setMoveHint(
+            state.moveOptionsRateLimited
+                ? rateLimitMessage(state.moveOptionsError)
+                : (state.moveOptionsStatus === 'error' ? "Couldn't check available times." : ''),
+            false,
+            false,
+            state.moveOptionsStatus === 'error'
+        );
         if (state.started) markDragClickHandled(state.booking.id);
     };
 
@@ -1377,71 +1419,100 @@
         document.addEventListener('touchcancel', cancelBookingDrag);
     }
 
-    const loadMoveOptionsForDrag = (state, force = false) => {
+    const fetchMoveOptions = (bookingId, start, end, cacheKey) => {
+        if (moveOptionsCache.has(cacheKey)) {
+            return Promise.resolve(moveOptionsCache.get(cacheKey));
+        }
+        if (moveOptionsRequests.has(cacheKey)) {
+            return moveOptionsRequests.get(cacheKey);
+        }
+
+        const cacheVersion = moveOptionsCacheVersion;
+        const template = calendarView.dataset.moveOptionsUrl || 'my-bookings/:id/move-options';
+        const url = new URL(
+            template.replace(':id', encodeURIComponent(String(bookingId))),
+            window.location.href
+        );
+        url.searchParams.set('start', start);
+        url.searchParams.set('end', end);
+        const request = (async () => {
+            const response = await fetch(url.toString(), {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json' },
+            });
+            const payload = await readJsonResponse(response, 'Move options response was not valid JSON.');
+            if (!Array.isArray(payload.options)) throw new Error('Move options response was invalid.');
+            const options = payload.options.filter((option) =>
+                option && typeof option.date === 'string'
+                && typeof option.start_time === 'string'
+                && typeof option.needs_extra === 'boolean'
+            );
+            if (cacheVersion === moveOptionsCacheVersion) moveOptionsCache.set(cacheKey, options);
+            return options;
+        })();
+        moveOptionsRequests.set(cacheKey, request);
+        request.then(
+            () => {
+                if (moveOptionsRequests.get(cacheKey) === request) moveOptionsRequests.delete(cacheKey);
+            },
+            () => {
+                if (moveOptionsRequests.get(cacheKey) === request) moveOptionsRequests.delete(cacheKey);
+            }
+        );
+        return request;
+    };
+
+    const loadMoveOptionsForDrag = (state) => {
         const range = visibleRange();
         const start = toDateValue(range.start);
         const end = toDateValue(addDays(range.start, range.count - 1));
         const rangeKey = `${start}:${end}`;
-        if (!force && state.moveOptionsRangeKey === rangeKey) {
+        if (state.moveOptionsRangeKey === rangeKey && state.moveOptionsStatus !== 'idle') {
             return state.moveOptionsPromise || Promise.resolve();
         }
 
-        state.moveOptionsController?.abort();
-        const controller = new AbortController();
         const sequence = ++state.moveOptionsSequence;
-        state.moveOptionsController = controller;
         state.moveOptionsRangeKey = rangeKey;
         state.moveOptionsStatus = 'loading';
         state.moveOptions = [];
+        state.moveOptionsRateLimited = false;
+        state.moveOptionsError = null;
         setMoveHint('Checking available move times…', false, true);
         applyMoveOptionOverlays(state);
 
         const promise = (async () => {
             try {
-                const template = calendarView.dataset.moveOptionsUrl || 'my-bookings/:id/move-options';
-                const url = new URL(
-                    template.replace(':id', encodeURIComponent(String(state.booking.id))),
-                    window.location.href
+                const bookingId = String(state.booking.id);
+                const options = await fetchMoveOptions(
+                    bookingId,
+                    start,
+                    end,
+                    `${bookingId}:${rangeKey}`
                 );
-                url.searchParams.set('start', start);
-                url.searchParams.set('end', end);
-                const response = await fetch(url.toString(), {
-                    method: 'GET',
-                    credentials: 'same-origin',
-                    headers: { Accept: 'application/json' },
-                    signal: controller.signal,
-                });
-                let payload;
-                try {
-                    payload = await response.json();
-                } catch {
-                    throw new Error('Move options response was not valid JSON.');
-                }
-                if (!response.ok || !Array.isArray(payload.options)) {
-                    throw new Error('Move options request failed.');
-                }
                 if (state.moveOptionsSequence !== sequence || state.moveOptionsRangeKey !== rangeKey) return;
 
-                state.moveOptions = payload.options.filter((option) =>
-                    option && typeof option.date === 'string'
-                    && typeof option.start_time === 'string'
-                    && typeof option.needs_extra === 'boolean'
-                );
+                state.moveOptions = options;
                 state.moveOptionsStatus = 'loaded';
-                state.moveOptionsController = null;
                 if (bookingDrag === state && state.started) {
                     setMoveHint('');
                     applyMoveOptionOverlays(state);
                     updateDragTarget(state, dragHitPoint(state));
                 }
             } catch (error) {
-                if (error.name === 'AbortError' || state.moveOptionsSequence !== sequence) return;
+                if (state.moveOptionsSequence !== sequence) return;
                 state.moveOptions = [];
                 state.moveOptionsStatus = 'error';
-                state.moveOptionsController = null;
+                state.moveOptionsRateLimited = error.status === 429;
+                state.moveOptionsError = error;
                 clearMoveOptionOverlays();
                 if (bookingDrag === state) {
-                    setMoveHint("Couldn't check available times.", false, false, true);
+                    setMoveHint(
+                        error.status === 429 ? rateLimitMessage(error) : "Couldn't check available times.",
+                        false,
+                        false,
+                        true
+                    );
                     if (state.started) updateDragTarget(state, dragHitPoint(state));
                 }
             }
@@ -1450,88 +1521,126 @@
         return promise;
     };
 
-    const loadCalendarRange = async () => {
-        const range = visibleRange();
-        const start = toDateValue(range.start);
-        const end = toDateValue(addDays(range.start, range.count - 1));
-        const summary = document.getElementById('myBookingsCalendarSummary');
-        const requestSequence = ++calendarRequestSequence;
-        calendarRequestController?.abort();
-
-        const controller = new AbortController();
-        calendarRequestController = controller;
-        setMoveHint('');
-        summary.textContent = 'Loading bookings...';
-        grid.setAttribute('aria-busy', 'true');
-        if (bookingDrag?.started && bookingDrag.moveOptionsRangeKey !== `${start}:${end}`) {
-            void loadMoveOptionsForDrag(bookingDrag, true);
+    const fetchCalendarRange = (start, end, cacheKey) => {
+        if (calendarFeedCache.has(cacheKey)) {
+            return Promise.resolve(calendarFeedCache.get(cacheKey));
+        }
+        if (calendarFeedRequests.has(cacheKey)) {
+            return calendarFeedRequests.get(cacheKey);
         }
 
-        try {
-            const bookingsUrl = new URL('my-bookings/calendar-feed', window.location.href);
-            const busyUrl = new URL(calendarView.dataset.busyFeedUrl || 'my-bookings/busy-feed', window.location.href);
-            [bookingsUrl, busyUrl].forEach((url) => {
-                url.searchParams.set('start', start);
-                url.searchParams.set('end', end);
-            });
+        const cacheVersion = calendarCacheVersion;
+        const bookingsUrl = new URL('my-bookings/calendar-feed', window.location.href);
+        const busyUrl = new URL(calendarView.dataset.busyFeedUrl || 'my-bookings/busy-feed', window.location.href);
+        [bookingsUrl, busyUrl].forEach((url) => {
+            url.searchParams.set('start', start);
+            url.searchParams.set('end', end);
+        });
+        const request = (async () => {
             const [bookingsResponse, busyResponse] = await Promise.all([
                 fetch(bookingsUrl.toString(), {
                     method: 'GET',
                     credentials: 'same-origin',
                     headers: { Accept: 'application/json' },
-                    signal: controller.signal,
                 }),
                 fetch(busyUrl.toString(), {
                     method: 'GET',
                     credentials: 'same-origin',
                     headers: { Accept: 'application/json' },
-                    signal: controller.signal,
                 }),
             ]);
-            let payload;
-            let busyPayload;
-            try {
-                [payload, busyPayload] = await Promise.all([
-                    bookingsResponse.json(),
-                    busyResponse.json(),
-                ]);
-            } catch {
-                throw new Error('Calendar response was not valid JSON.');
+            const [payload, busyPayload] = await Promise.all([
+                readJsonResponse(bookingsResponse, 'Calendar response was not valid JSON.'),
+                readJsonResponse(busyResponse, 'Calendar response was not valid JSON.'),
+            ]);
+            if (!Array.isArray(payload.bookings) || !Array.isArray(busyPayload.busy_ranges)) {
+                throw new Error('Calendar feed response was invalid.');
             }
-            if (!bookingsResponse.ok || !Array.isArray(payload.bookings)
-                || !busyResponse.ok || !Array.isArray(busyPayload.busy_ranges)) {
-                throw new Error('Calendar feed request failed.');
+            const data = { bookings: payload.bookings, busyRanges: busyPayload.busy_ranges };
+            if (cacheVersion === calendarCacheVersion) calendarFeedCache.set(cacheKey, data);
+            return data;
+        })();
+        calendarFeedRequests.set(cacheKey, request);
+        request.then(
+            () => {
+                if (calendarFeedRequests.get(cacheKey) === request) calendarFeedRequests.delete(cacheKey);
+            },
+            () => {
+                if (calendarFeedRequests.get(cacheKey) === request) calendarFeedRequests.delete(cacheKey);
             }
-            if (requestSequence !== calendarRequestSequence) return;
+        );
+        return request;
+    };
 
-            bookings = payload.bookings;
-            busyRanges = busyPayload.busy_ranges;
-            grid.setAttribute('aria-busy', 'false');
-            renderCalendar();
-            if (bookingDrag?.started) {
-                updateDragTarget(bookingDrag, dragHitPoint(bookingDrag));
-                if (bookingDrag.moveOptionsRangeKey !== `${start}:${end}`) {
-                    void loadMoveOptionsForDrag(bookingDrag, true);
-                }
+    const applyCalendarRange = (data, rangeKey, requestSequence) => {
+        if (requestSequence !== calendarRequestSequence || visibleRangeKey() !== rangeKey) return;
+        bookings = data.bookings;
+        busyRanges = data.busyRanges;
+        grid.setAttribute('aria-busy', 'false');
+        renderCalendar();
+        if (bookingDrag?.started) {
+            updateDragTarget(bookingDrag, dragHitPoint(bookingDrag));
+            if (bookingDrag.moveOptionsRangeKey !== rangeKey) {
+                void loadMoveOptionsForDrag(bookingDrag);
             }
+        }
+    };
+
+    const loadCalendarRange = async () => {
+        const range = visibleRange();
+        const start = toDateValue(range.start);
+        const end = toDateValue(addDays(range.start, range.count - 1));
+        const rangeKey = `${start}:${end}`;
+        const summary = document.getElementById('myBookingsCalendarSummary');
+        const requestSequence = ++calendarRequestSequence;
+        invalidateMoveOptionsForNavigation(rangeKey);
+        setMoveHint('');
+
+        if (bookingDrag?.started && bookingDrag.moveOptionsRangeKey !== rangeKey) {
+            void loadMoveOptionsForDrag(bookingDrag);
+        }
+        const cached = calendarFeedCache.get(rangeKey);
+        if (cached) {
+            applyCalendarRange(cached, rangeKey, requestSequence);
+            return;
+        }
+
+        summary.textContent = 'Loading bookings...';
+        grid.setAttribute('aria-busy', 'true');
+        try {
+            const data = await fetchCalendarRange(start, end, rangeKey);
+            applyCalendarRange(data, rangeKey, requestSequence);
         } catch (error) {
-            if (error.name === 'AbortError' || requestSequence !== calendarRequestSequence) return;
-            controller.abort();
+            if (requestSequence !== calendarRequestSequence || visibleRangeKey() !== rangeKey) return;
             bookings = [];
             busyRanges = [];
             grid.replaceChildren();
             grid.setAttribute('aria-busy', 'false');
             clearMoveOptionOverlays();
-            summary.textContent = 'Could not load bookings. Please try again.';
-            if (bookingDrag?.started) {
-                bookingDrag.moveOptionsController?.abort();
+            summary.textContent = error.status === 429
+                ? rateLimitMessage(error)
+                : 'Could not load bookings. Please try again.';
+            if (error.status === 429) {
+                setMoveHint(rateLimitMessage(error), false, false, true);
+                if (bookingDrag?.started) cancelBookingDrag();
+            } else if (bookingDrag?.started) {
                 bookingDrag.moveOptionsSequence += 1;
                 bookingDrag.moveOptionsStatus = 'error';
                 setMoveHint("Couldn't check available times.", false, false, true);
             }
-        } finally {
-            if (requestSequence === calendarRequestSequence) calendarRequestController = null;
         }
+    };
+
+    const scheduleCalendarRangeLoad = () => {
+        const range = visibleRange();
+        invalidateMoveOptionsForNavigation(
+            `${toDateValue(range.start)}:${toDateValue(addDays(range.start, range.count - 1))}`
+        );
+        if (calendarLoadDebounceTimer) window.clearTimeout(calendarLoadDebounceTimer);
+        calendarLoadDebounceTimer = window.setTimeout(() => {
+            calendarLoadDebounceTimer = null;
+            void loadCalendarRange();
+        }, 120);
     };
 
     const invalidMoveCodes = new Set([
@@ -1569,9 +1678,15 @@
     const handleMoveError = async (error, bookingId, fromModal) => {
         if (error.name === 'AbortError') return;
         const isInvalidMove = invalidMoveCodes.has(error.code);
-        const shouldShake = isInvalidMove || !changedBookingCodes.has(error.code);
+        const shouldShake = error.status !== 429
+            && (isInvalidMove || !changedBookingCodes.has(error.code));
         rollbackMove(bookingId, { shake: shouldShake });
         if (fromModal) closeActionModal();
+
+        if (error.status === 429) {
+            setMoveHint(rateLimitMessage(error), false, false, true);
+            return;
+        }
 
         if (isInvalidMove) {
             setMoveHint("Can't move here", true);
@@ -1713,7 +1828,11 @@
             });
         } catch (error) {
             setInteractionBusy(false);
-            showToast('Could not check the cancellation refund. Please try again.', 'error');
+            if (error.status === 429) {
+                showToast(rateLimitMessage(error), 'error');
+            } else {
+                showToast('Could not check the cancellation refund. Please try again.', 'error');
+            }
         }
     };
 
@@ -1760,7 +1879,9 @@
                 await handleMoveError(error, state.bookingId, true);
                 return;
             }
-            actionModalError.textContent = 'Could not cancel this booking. Please try again.';
+            actionModalError.textContent = error.status === 429
+                ? rateLimitMessage(error)
+                : 'Could not cancel this booking. Please try again.';
             actionModalError.hidden = false;
         } finally {
             if (interactionBusy) setInteractionBusy(false);
@@ -1778,7 +1899,7 @@
             listView.hidden = showCalendar;
             calendarView.hidden = !showCalendar;
             calendarViews.hidden = !showCalendar;
-            if (showCalendar) loadCalendarRange();
+            if (showCalendar) scheduleCalendarRangeLoad();
         });
     });
 
@@ -1786,8 +1907,8 @@
         button.addEventListener('click', () => setRangeInput(button.dataset.calendarView));
     });
 
-    monthInput.addEventListener('change', loadCalendarRange);
-    weekInput.addEventListener('change', loadCalendarRange);
+    monthInput.addEventListener('change', scheduleCalendarRangeLoad);
+    weekInput.addEventListener('change', scheduleCalendarRangeLoad);
     rangeButtons.forEach((button) => {
         button.addEventListener('click', () => {
             const range = visibleRange();
@@ -1802,7 +1923,7 @@
                 const targetMonth = new Date(year, month - 1 + (button.dataset.calendarNav === 'next' ? 1 : -1), 1);
                 monthInput.value = `${targetMonth.getFullYear()}-${pad(targetMonth.getMonth() + 1)}`;
             }
-            loadCalendarRange();
+            scheduleCalendarRangeLoad();
         });
     });
 
