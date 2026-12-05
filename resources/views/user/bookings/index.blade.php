@@ -188,6 +188,7 @@
 
     <script id="myBookingsCalendarData" type="application/json">{!! json_encode(
         $bookings->getCollection()->map(fn ($booking) => [
+            'id' => $booking->id,
             'court' => $booking->court?->name ?? 'Court ' . $booking->court_id,
             'date' => $booking->date->format('Y-m-d'),
             'start' => \Carbon\Carbon::parse($booking->start_time)->format('H:i'),
@@ -196,6 +197,54 @@
         ]),
         JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP
     ) !!}</script>
+
+    <div class="booking-details-overlay" id="bookingDetailsOverlay" data-details-url="{{ route('user.bookings.details', ':id') }}" hidden>
+        <section class="booking-details-panel" role="dialog" aria-modal="true" aria-labelledby="bookingDetailsTitle" aria-busy="false">
+            <header class="booking-details-header">
+                <div>
+                    <p class="booking-details-eyebrow">My bookings</p>
+                    <h2 id="bookingDetailsTitle">Booking details</h2>
+                </div>
+                <button type="button" class="booking-details-close" id="bookingDetailsClose" aria-label="Close booking details">&times;</button>
+            </header>
+
+            <p class="booking-details-loading" id="bookingDetailsLoading" aria-live="polite" hidden>Loading booking details&hellip;</p>
+            <p class="booking-details-error" id="bookingDetailsError" role="alert" hidden>Could not load booking details. Please try again.</p>
+
+            <div class="booking-details-content" id="bookingDetailsContent" hidden>
+                <div class="booking-details-receipt">
+                    <div class="booking-details-receipt-heading">
+                        <div>
+                            <span class="booking-details-label">Booking code</span>
+                            <strong id="bookingDetailsCode"></strong>
+                        </div>
+                        <span class="booking-details-status" id="bookingDetailsStatus"></span>
+                    </div>
+
+                    <dl class="booking-details-list">
+                        <div><dt>Court</dt><dd id="bookingDetailsCourt"></dd></div>
+                        <div><dt>Date &amp; time</dt><dd id="bookingDetailsDateTime"></dd></div>
+                        <div><dt>Duration</dt><dd id="bookingDetailsDuration"></dd></div>
+                        <div><dt>Booking amount</dt><dd id="bookingDetailsAmount"></dd></div>
+                        <div><dt>Given credit</dt><dd id="bookingDetailsGiven"></dd></div>
+                        <div><dt>Reserved credit</dt><dd id="bookingDetailsReserved"></dd></div>
+                        <div><dt>Cash paid</dt><dd id="bookingDetailsCash"></dd></div>
+                        <div class="booking-details-total"><dt>Total paid</dt><dd id="bookingDetailsTotal"></dd></div>
+                        <div><dt>Payment method</dt><dd id="bookingDetailsPaymentMethod"></dd></div>
+                        <div><dt>Payment reference</dt><dd id="bookingDetailsPaymentReference"></dd></div>
+                        <div><dt>Created</dt><dd id="bookingDetailsCreated"></dd></div>
+                    </dl>
+
+                    <div class="booking-details-qr-wrap">
+                        <img class="booking-details-qr" id="bookingDetailsQr" alt="Booking receipt QR code" hidden>
+                        <p class="booking-details-qr-placeholder" id="bookingDetailsQrPlaceholder" hidden>QR not found</p>
+                    </div>
+                </div>
+
+                <div class="booking-details-actions" id="bookingDetailsActions" aria-label="Booking actions"></div>
+            </div>
+        </section>
+    </div>
 
     <div class="modal-overlay" id="cancelModal" data-cancel-url="{{ route('user.bookings.cancel', ':id') }}">
         <div class="modal-box modal-box-sm">

@@ -1634,7 +1634,6 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn
 }
 
 #equipmentModal .modal-box.modal-box-lg.modal-box-scrollable .modal-actions .btn-secondary {
-    flex: 0 0 auto;
     border: 1px solid transparent;
     background: transparent;
     color: var(--text);

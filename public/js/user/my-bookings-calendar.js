@@ -23,6 +23,17 @@
     })).formatToParts(new Date());
     const venueNowMinutes = Number(venueTime.find((part) => part.type === 'hour')?.value || 0) * 60
         + Number(venueTime.find((part) => part.type === 'minute')?.value || 0);
+    const detailsOverlay = document.getElementById('bookingDetailsOverlay');
+    const detailsPanel = detailsOverlay?.querySelector('.booking-details-panel');
+    const detailsClose = document.getElementById('bookingDetailsClose');
+    const detailsLoading = document.getElementById('bookingDetailsLoading');
+    const detailsError = document.getElementById('bookingDetailsError');
+    const detailsContent = document.getElementById('bookingDetailsContent');
+    const detailsQr = document.getElementById('bookingDetailsQr');
+    const detailsQrPlaceholder = document.getElementById('bookingDetailsQrPlaceholder');
+    let detailsRequest = null;
+    let loadedBookingId = null;
+    let detailsOpener = null;
 
     const pad = (value) => String(value).padStart(2, '0');
     const toDateValue = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -41,6 +52,143 @@
         const suffix = displayHour >= 12 ? 'PM' : 'AM';
         const clock = displayHour % 12 || 12;
         return `${clock} ${suffix}`;
+    };
+    const formatCurrency = (amount) => new Intl.NumberFormat('en-PH', {
+        style: 'currency',
+        currency: 'PHP',
+    }).format(Number(amount) || 0);
+    const formatClock = (value) => {
+        const [hours, minutes] = String(value || '').split(':').map(Number);
+        if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return String(value || '');
+        return new Date(2000, 0, 1, hours, minutes).toLocaleTimeString('en-US', {
+            hour: 'numeric',
+            minute: '2-digit',
+        });
+    };
+    const formatDuration = (value) => {
+        const minutes = Math.max(0, Number(value) || 0);
+        const hours = Math.floor(minutes / 60);
+        const remainder = minutes % 60;
+        return [
+            hours ? `${hours} hour${hours === 1 ? '' : 's'}` : '',
+            remainder ? `${remainder} minute${remainder === 1 ? '' : 's'}` : '',
+        ].filter(Boolean).join(' ') || '0 minutes';
+    };
+    const formatDate = (value) => {
+        const date = parseDate(String(value || ''));
+        return Number.isNaN(date.getTime())
+            ? String(value || '')
+            : date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+    };
+    const setDetailsState = (state) => {
+        if (!detailsPanel) return;
+        detailsLoading.hidden = state !== 'loading';
+        detailsError.hidden = state !== 'error';
+        detailsContent.hidden = state !== 'content';
+        detailsPanel.setAttribute('aria-busy', String(state === 'loading'));
+    };
+    const fillDetails = (details) => {
+        const values = {
+            bookingDetailsCode: details.booking_code,
+            bookingDetailsCourt: details.court,
+            bookingDetailsDateTime: `${formatDate(details.date)} · ${formatClock(details.start_time)}–${formatClock(details.end_time)}`,
+            bookingDetailsDuration: formatDuration(details.duration_minutes),
+            bookingDetailsAmount: formatCurrency(details.amount),
+            bookingDetailsGiven: formatCurrency(details.given_used),
+            bookingDetailsReserved: formatCurrency(details.reserved_used),
+            bookingDetailsCash: formatCurrency(details.cash_paid),
+            bookingDetailsTotal: formatCurrency(details.total_paid),
+            bookingDetailsPaymentMethod: details.payment_method
+                ? String(details.payment_method).toUpperCase()
+                : 'Not available',
+            bookingDetailsPaymentReference: details.payment_reference ?? 'Not available',
+            bookingDetailsCreated: details.created_at
+                ? new Date(details.created_at).toLocaleString()
+                : 'Not available',
+        };
+        Object.entries(values).forEach(([id, value]) => {
+            const element = document.getElementById(id);
+            if (element) element.textContent = String(value ?? 'Not available');
+        });
+
+        const status = document.getElementById('bookingDetailsStatus');
+        const safeStatus = String(details.status || 'unknown').replace(/[^a-z0-9_-]/gi, '');
+        status.textContent = String(details.status || 'Unknown');
+        status.className = `booking-details-status status-${safeStatus}`;
+
+        detailsQr.hidden = true;
+        detailsQr.removeAttribute('src');
+        detailsQrPlaceholder.hidden = true;
+        const qrSource = typeof details.qr_image_data === 'string' ? details.qr_image_data : '';
+        const isSafeImage = qrSource.startsWith('data:image/svg+xml;base64,')
+            || /^https?:\/\//i.test(qrSource);
+        if (!isSafeImage) {
+            detailsQrPlaceholder.hidden = false;
+            return;
+        }
+
+        detailsQr.onerror = () => {
+            detailsQr.hidden = true;
+            detailsQrPlaceholder.hidden = false;
+        };
+        detailsQr.onload = () => {
+            detailsQr.hidden = false;
+            detailsQrPlaceholder.hidden = true;
+        };
+        detailsQr.src = qrSource;
+    };
+    const closeDetails = () => {
+        if (!detailsOverlay || detailsOverlay.hidden) return;
+        detailsRequest?.controller.abort();
+        detailsRequest = null;
+        loadedBookingId = null;
+        detailsOverlay.hidden = true;
+        document.body.classList.remove('booking-details-open');
+        setDetailsState('loading');
+        if (detailsOpener?.isConnected) detailsOpener.focus();
+        detailsOpener = null;
+    };
+    const openDetails = async (bookingId, opener) => {
+        if (!detailsOverlay || !detailsPanel || !bookingId) return;
+        const id = String(bookingId);
+        if (detailsRequest?.id === id || (loadedBookingId === id && !detailsOverlay.hidden)) return;
+        detailsRequest?.controller.abort();
+        detailsRequest = null;
+        loadedBookingId = null;
+        detailsOpener = opener || document.activeElement;
+        detailsOverlay.hidden = false;
+        document.body.classList.add('booking-details-open');
+        setDetailsState('loading');
+        detailsClose?.focus();
+
+        const controller = new AbortController();
+        const request = { id, controller };
+        detailsRequest = request;
+        try {
+            const url = detailsOverlay.dataset.detailsUrl.replace(':id', encodeURIComponent(id));
+            const response = await fetch(url, {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json' },
+                signal: controller.signal,
+            });
+            let details;
+            try {
+                details = await response.json();
+            } catch {
+                throw new Error('Booking details response was not valid JSON.');
+            }
+            if (!response.ok) throw new Error('Booking details request failed.');
+            if (detailsRequest !== request) return;
+            fillDetails(details);
+            loadedBookingId = id;
+            setDetailsState('content');
+        } catch (error) {
+            if (error.name === 'AbortError' || detailsRequest !== request) return;
+            setDetailsState('error');
+        } finally {
+            if (detailsRequest === request) detailsRequest = null;
+        }
     };
     const startOfWeek = (date) => addDays(date, -date.getDay());
     const visibleRange = () => {
@@ -176,12 +324,22 @@
                 const eventTime = `${booking.start}–${booking.end}`;
                 const label = `${booking.court} · ${eventTime} · ${booking.status}`;
                 bar.title = label;
-                bar.setAttribute('role', 'group');
+                bar.setAttribute('role', 'button');
                 bar.setAttribute('aria-label', label);
+                bar.setAttribute('tabindex', '0');
+                bar.dataset.bookingId = String(booking.id || '');
+                bar.classList.add('is-clickable');
                 bar.append(
                     make('span', 'court-month-bar-copy', booking.court),
                     make('span', 'court-month-bar-time', eventTime)
                 );
+                bar.addEventListener('click', () => openDetails(booking.id, bar));
+                bar.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter' || event.key === ' ' || event.code === 'Space') {
+                        event.preventDefault();
+                        openDetails(booking.id, bar);
+                    }
+                });
                 const bookingEnd = toMinutes(booking.end);
                 if (isPastDate || (dateValue === today && bookingEnd <= venueNowMinutes)) bar.classList.add('is-past');
                 column.append(bar);
@@ -228,5 +386,13 @@
             }
             renderCalendar();
         });
+    });
+
+    detailsClose?.addEventListener('click', closeDetails);
+    detailsOverlay?.addEventListener('click', (event) => {
+        if (event.target === detailsOverlay) closeDetails();
+    });
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && detailsOverlay && !detailsOverlay.hidden) closeDetails();
     });
 })();

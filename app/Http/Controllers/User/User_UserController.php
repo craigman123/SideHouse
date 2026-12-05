@@ -233,6 +233,48 @@ class User_UserController extends Controller
         ]);
     }
 
+    public function bookingDetails(Booking $booking): JsonResponse
+    {
+        abort_unless((int) $booking->user_id === (int) auth()->id(), 404);
+
+        $booking->loadMissing(['court', 'paymentReference.receipt']);
+        $paymentReference = $booking->paymentReference;
+        $receipt = $paymentReference?->receipt;
+
+        $date = $booking->date->toDateString();
+        $start = Carbon::parse($date . ' ' . $booking->start_time, 'Asia/Manila');
+        $end = Carbon::parse($date . ' ' . $booking->end_time, 'Asia/Manila');
+        if ($end->lessThanOrEqualTo($start)) {
+            $end->addDay();
+        }
+
+        $givenUsed = (int) $booking->given_used;
+        $reservedUsed = (int) $booking->reserved_used;
+        $cashPaid = (int) $booking->cash_paid;
+        $qrImageData = $receipt?->receipt_token
+            ? 'data:image/svg+xml;base64,' . base64_encode(\App\Support\QrCodeGenerator::svg($receipt->receipt_token))
+            : $paymentReference?->qr_image_url;
+
+        return response()->json([
+            'booking_code' => $receipt?->receipt_number ?? 'Booking #' . $booking->id,
+            'court' => $booking->court?->name ?? 'Court ' . $booking->court_id,
+            'date' => $date,
+            'start_time' => $start->format('H:i:s'),
+            'end_time' => $end->format('H:i:s'),
+            'duration_minutes' => $start->diffInMinutes($end),
+            'status' => $booking->status,
+            'amount' => (float) $booking->amount,
+            'given_used' => $givenUsed,
+            'reserved_used' => $reservedUsed,
+            'cash_paid' => $cashPaid,
+            'total_paid' => $givenUsed + $reservedUsed + $cashPaid,
+            'payment_method' => $paymentReference?->payment_method ?? $booking->payment_method,
+            'payment_reference' => $paymentReference?->payment_reference ?? $paymentReference?->id,
+            'created_at' => $booking->created_at?->toIso8601String(),
+            'qr_image_data' => $qrImageData,
+        ]);
+    }
+
     public function cancelBooking(Booking $booking)
     {
         abort_unless($booking->user_id === auth()->id(), 403);

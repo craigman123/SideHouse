@@ -100,8 +100,15 @@
     box-sizing: border-box;
     padding: var(--s1);
     text-align: left;
-    cursor: default;
-    pointer-events: none;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-bar.is-clickable:hover,
+.my-bookings-page .my-bookings-calendar .court-month-bar.is-clickable:focus-visible {
+    z-index: 4;
+    outline: 2px solid var(--brand);
+    outline-offset: 1px;
 }
 
 .my-bookings-page .my-bookings-calendar .court-month-bar.is-past {
@@ -341,4 +348,224 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
     color: var(--text);
     opacity: .5;
     cursor: not-allowed;
+}
+
+.my-bookings-page .booking-details-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    place-items: center;
+    padding: var(--s4);
+    background: color-mix(in srgb, var(--bg) 76%, transparent);
+}
+
+.my-bookings-page .booking-details-overlay[hidden] {
+    display: none;
+}
+
+.my-bookings-page .booking-details-panel {
+    box-sizing: border-box;
+    width: min(640px, 100%);
+    max-height: min(90vh, 900px);
+    overflow-y: auto;
+    padding: var(--s5);
+    border: 1px solid var(--brand);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    color: var(--text);
+}
+
+.my-bookings-page .booking-details-header,
+.my-bookings-page .booking-details-receipt-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--s4);
+}
+
+.my-bookings-page .booking-details-header {
+    margin-bottom: var(--s4);
+}
+
+.my-bookings-page .booking-details-header h2 {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--font-size-h3);
+}
+
+.my-bookings-page .booking-details-eyebrow,
+.my-bookings-page .booking-details-label {
+    display: block;
+    margin: 0 0 var(--s1);
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+}
+
+.my-bookings-page .booking-details-close {
+    display: inline-grid;
+    flex: 0 0 auto;
+    width: var(--s8);
+    height: var(--s8);
+    place-items: center;
+    border: 1px solid var(--border);
+    border-radius: var(--r-pill);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--font-size-h3);
+    cursor: pointer;
+}
+
+.my-bookings-page .booking-details-close:hover,
+.my-bookings-page .booking-details-close:focus-visible {
+    border-color: var(--brand);
+    color: var(--brand);
+}
+
+.my-bookings-page .booking-details-loading,
+.my-bookings-page .booking-details-error {
+    margin: var(--s4) 0;
+    padding: var(--s4);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    color: var(--text);
+    text-align: center;
+}
+
+.my-bookings-page .booking-details-error {
+    border-color: var(--danger);
+}
+
+.my-bookings-page .booking-details-receipt {
+    padding: var(--s4);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+}
+
+.my-bookings-page .booking-details-receipt-heading {
+    align-items: center;
+    padding-bottom: var(--s4);
+    border-bottom: 1px dashed var(--border);
+}
+
+.my-bookings-page .booking-details-receipt-heading strong {
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+
+.my-bookings-page .booking-details-status {
+    flex: 0 0 auto;
+    padding: var(--s1) var(--s3);
+    border: 1px solid var(--brand);
+    border-radius: var(--r-pill);
+    color: var(--brand);
+    font-size: var(--font-size-small);
+    text-transform: capitalize;
+}
+
+.my-bookings-page .booking-details-status.status-paid,
+.my-bookings-page .booking-details-status.status-confirmed {
+    border-color: var(--brand);
+    color: var(--brand-hover);
+}
+
+.my-bookings-page .booking-details-status.status-pending {
+    border-color: var(--warning);
+    color: var(--warning);
+}
+
+.my-bookings-page .booking-details-status.status-cancelled {
+    border-color: var(--danger);
+    color: var(--danger);
+}
+
+.my-bookings-page .booking-details-list {
+    display: grid;
+    gap: var(--s2);
+    margin: var(--s4) 0;
+}
+
+.my-bookings-page .booking-details-list > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: var(--s3);
+    align-items: baseline;
+}
+
+.my-bookings-page .booking-details-list dt {
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+}
+
+.my-bookings-page .booking-details-list dd {
+    margin: 0;
+    color: var(--text);
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+.my-bookings-page .booking-details-list .booking-details-total {
+    margin-top: var(--s2);
+    padding-top: var(--s3);
+    border-top: 1px solid var(--border);
+    font-weight: var(--font-weight-button);
+}
+
+.my-bookings-page .booking-details-qr-wrap {
+    display: grid;
+    min-height: var(--s8);
+    place-items: center;
+    padding-top: var(--s4);
+    border-top: 1px dashed var(--border);
+}
+
+.my-bookings-page .booking-details-qr {
+    display: block;
+    width: min(220px, 100%);
+    aspect-ratio: 1;
+    object-fit: contain;
+    border-radius: var(--r-md);
+    background: var(--surface);
+}
+
+.my-bookings-page .booking-details-qr[hidden],
+.my-bookings-page .booking-details-qr-placeholder[hidden] {
+    display: none;
+}
+
+.my-bookings-page .booking-details-qr-placeholder {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+}
+
+.my-bookings-page .booking-details-actions {
+    min-height: var(--s4);
+}
+
+body.booking-details-open {
+    overflow: hidden;
+}
+
+@media (max-width: 600px) {
+    .my-bookings-page .booking-details-overlay {
+        padding: var(--s2);
+    }
+
+    .my-bookings-page .booking-details-panel {
+        max-height: 94vh;
+        padding: var(--s4);
+    }
+
+    .my-bookings-page .booking-details-list > div {
+        grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .my-bookings-page .booking-details-loading {
+        animation: none;
+    }
 }
