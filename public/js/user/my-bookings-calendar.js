@@ -1,6 +1,5 @@
 (function () {
     const root = document.querySelector('.my-bookings-page');
-    const dataElement = document.getElementById('myBookingsCalendarData');
     const listView = document.getElementById('myBookingListView');
     const calendarView = document.getElementById('myBookingCalendarView');
     const calendarViewButtons = document.querySelectorAll('[data-calendar-view]');
@@ -9,9 +8,11 @@
     const weekInput = document.getElementById('myBookingsWeekInput');
     const grid = document.getElementById('myBookingsCalendarGrid');
 
-    if (!root || !dataElement || !listView || !calendarView || !grid) return;
+    if (!root || !listView || !calendarView || !grid) return;
 
-    const bookings = JSON.parse(dataElement.textContent || '[]');
+    let bookings = [];
+    let calendarRequestSequence = 0;
+    let calendarRequestController = null;
     const viewButtons = root.querySelectorAll('[data-bookings-view]');
     const calendarViews = root.querySelector('.my-bookings-calendar-views');
     const today = calendarView.dataset.calendarToday || '';
@@ -220,7 +221,7 @@
             button.classList.toggle('is-active', active);
             button.setAttribute('aria-pressed', String(active));
         });
-        renderCalendar();
+        loadCalendarRange();
     };
 
     const renderCalendar = () => {
@@ -243,7 +244,7 @@
         heading.textContent = isWeek
             ? `${dates[0].toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${dates[6].toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`
             : range.start.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-        summary.textContent = `${displayedBookings.length} booking${displayedBookings.length === 1 ? '' : 's'} this ${range.label}. Calendar data is limited to the current history page.`;
+        summary.textContent = `${displayedBookings.length} booking${displayedBookings.length === 1 ? '' : 's'} this ${range.label}.`;
 
         grid.replaceChildren();
         grid.className = `court-month-grid${isWeek ? ' court-week-grid' : ''}`;
@@ -349,6 +350,54 @@
         grid.append(body);
     };
 
+    const loadCalendarRange = async () => {
+        const range = visibleRange();
+        const start = toDateValue(range.start);
+        const end = toDateValue(addDays(range.start, range.count - 1));
+        const summary = document.getElementById('myBookingsCalendarSummary');
+        const requestSequence = ++calendarRequestSequence;
+        calendarRequestController?.abort();
+
+        const controller = new AbortController();
+        calendarRequestController = controller;
+        summary.textContent = 'Loading bookings...';
+        grid.setAttribute('aria-busy', 'true');
+
+        try {
+            const url = new URL('my-bookings/calendar-feed', window.location.href);
+            url.searchParams.set('start', start);
+            url.searchParams.set('end', end);
+            const response = await fetch(url.toString(), {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json' },
+                signal: controller.signal,
+            });
+            let payload;
+            try {
+                payload = await response.json();
+            } catch {
+                throw new Error('Calendar feed response was not valid JSON.');
+            }
+            if (!response.ok || !Array.isArray(payload.bookings)) {
+                throw new Error('Calendar feed request failed.');
+            }
+            if (requestSequence !== calendarRequestSequence) return;
+
+            bookings = payload.bookings;
+            grid.setAttribute('aria-busy', 'false');
+            renderCalendar();
+        } catch (error) {
+            if (error.name === 'AbortError' || requestSequence !== calendarRequestSequence) return;
+            bookings = [];
+            grid.replaceChildren();
+            grid.setAttribute('aria-busy', 'false');
+            summary.textContent = 'Could not load bookings. Please try again.';
+        } finally {
+            if (requestSequence === calendarRequestSequence) calendarRequestController = null;
+        }
+    };
+
     viewButtons.forEach((button) => {
         button.addEventListener('click', () => {
             const showCalendar = button.dataset.bookingsView === 'table';
@@ -360,7 +409,7 @@
             listView.hidden = showCalendar;
             calendarView.hidden = !showCalendar;
             calendarViews.hidden = !showCalendar;
-            if (showCalendar) renderCalendar();
+            if (showCalendar) loadCalendarRange();
         });
     });
 
@@ -368,8 +417,8 @@
         button.addEventListener('click', () => setRangeInput(button.dataset.calendarView));
     });
 
-    monthInput.addEventListener('change', renderCalendar);
-    weekInput.addEventListener('change', renderCalendar);
+    monthInput.addEventListener('change', loadCalendarRange);
+    weekInput.addEventListener('change', loadCalendarRange);
     rangeButtons.forEach((button) => {
         button.addEventListener('click', () => {
             const range = visibleRange();
@@ -384,7 +433,7 @@
                 const targetMonth = new Date(year, month - 1 + (button.dataset.calendarNav === 'next' ? 1 : -1), 1);
                 monthInput.value = `${targetMonth.getFullYear()}-${pad(targetMonth.getMonth() + 1)}`;
             }
-            renderCalendar();
+            loadCalendarRange();
         });
     });
 

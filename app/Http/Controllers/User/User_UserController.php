@@ -233,6 +233,69 @@ class User_UserController extends Controller
         ]);
     }
 
+    public function bookingsCalendarFeed(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'start' => ['nullable', 'required_with:end', 'date_format:Y-m-d'],
+            'end' => ['nullable', 'required_with:start', 'date_format:Y-m-d', 'after_or_equal:start'],
+        ]);
+
+        $rangeStart = isset($validated['start'])
+            ? Carbon::createFromFormat('Y-m-d', $validated['start'], 'Asia/Manila')->startOfDay()
+            : Carbon::now('Asia/Manila')->startOfMonth();
+        $rangeEnd = isset($validated['end'])
+            ? Carbon::createFromFormat('Y-m-d', $validated['end'], 'Asia/Manila')->endOfDay()
+            : $rangeStart->copy()->endOfMonth();
+
+        $rangeDays = $rangeStart->copy()->startOfDay()->diffInDays($rangeEnd->copy()->startOfDay()) + 1;
+        if ($rangeDays > 62) {
+            return response()->json([
+                'code' => 'range_too_large',
+                'message' => 'The calendar range may not exceed 62 days.',
+            ], 422);
+        }
+
+        $bookings = Booking::query()
+            ->where('user_id', auth()->id())
+            ->where('status', '!=', 'cancelled')
+            ->whereBetween('date', [$rangeStart->toDateString(), $rangeEnd->toDateString()])
+            ->with(['court', 'paymentReference.receipt'])
+            ->orderBy('date')
+            ->orderBy('start_time')
+            ->get()
+            ->map(function (Booking $booking): array {
+                $date = $booking->date->toDateString();
+                $start = Carbon::parse($date . ' ' . $booking->start_time, 'Asia/Manila');
+                $end = Carbon::parse($date . ' ' . $booking->end_time, 'Asia/Manila');
+                if ($end->lessThanOrEqualTo($start)) {
+                    $end->addDay();
+                }
+
+                return [
+                    'id' => $booking->id,
+                    'booking_code' => $booking->paymentReference?->receipt?->receipt_number ?? 'Booking #' . $booking->id,
+                    'court' => $booking->court?->name ?? 'Court ' . $booking->court_id,
+                    'date' => $date,
+                    'start' => $start->format('H:i'),
+                    'end' => $end->format('H:i'),
+                    'start_at' => $start->toIso8601String(),
+                    'end_at' => $end->toIso8601String(),
+                    'amount' => (float) $booking->amount,
+                    'given_used' => (int) $booking->given_used,
+                    'reserved_used' => (int) $booking->reserved_used,
+                    'cash_paid' => (int) $booking->cash_paid,
+                    'status' => $booking->status,
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'start' => $rangeStart->toDateString(),
+            'end' => $rangeEnd->toDateString(),
+            'bookings' => $bookings,
+        ]);
+    }
+
     public function bookingDetails(Booking $booking): JsonResponse
     {
         abort_unless((int) $booking->user_id === (int) auth()->id(), 404);

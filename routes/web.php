@@ -502,6 +502,9 @@ Route::middleware(['auth', 'admin.mfa', 'customer.only', 'customer.mfa', 'thrott
 
     // Booking history
     Route::get('/my-bookings', [User_UserController::class, 'myBookings'])->name('user.bookings.index');
+    Route::get('/my-bookings/calendar-feed', [User_UserController::class, 'bookingsCalendarFeed'])
+        ->middleware('throttle:30,1')
+        ->name('user.bookings.calendar-feed');
     Route::get('/my-bookings/{booking}/details', [User_UserController::class, 'bookingDetails'])
         ->middleware('throttle:30,1')
         ->name('user.bookings.details');

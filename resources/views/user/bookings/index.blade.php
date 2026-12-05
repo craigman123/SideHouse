@@ -167,7 +167,7 @@
                         <div>
                             <p class="court-board-eyebrow">Your schedule</p>
                             <h2 id="myBookingsCalendarHeading">Month calendar</h2>
-                            <p class="court-board-subtitle">Calendar view of bookings on this history page.</p>
+                            <p class="court-board-subtitle">All bookings for the selected range.</p>
                         </div>
                         <div class="court-board-controls" aria-label="Choose calendar range">
                             <button type="button" class="court-board-nav" data-calendar-nav="previous" aria-label="Previous range">&lsaquo;</button>
