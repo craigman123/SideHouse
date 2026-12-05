@@ -557,6 +557,56 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
     outline-offset: -1px;
 }
 
+.my-bookings-page .my-bookings-calendar .court-month-bar.is-draggable {
+    cursor: grab;
+    touch-action: pan-y;
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-bar.is-dragging {
+    opacity: .35;
+    cursor: grabbing;
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-hour-cell.is-drag-target {
+    background: color-mix(in srgb, var(--brand) 22%, var(--surface));
+    outline: 1px solid var(--brand);
+    outline-offset: -1px;
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-hour-cell.is-drag-target-invalid {
+    background: color-mix(in srgb, var(--danger) 16%, var(--surface));
+    outline: 1px solid var(--danger);
+    outline-offset: -1px;
+}
+
+.booking-calendar-drag-ghost {
+    position: fixed;
+    z-index: 1200;
+    box-sizing: border-box;
+    overflow: hidden;
+    padding: var(--s1);
+    border: 2px solid var(--brand);
+    border-left-width: 4px;
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--calendar-booking-fill) 86%, var(--brand));
+    color: var(--calendar-on-fill);
+    font: var(--font-weight-button) var(--font-size-small)/1.2 var(--font-family);
+    opacity: .92;
+    pointer-events: none;
+    overflow-wrap: anywhere;
+}
+
+.booking-calendar-drag-ghost.is-invalid {
+    border-color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 30%, var(--surface));
+    color: var(--text);
+}
+
+body.booking-calendar-dragging {
+    cursor: grabbing;
+    user-select: none;
+}
+
 .my-bookings-page .booking-action-hint,
 .my-bookings-page .booking-action-error {
     margin: var(--s3) 0;

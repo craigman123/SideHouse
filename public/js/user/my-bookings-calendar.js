@@ -51,6 +51,13 @@
     let interactionLabel = '';
     let actionModalState = null;
     let modalOpener = null;
+    let bookingDrag = null;
+    let dragDropPending = false;
+    let suppressedDragClickId = null;
+    let suppressedDragClickTimer = null;
+    const pointerDraggingSupported = typeof window.PointerEvent === 'function'
+        && typeof window.matchMedia === 'function'
+        && !window.matchMedia('(pointer: coarse)').matches;
 
     const pad = (value) => String(value).padStart(2, '0');
     const toDateValue = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -104,6 +111,11 @@
         const start = toMinutes(details.start_time);
         return date > today || (date === today && start > venueNowMinutes);
     };
+    const isUpcomingCalendarBooking = (booking) => isUpcomingBooking({
+        date: booking.date,
+        start_time: booking.start,
+        status: booking.status,
+    });
     const setDetailsState = (state) => {
         if (!detailsPanel) return;
         detailsLoading.hidden = state !== 'loading';
@@ -578,6 +590,11 @@
                 laneEnds[lane] = item.end;
             });
             dateBookings.forEach((item) => { item.laneCount = Math.max(1, laneEnds.length); });
+            dateBookings.forEach((item) => {
+                item.isStacked = dateBookings.some((other) =>
+                    other !== item && other.start < item.end && other.end > item.start
+                );
+            });
 
             const isPastDate = dateValue < today;
             const column = make('div', `court-month-date-col${dateValue === today ? ' is-today' : ''}${isPastDate ? ' is-past' : ''}`);
@@ -586,6 +603,8 @@
             hourLabels.forEach((hour) => {
                 const cell = make('div', 'court-month-hour-cell');
                 cell.style.height = `${rowHeight}px`;
+                cell.dataset.slotDate = dateValue;
+                cell.dataset.slotTime = `${pad(hour % 24)}:00`;
                 if (moveBooking) {
                     cell.dataset.moveDate = dateValue;
                     cell.dataset.moveTime = `${pad(hour % 24)}:00`;
@@ -596,7 +615,7 @@
                 column.append(cell);
             });
 
-            dateBookings.forEach(({ booking, start, end, lane, laneCount }) => {
+            dateBookings.forEach(({ booking, start, end, lane, laneCount, isStacked }) => {
                 const top = ((start - (startHour * 60)) / 60) * rowHeight;
                 const bottom = Math.min(chartHeight, ((end - (startHour * 60)) / 60) * rowHeight);
                 if (top < 0 || top >= chartHeight || bottom <= top) return;
@@ -612,11 +631,30 @@
                 bar.setAttribute('tabindex', '0');
                 bar.dataset.bookingId = String(booking.id || '');
                 bar.classList.add('is-clickable');
+                const canDrag = pointerDraggingSupported
+                    && isWeek
+                    && !isStacked
+                    && isUpcomingCalendarBooking(booking)
+                    && !moveBooking
+                    && !interactionBusy
+                    && !dragDropPending;
+                if (canDrag) {
+                    bar.classList.add('is-draggable');
+                    bar.addEventListener('pointerdown', (event) => startBookingDrag(event, booking, bar));
+                }
                 bar.append(
                     make('span', 'court-month-bar-copy', booking.court),
                     make('span', 'court-month-bar-time', eventTime)
                 );
                 bar.addEventListener('click', (event) => {
+                    if (suppressedDragClickId === String(booking.id)) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        suppressedDragClickId = null;
+                        if (suppressedDragClickTimer) window.clearTimeout(suppressedDragClickTimer);
+                        suppressedDragClickTimer = null;
+                        return;
+                    }
                     if (moveBooking) {
                         event.stopPropagation();
                         setMoveHint('Choose an empty time cell to move this booking.', true);
@@ -642,6 +680,185 @@
         });
         grid.append(body);
     };
+
+    const clearDragHighlights = () => {
+        grid.querySelectorAll('.is-drag-target, .is-drag-target-invalid')
+            .forEach((cell) => cell.classList.remove('is-drag-target', 'is-drag-target-invalid'));
+    };
+
+    const clearDragVisuals = (state) => {
+        clearDragHighlights();
+        state.ghost?.remove();
+        state.bar.classList.remove('is-dragging');
+        calendarView.classList.remove('is-dragging');
+        document.body.classList.remove('booking-calendar-dragging');
+    };
+
+    const clearDragTarget = (state) => {
+        clearDragHighlights();
+        state.target = null;
+        if (state.ghost) state.ghost.hidden = true;
+    };
+
+    const updateDragTarget = (state, event) => {
+        const pointed = document.elementFromPoint(event.clientX, event.clientY);
+        const column = pointed?.closest('.court-month-date-col[data-date]');
+        if (!column || !grid.contains(column) || !monthInput.hidden) {
+            clearDragTarget(state);
+            return;
+        }
+
+        const cells = Array.from(column.querySelectorAll('.court-month-hour-cell[data-slot-date][data-slot-time]'));
+        const firstCellRect = cells[0]?.getBoundingClientRect();
+        if (!firstCellRect || firstCellRect.height <= 0) {
+            clearDragTarget(state);
+            return;
+        }
+        const cellIndex = Math.floor((event.clientY - firstCellRect.top) / firstCellRect.height);
+        const cell = cells[cellIndex];
+        if (!cell) {
+            clearDragTarget(state);
+            return;
+        }
+
+        const date = cell.dataset.slotDate;
+        const startTime = cell.dataset.slotTime;
+        const startMinutes = toMinutes(startTime);
+        const duration = state.durationMinutes;
+        const isPast = date < today || (date === today && startMinutes <= venueNowMinutes);
+        const endMinutes = startMinutes + duration;
+
+        clearDragHighlights();
+        Array.from(grid.querySelectorAll('.court-month-hour-cell[data-slot-date][data-slot-time]'))
+            .filter((slot) => {
+                if (slot.dataset.slotDate !== date) return false;
+                const slotStart = toMinutes(slot.dataset.slotTime);
+                return slotStart < endMinutes && slotStart + 60 > startMinutes;
+            })
+            .forEach((slot) => slot.classList.add(isPast ? 'is-drag-target-invalid' : 'is-drag-target'));
+
+        state.target = { date, start_time: startTime, isPast };
+        state.ghost.hidden = false;
+        state.ghost.classList.toggle('is-invalid', isPast);
+        const rect = cell.getBoundingClientRect();
+        const ghostHeight = Math.max(18, rect.height * duration / 60);
+        const endClock = `${pad(Math.floor((endMinutes % 1440) / 60))}:${pad(endMinutes % 60)}`;
+        state.ghost.style.left = `${rect.left + 2}px`;
+        state.ghost.style.top = `${rect.top}px`;
+        state.ghost.style.width = `${Math.max(0, rect.width - 4)}px`;
+        state.ghost.style.height = `${ghostHeight}px`;
+        state.ghost.textContent = `${state.booking.court} · ${formatClock(startTime)}–${formatClock(endClock)}`;
+    };
+
+    const startBookingDrag = (event, booking, bar) => {
+        if (!pointerDraggingSupported
+            || event.button !== 0
+            || event.isPrimary === false
+            || event.pointerType === 'touch'
+            || interactionBusy
+            || dragDropPending
+            || moveBooking
+            || (actionModal && !actionModal.hidden)
+            || monthInput.hidden
+            || !isUpcomingCalendarBooking(booking)) return;
+
+        let end = toMinutes(booking.end);
+        const start = toMinutes(booking.start);
+        if (end <= start) end += 1440;
+        bookingDrag = {
+            booking,
+            bar,
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            startY: event.clientY,
+            started: false,
+            durationMinutes: end - start,
+            target: null,
+            ghost: null,
+        };
+    };
+
+    const handleDragPointerMove = (event) => {
+        const state = bookingDrag;
+        if (!state || event.pointerId !== state.pointerId) return;
+
+        if (!state.started) {
+            const distance = Math.hypot(event.clientX - state.startX, event.clientY - state.startY);
+            if (distance < 7) return;
+            state.started = true;
+            state.ghost = make('div', 'booking-calendar-drag-ghost');
+            state.ghost.setAttribute('aria-hidden', 'true');
+            document.body.append(state.ghost);
+            state.bar.classList.add('is-dragging');
+            calendarView.classList.add('is-dragging');
+            document.body.classList.add('booking-calendar-dragging');
+        }
+
+        event.preventDefault();
+        updateDragTarget(state, event);
+    };
+
+    const markDragClickHandled = (bookingId) => {
+        suppressedDragClickId = String(bookingId);
+        if (suppressedDragClickTimer) window.clearTimeout(suppressedDragClickTimer);
+        suppressedDragClickTimer = window.setTimeout(() => {
+            suppressedDragClickId = null;
+            suppressedDragClickTimer = null;
+        }, 300);
+    };
+
+    const beginMoveAfterDrag = async (state, target) => {
+        dragDropPending = true;
+        try {
+            moveBooking = state.booking;
+            moveHint = '';
+            calendarView.classList.add('is-move-mode');
+            await openDetails(state.booking.id, state.bar);
+            if (!activeDetails || String(activeDetails.id) !== String(state.booking.id)) {
+                exitMoveMode();
+                showToast('Could not load booking details. Please try again.', 'error');
+                return;
+            }
+
+            moveBooking = activeDetails;
+            renderDetailsActions(activeDetails);
+            renderCalendar();
+            await requestMovePreview(target.date, target.start_time);
+        } finally {
+            dragDropPending = false;
+            if (!interactionBusy && !moveBooking && (!actionModal || actionModal.hidden)) {
+                renderCalendar();
+            }
+        }
+    };
+
+    const handleDragPointerUp = (event) => {
+        const state = bookingDrag;
+        if (!state || event.pointerId !== state.pointerId) return;
+        if (state.started) updateDragTarget(state, event);
+        bookingDrag = null;
+        clearDragVisuals(state);
+        if (!state.started) return;
+
+        markDragClickHandled(state.booking.id);
+        if (!state.target || state.target.isPast || interactionBusy || dragDropPending) return;
+        void beginMoveAfterDrag(state, state.target);
+    };
+
+    const cancelBookingDrag = () => {
+        const state = bookingDrag;
+        if (!state) return;
+        bookingDrag = null;
+        clearDragVisuals(state);
+        if (state.started) markDragClickHandled(state.booking.id);
+    };
+
+    if (pointerDraggingSupported) {
+        window.addEventListener('pointermove', handleDragPointerMove, { passive: false });
+        window.addEventListener('pointerup', handleDragPointerUp);
+        window.addEventListener('pointercancel', cancelBookingDrag);
+        window.addEventListener('blur', cancelBookingDrag);
+    }
 
     const handleMoveTarget = (event) => {
         if (!moveBooking || interactionBusy) return;
@@ -929,6 +1146,11 @@
     });
     document.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
+        if (bookingDrag?.started) {
+            event.preventDefault();
+            cancelBookingDrag();
+            return;
+        }
         if (actionModal && !actionModal.hidden) {
             if (!interactionBusy) closeActionModal();
             return;
