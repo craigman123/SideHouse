@@ -505,6 +505,12 @@ Route::middleware(['auth', 'admin.mfa', 'customer.only', 'customer.mfa', 'thrott
     Route::get('/my-bookings/calendar-feed', [User_UserController::class, 'bookingsCalendarFeed'])
         ->middleware('throttle:30,1')
         ->name('user.bookings.calendar-feed');
+    Route::get('/my-bookings/busy-feed', [User_UserController::class, 'bookingsBusyFeed'])
+        ->middleware('throttle:30,1')
+        ->name('user.bookings.busy-feed');
+    Route::get('/my-bookings/{booking}/move-options', [User_UserController::class, 'bookingMoveOptions'])
+        ->middleware('throttle:10,1')
+        ->name('user.bookings.move-options');
     Route::get('/my-bookings/{booking}/details', [User_UserController::class, 'bookingDetails'])
         ->middleware('throttle:30,1')
         ->name('user.bookings.details');

@@ -14,8 +14,10 @@ use App\Models\CreditWallet;
 use App\Models\Equipment;
 use App\Models\Membership;
 use App\Models\PaymentReference as PaymentReferenceModel;
+use App\Models\SpecificDateTimeClosure;
 use App\Services\CreditService;
 use App\Services\BookingAvailabilityService;
+use App\Services\CourtBlockClosureAvailability;
 use App\Services\CourtConflictService;
 use App\Services\CouponRedemptionService;
 use App\Services\LumiSuggestionService;
@@ -294,6 +296,271 @@ class User_UserController extends Controller
             'end' => $rangeEnd->toDateString(),
             'bookings' => $bookings,
         ]);
+    }
+
+    public function bookingsBusyFeed(Request $request): JsonResponse
+    {
+        $range = $this->validatedMyBookingsRange($request);
+        if ($range instanceof JsonResponse) {
+            return $range;
+        }
+
+        $rangeStart = $range['start'];
+        $rangeEnd = $range['end'];
+        $timezone = 'Asia/Manila';
+        $courts = Court::query()->orderBy('id')->get(['id', 'name']);
+        $busyRanges = [];
+
+        $appendRange = function (?int $courtId, Carbon $start, Carbon $end, string $type) use (
+            &$busyRanges,
+            $courts,
+            $rangeStart,
+            $rangeEnd
+        ): void {
+            if (! ($start->lessThan($rangeEnd) && $end->greaterThan($rangeStart))) {
+                return;
+            }
+
+            $affectedCourts = $courtId === null
+                ? $courts
+                : $courts->filter(fn (Court $court) => (int) $court->id === $courtId);
+
+            foreach ($affectedCourts as $court) {
+                $entry = [
+                    'court' => $court->name,
+                    'start' => $start->toIso8601String(),
+                    'end' => $end->toIso8601String(),
+                    'type' => $type,
+                ];
+                $key = implode('|', [$entry['court'], $entry['start'], $entry['end'], $entry['type']]);
+                $busyRanges[$key] = $entry;
+            }
+        };
+
+        $slotDateStart = $rangeStart->copy()->subDay()->toDateString();
+        $slotDateEnd = $rangeEnd->toDateString();
+        $slotBookings = Booking::query()
+            ->whereNotIn('status', ['cancelled', 'expired'])
+            ->whereNull('court_block_id')
+            ->whereHas('slots', fn ($query) => $query
+                ->where('is_active', true)
+                ->whereDate('date', '>=', $slotDateStart)
+                ->whereDate('date', '<=', $slotDateEnd))
+            ->with(['slots' => fn ($query) => $query
+                ->where('is_active', true)
+                ->whereDate('date', '>=', $slotDateStart)
+                ->whereDate('date', '<=', $slotDateEnd)])
+            ->get(['id', 'court_id', 'source']);
+
+        foreach ($slotBookings as $booking) {
+            $type = $booking->source === 'walk_in' ? 'walk_in' : 'booked';
+            foreach ($booking->slots as $slot) {
+                $date = substr((string) $slot->getRawOriginal('date'), 0, 10);
+                $start = Carbon::parse($date . ' ' . $slot->start_time, $timezone);
+                $end = Carbon::parse($date . ' ' . $slot->end_time, $timezone);
+                if ($end->lessThanOrEqualTo($start)) {
+                    $end->addDay();
+                }
+                $courtId = $slot->court_id === null ? (int) $booking->court_id : (int) $slot->court_id;
+                $appendRange($courtId, $start, $end, $type);
+            }
+        }
+
+        $legacyBookings = Booking::query()
+            ->whereNotIn('status', ['cancelled', 'expired'])
+            ->whereNull('court_block_id')
+            ->whereDoesntHave('slots')
+            ->whereDate('date', '>=', $slotDateStart)
+            ->whereDate('date', '<=', $slotDateEnd)
+            ->get(['court_id', 'source', 'date', 'start_time', 'end_time']);
+
+        foreach ($legacyBookings as $booking) {
+            $date = $booking->date?->toDateString() ?? substr((string) $booking->getRawOriginal('date'), 0, 10);
+            $start = Carbon::parse($date . ' ' . $booking->start_time, $timezone);
+            $end = Carbon::parse($date . ' ' . $booking->end_time, $timezone);
+            if ($end->lessThanOrEqualTo($start)) {
+                $end->addDay();
+            }
+            $type = $booking->source === 'walk_in' ? 'walk_in' : 'booked';
+            $appendRange((int) $booking->court_id, $start, $end, $type);
+        }
+
+        $availability = app(CourtBlockClosureAvailability::class);
+        $blocks = CourtBlock::query()
+            ->whereNotIn('type', ['closed', 'maintenance'])
+            ->whereDate('block_date', '>=', $slotDateStart)
+            ->whereDate('block_date', '<=', $slotDateEnd)
+            ->get();
+
+        foreach ($blocks as $block) {
+            [$start, $end] = $availability->blockInterval($block);
+            $type = $block->type === 'open_play' ? 'open_play' : 'blocked';
+            $appendRange(
+                $block->court_id === null ? null : (int) $block->court_id,
+                Carbon::instance($start),
+                Carbon::instance($end),
+                $type,
+            );
+        }
+
+        foreach ($courts as $court) {
+            for ($day = $rangeStart->copy()->startOfDay(); $day->lessThanOrEqualTo($rangeEnd); $day->addDay()) {
+                foreach ($availability->closedRangesForDate((int) $court->id, $day->toDateString()) as $closedRange) {
+                    $start = Carbon::parse($day->toDateString() . ' ' . $closedRange['start'], $timezone);
+                    $end = Carbon::parse($day->toDateString() . ' ' . $closedRange['end'], $timezone);
+                    if ($end->lessThanOrEqualTo($start)) {
+                        $end->addDay();
+                    }
+                    $type = $closedRange['type'] === 'maintenance' ? 'maintenance' : 'closed';
+                    $appendRange((int) $court->id, $start, $end, $type);
+                }
+            }
+        }
+
+        $courtClosures = CourtClosure::query()
+            ->whereDate('date', '>=', $rangeStart->toDateString())
+            ->whereDate('date', '<=', $rangeEnd->toDateString())
+            ->get(['court_id', 'date']);
+        foreach ($courtClosures as $closure) {
+            $start = Carbon::parse($closure->date->toDateString(), $timezone)->startOfDay();
+            $appendRange(
+                $closure->court_id === null ? null : (int) $closure->court_id,
+                $start,
+                $start->copy()->addDay(),
+                'closed',
+            );
+        }
+
+        $specificClosures = SpecificDateTimeClosure::query()
+            ->whereDate('date', '>=', $rangeStart->toDateString())
+            ->whereDate('date', '<=', $rangeEnd->toDateString())
+            ->get(['date', 'time_closing']);
+        foreach ($specificClosures as $closure) {
+            $date = $closure->date->toDateString();
+            $start = Carbon::parse($date . ' ' . substr((string) $closure->time_closing, 0, 5), $timezone);
+            $appendRange(null, $start, $start->copy()->addDay()->startOfDay(), 'closed');
+        }
+
+        $items = array_values($busyRanges);
+        usort($items, fn (array $left, array $right) => strcmp($left['start'], $right['start']));
+
+        return response()->json([
+            'start' => $rangeStart->toDateString(),
+            'end' => $rangeEnd->toDateString(),
+            'busy_ranges' => $items,
+        ]);
+    }
+
+    public function bookingMoveOptions(Request $request, Booking $booking): JsonResponse
+    {
+        abort_unless((int) $booking->user_id === (int) auth()->id(), 403);
+
+        $range = $this->validatedMyBookingsRange($request);
+        if ($range instanceof JsonResponse) {
+            return $range;
+        }
+
+        $probe = $this->buildRescheduleQuote($booking, [
+            'date' => $booking->date->copy()->addDay()->toDateString(),
+            'start_time' => '12:00',
+        ], false);
+        $ineligibleCodes = [
+            'booking_not_fully_paid',
+            'booking_not_upcoming',
+            'booking_not_reschedulable',
+            'invalid_booking_duration',
+            'invalid_booking_slots',
+        ];
+        if (in_array($probe['code'] ?? null, $ineligibleCodes, true)) {
+            return response()->json(['code' => $probe['code']], 422);
+        }
+
+        $options = [];
+        $oldDate = $booking->date->toDateString();
+        $oldStartTime = substr((string) $booking->start_time, 0, 5);
+        for ($day = $range['start']->copy()->startOfDay(); $day->lessThanOrEqualTo($range['end']); $day->addDay()) {
+            foreach ($this->rescheduleStartTimesForDate($day) as $startTime) {
+                $date = $day->toDateString();
+                if ($date === $oldDate && $startTime === $oldStartTime) {
+                    continue;
+                }
+
+                $quote = $this->buildRescheduleQuote($booking, [
+                    'date' => $date,
+                    'start_time' => $startTime,
+                ], false);
+                if (isset($quote['code'])) {
+                    if (in_array($quote['code'], $ineligibleCodes, true)) {
+                        return response()->json(['code' => $quote['code']], 422);
+                    }
+                    continue;
+                }
+
+                $options[] = [
+                    'date' => $date,
+                    'start_time' => $startTime,
+                    'needs_extra' => (int) $quote['extra'] > 0,
+                ];
+            }
+        }
+
+        return response()->json(['options' => $options]);
+    }
+
+    /**
+     * @return array{start: Carbon, end: Carbon}|JsonResponse
+     */
+    private function validatedMyBookingsRange(Request $request): array|JsonResponse
+    {
+        $validated = $request->validate([
+            'start' => ['required', 'date_format:Y-m-d'],
+            'end' => ['required', 'date_format:Y-m-d', 'after_or_equal:start'],
+        ]);
+        $start = Carbon::createFromFormat('Y-m-d', $validated['start'], 'Asia/Manila')->startOfDay();
+        $end = Carbon::createFromFormat('Y-m-d', $validated['end'], 'Asia/Manila')->endOfDay();
+
+        if ($start->diffInDays($end->copy()->startOfDay()) + 1 > 62) {
+            return response()->json([
+                'code' => 'range_too_large',
+                'message' => 'The requested range may not exceed 62 days.',
+            ], 422);
+        }
+
+        return ['start' => $start, 'end' => $end];
+    }
+
+    /**
+     * Generate only plausible operating-hour starts; buildRescheduleQuote()
+     * remains the authority for whether each candidate is actually valid.
+     *
+     * @return list<string>
+     */
+    private function rescheduleStartTimesForDate(Carbon $date): array
+    {
+        $openMinute = BookingHours::openHour() * 60;
+        $closeMinute = BookingHours::closeHourForDate($date->toDateString()) * 60;
+        $previousCloseMinute = BookingHours::closeHourForDate($date->copy()->subDay()->toDateString()) * 60;
+        $ranges = $closeMinute > $openMinute
+            ? [[$openMinute, min($closeMinute, 1440)]]
+            : [[$openMinute, 1440]];
+        if ($previousCloseMinute <= $openMinute) {
+            $ranges[] = [0, min($previousCloseMinute, 1440)];
+        }
+
+        $step = max(1, BookingHours::stepMinutes());
+        $times = [];
+        foreach ($ranges as [$rangeStart, $rangeEnd]) {
+            for ($minuteOfDay = $rangeStart; $minuteOfDay < $rangeEnd; $minuteOfDay++) {
+                $minute = $minuteOfDay % 60;
+                if ($minute % $step !== 0) {
+                    continue;
+                }
+                $time = sprintf('%02d:%02d', intdiv($minuteOfDay, 60), $minute);
+                $times[$time] = $time;
+            }
+        }
+
+        return array_values($times);
     }
 
     public function bookingDetails(Booking $booking): JsonResponse
@@ -609,7 +876,7 @@ class User_UserController extends Controller
         ]);
     }
 
-    private function buildRescheduleQuote(Booking $booking, array $validated): array
+    private function buildRescheduleQuote(Booking $booking, array $validated, bool $lockRows = true): array
     {
         if ($booking->status !== 'paid') {
             return ['code' => 'booking_not_fully_paid'];
@@ -638,7 +905,7 @@ class User_UserController extends Controller
             return ['code' => 'past_slot'];
         }
 
-        $balances = $this->lockRescheduleBalances((int) $booking->user_id);
+        $balances = $this->lockRescheduleBalances((int) $booking->user_id, $lockRows);
         if ($newStart->equalTo($oldStart)) {
             return [
                 'unchanged' => true,
@@ -676,13 +943,20 @@ class User_UserController extends Controller
         }
         $newEnd = $newStart->copy()->addSeconds($durationSeconds);
 
-        $court = Court::query()->whereKey($booking->court_id)->lockForUpdate()->firstOrFail();
-        $slots = $booking->slots()
+        $courtQuery = Court::query()->whereKey($booking->court_id);
+        if ($lockRows) {
+            $courtQuery->lockForUpdate();
+        }
+        $court = $courtQuery->firstOrFail();
+
+        $slotsQuery = $booking->slots()
             ->where('is_active', true)
             ->orderBy('date')
-            ->orderBy('start_time')
-            ->lockForUpdate()
-            ->get();
+            ->orderBy('start_time');
+        if ($lockRows) {
+            $slotsQuery->lockForUpdate();
+        }
+        $slots = $slotsQuery->get();
 
         $windows = [];
         if ($slots->isNotEmpty()) {
@@ -780,10 +1054,16 @@ class User_UserController extends Controller
         ];
     }
 
-    private function lockRescheduleBalances(int $userId): array
+    private function lockRescheduleBalances(int $userId, bool $lockRows = true): array
     {
-        \App\Models\User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
-        $wallet = CreditWallet::query()->where('user_id', $userId)->lockForUpdate()->first();
+        if ($lockRows) {
+            \App\Models\User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
+        }
+        $walletQuery = CreditWallet::query()->where('user_id', $userId);
+        if ($lockRows) {
+            $walletQuery->lockForUpdate();
+        }
+        $wallet = $walletQuery->first();
 
         return [
             'given' => (int) ($wallet?->given_balance ?? 0),
