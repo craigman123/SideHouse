@@ -727,9 +727,12 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
     margin: 0;
     box-sizing: border-box;
     opacity: .96;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font: var(--font-weight-button) var(--font-size-small)/1.2 var(--font-family);
     white-space: normal;
     overflow-wrap: anywhere;
-    line-height: 1.2;
     pointer-events: none;
     will-change: transform;
     box-shadow: 0 12px 36px color-mix(in srgb, var(--bg) 78%, transparent);

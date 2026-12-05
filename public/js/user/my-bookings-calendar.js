@@ -20,6 +20,7 @@
     const calendarFeedRequests = new Map();
     const moveOptionsCache = new Map();
     const moveOptionsRequests = new Map();
+    const moveOptionsControllers = new Map();
     let calendarLoadDebounceTimer = null;
     const viewButtons = root.querySelectorAll('[data-bookings-view]');
     const calendarViews = root.querySelector('.my-bookings-calendar-views');
@@ -57,6 +58,7 @@
     let activeDetails = null;
     let moveBooking = null;
     const moveLocks = new Map();
+    const inFlightBookings = new Set();
     let interactionBusy = false;
     let interactionLabel = '';
     let actionModalState = null;
@@ -100,6 +102,32 @@
         }
         return responseData;
     };
+    const fetchJsonWithTimeout = async (url, options, invalidJsonMessage, signal = null) => {
+        const controller = new AbortController();
+        let timedOut = false;
+        const timeout = window.setTimeout(() => {
+            timedOut = true;
+            controller.abort();
+        }, 10000);
+        const abortRequest = () => controller.abort();
+        if (signal?.aborted) controller.abort();
+        else signal?.addEventListener('abort', abortRequest, { once: true });
+
+        try {
+            const response = await fetch(url, { ...options, signal: controller.signal });
+            return await readJsonResponse(response, invalidJsonMessage);
+        } catch (error) {
+            if (timedOut) {
+                const timeoutError = new Error('The request timed out.');
+                timeoutError.name = 'TimeoutError';
+                throw timeoutError;
+            }
+            throw error;
+        } finally {
+            window.clearTimeout(timeout);
+            signal?.removeEventListener('abort', abortRequest);
+        }
+    };
     const invalidateCalendarCaches = () => {
         calendarCacheVersion += 1;
         moveOptionsCacheVersion += 1;
@@ -107,12 +135,21 @@
         calendarFeedRequests.clear();
         moveOptionsCache.clear();
         moveOptionsRequests.clear();
+        moveOptionsControllers.forEach((controller) => controller.abort());
+        moveOptionsControllers.clear();
     };
     const invalidateMoveOptionsForNavigation = (rangeKey) => {
         if (moveOptionsVisibleRangeKey && moveOptionsVisibleRangeKey !== rangeKey) {
             moveOptionsCacheVersion += 1;
             moveOptionsCache.clear();
             moveOptionsRequests.clear();
+            moveOptionsControllers.forEach((controller) => controller.abort());
+            moveOptionsControllers.clear();
+            if (bookingDrag) {
+                bookingDrag.moveOptionsSequence += 1;
+                bookingDrag.moveOptionsStatus = 'idle';
+                bookingDrag.moveOptionsRangeKey = '';
+            }
         }
         moveOptionsVisibleRangeKey = rangeKey;
     };
@@ -405,7 +442,9 @@
         const id = String(bookingId);
         const moveState = moveLocks.get(id);
         if (!moveState) return;
+        moveState.cancelled = true;
         moveState.previewController?.abort();
+        moveState.actionController?.abort();
         moveLocks.delete(id);
         const bookingIndex = bookings.findIndex((booking) => String(booking.id) === id);
         if (bookingIndex >= 0) bookings[bookingIndex] = { ...moveState.confirmed };
@@ -445,7 +484,7 @@
         modalOpener = null;
     };
 
-    const postJson = async (dataKey, bookingId, payload, signal = null) => {
+    const postJson = async (dataKey, bookingId, payload, signal = null, useTimeout = false) => {
         const template = detailsOverlay.dataset[dataKey];
         const url = template.replace(':id', encodeURIComponent(String(bookingId)));
         const csrfToken = detailsOverlay.dataset.csrfToken
@@ -466,6 +505,9 @@
             options.body = JSON.stringify(payload);
         }
 
+        if (useTimeout) {
+            return fetchJsonWithTimeout(url, options, 'The server response was not valid JSON.', signal);
+        }
         const response = await fetch(url, options);
         return readJsonResponse(response, 'The server response was not valid JSON.');
     };
@@ -746,6 +788,7 @@
                     && !isStacked
                     && isUpcomingCalendarBooking(booking)
                     && !moveLocks.has(String(booking.id))
+                    && !inFlightBookings.has(String(booking.id))
                     && !moveBooking
                     && !interactionBusy
                     && !dragDropPending
@@ -831,6 +874,17 @@
         String(option.date).slice(0, 10) === date
         && String(option.start_time).slice(0, 5) === String(startTime).slice(0, 5)
     ) || null;
+
+    const cancelMoveOptionsRequest = (state) => {
+        const requestKey = `${String(state.booking.id)}:${state.moveOptionsRangeKey}`;
+        const controller = moveOptionsControllers.get(requestKey);
+        if (state.moveOptionsStatus !== 'loading') return;
+        state.moveOptionsSequence += 1;
+        state.moveOptionsStatus = 'cancelled';
+        controller?.abort();
+        moveOptionsControllers.delete(requestKey);
+        moveOptionsRequests.delete(requestKey);
+    };
 
     const applyMoveOptionOverlays = (state) => {
         if (state.moveOptionsStatus === 'error') {
@@ -994,7 +1048,10 @@
         const rect = state.bar.getBoundingClientRect();
         state.clone = state.bar.cloneNode(true);
         state.clone.classList.add('booking-calendar-drag-clone');
-        state.clone.textContent = `${state.booking.court} · ${formatClock(state.booking.start)}–${formatClock(state.booking.end)}`;
+        state.clone.replaceChildren(
+            make('span', 'court-month-bar-copy', state.booking.court),
+            make('span', 'court-month-bar-time', `${formatClock(state.booking.start)}–${formatClock(state.booking.end)}`)
+        );
         state.clone.setAttribute('aria-hidden', 'true');
         Object.assign(state.clone.style, {
             position: 'fixed',
@@ -1028,6 +1085,7 @@
             || grid.getAttribute('aria-busy') === 'true'
             || (actionModal && !actionModal.hidden)
             || moveLocks.has(String(booking.id))
+            || inFlightBookings.has(String(booking.id))
             || !isUpcomingCalendarBooking(booking)) return;
 
         let end = toMinutes(booking.end);
@@ -1063,6 +1121,7 @@
             moveOptionsRangeKey: '',
             moveOptionsPromise: null,
             moveOptionsSequence: 0,
+            cancelled: false,
         };
         try {
             bar.setPointerCapture(event.pointerId);
@@ -1078,6 +1137,7 @@
             || grid.getAttribute('aria-busy') === 'true'
             || (actionModal && !actionModal.hidden)
             || moveLocks.has(String(booking.id))
+            || inFlightBookings.has(String(booking.id))
             || !isUpcomingCalendarBooking(booking)
             || bookingDrag
             || !event.changedTouches.length) return;
@@ -1117,6 +1177,7 @@
             moveOptionsRangeKey: '',
             moveOptionsPromise: null,
             moveOptionsSequence: 0,
+            cancelled: false,
         };
         bookingDrag = state;
         state.longPressTimer = window.setTimeout(() => {
@@ -1173,174 +1234,154 @@
         }, 300);
     };
 
-    const settleDragClone = async (state) => {
-        const clone = state.clone;
-        const targetGhost = state.ghost;
-        if (state.animationFrame) cancelAnimationFrame(state.animationFrame);
-        state.animationFrame = 0;
-        if (!clone || !targetGhost || state.reducedMotion) {
-            clone?.remove();
-            targetGhost?.remove();
-            return;
-        }
-
-        const rect = targetGhost.getBoundingClientRect();
-        clone.classList.add('is-settling');
-        clone.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0) rotate(0deg) scale(1)`;
-        await new Promise((resolve) => window.setTimeout(resolve, 150));
-        clone.remove();
-        targetGhost.remove();
-    };
-
-    const snapBackDragClone = async (state) => {
-        const clone = state.clone;
-        const id = String(state.booking.id);
-        const source = state.bar?.isConnected
-            ? state.bar
-            : Array.from(grid.querySelectorAll('.court-month-bar[data-booking-id]'))
-                .find((bar) => bar.dataset.bookingId === id);
-        const targetGhost = state.ghost;
-        if (!clone || !source || state.reducedMotion) {
-            clone?.remove();
-            targetGhost?.remove();
-            return;
-        }
-
-        const rect = source.getBoundingClientRect();
-        clone.classList.add('is-settling');
-        clone.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0) rotate(0deg) scale(1)`;
-        targetGhost?.remove();
-        await new Promise((resolve) => window.setTimeout(resolve, 150));
-        clone.remove();
-    };
-
-    const rejectDragDrop = async (state, { knownInvalid = true } = {}) => {
-        if (pendingDropState === state) pendingDropState = null;
-        state.moveOptionsSequence += 1;
-        clearMoveOptionOverlays();
-        setInteractionBusy(true, 'Returning booking…');
-        if (knownInvalid) setMoveHint("Can't move here", true);
-        else setMoveHint('');
-        await snapBackDragClone(state);
-        shakeBooking(state.booking.id);
-        setInteractionBusy(false);
-        dragDropPending = false;
-        if (!knownInvalid) {
-            showToast('Could not check available move times. Please try again.', 'error');
-        }
-    };
-
     const cancelPendingDrop = () => {
         const state = pendingDropState;
         if (!state) return;
         pendingDropState = null;
-        state.moveOptionsSequence += 1;
+        state.cancelled = true;
+        cancelMoveOptionsRequest(state);
+        const moveState = moveLocks.get(String(state.booking.id));
+        moveState?.previewController?.abort();
+        moveState?.actionController?.abort();
+        if (moveState) rollbackMove(state.booking.id);
         dragDropPending = false;
         clearMoveOptionOverlays();
         setInteractionBusy(false);
         setMoveHint('');
-        void snapBackDragClone(state);
+        if (bookingDrag === state) bookingDrag = null;
+        state.started = false;
+        clearDragVisuals(state);
+    };
+
+    const cancelActiveCalendarDrag = () => {
+        if (bookingDrag) {
+            cancelBookingDrag();
+            return true;
+        }
+        if (pendingDropState) {
+            cancelPendingDrop();
+            return true;
+        }
+        const previewMove = Array.from(moveLocks.entries())
+            .find(([, moveState]) => moveState.phase === 'preview' && moveState.previewController);
+        if (!previewMove) return false;
+        previewMove[1].cancelled = true;
+        previewMove[1].previewController.abort();
+        setInteractionBusy(false);
+        rollbackMove(previewMove[0]);
+        setMoveHint('');
+        return true;
     };
 
     const beginMoveAfterDrag = async (state, target) => {
         const bookingId = String(state.booking.id);
-        if (moveLocks.has(bookingId) || interactionBusy) {
-            state.moveOptionsSequence += 1;
+        const operationToken = Symbol(bookingId);
+        let moveState = null;
+        let ownsBusyState = false;
+        let ownsInFlightLock = false;
+        let ownsDropState = false;
+        state.operationToken = operationToken;
+
+        try {
+            if (moveLocks.has(bookingId) || inFlightBookings.has(bookingId) || interactionBusy) return;
+            inFlightBookings.add(bookingId);
+            ownsInFlightLock = true;
+            pendingDropState = state;
+            ownsDropState = true;
+            dragDropPending = true;
+            clearMoveOptionOverlays();
+
+            const originalStart = String(state.booking.start).slice(0, 5);
+            if (target && target.date === state.booking.date && target.start_time === originalStart) return;
+            if (!target || target.isPast || target.isConflict) {
+                const invalidMove = new Error('The selected time is not available.');
+                invalidMove.code = 'conflict';
+                throw invalidMove;
+            }
+
+            let optionsUnavailable = false;
+            if (state.moveOptionsStatus === 'loading') {
+                cancelMoveOptionsRequest(state);
+                optionsUnavailable = true;
+            } else if (state.moveOptionsStatus === 'error') {
+                if (state.moveOptionsRateLimited) throw state.moveOptionsError;
+                throw state.moveOptionsError || new Error('Could not check available move times.');
+            } else if (state.moveOptionsStatus !== 'loaded') {
+                optionsUnavailable = true;
+            }
+
+            if (!optionsUnavailable && !getMoveOption(state, target.date, target.start_time)) {
+                const invalidMove = new Error('The selected time is not available.');
+                invalidMove.code = 'conflict';
+                throw invalidMove;
+            }
+
+            const confirmed = bookings.find((booking) => String(booking.id) === bookingId);
+            if (!confirmed) throw new Error('The booking is no longer available.');
+            moveState = {
+                confirmed: { ...confirmed },
+                target: { date: target.date, start_time: target.start_time },
+                durationMinutes: state.durationMinutes,
+                phase: 'preview',
+                optimisticBooking: null,
+                previewController: null,
+                actionController: null,
+                operationToken,
+                optionsUnavailable,
+            };
+            moveLocks.set(bookingId, moveState);
+            moveBooking = { ...confirmed };
+            renderCalendar();
+            ownsBusyState = true;
+            await requestMovePreview(target.date, target.start_time, operationToken);
+        } catch (error) {
+            if (state.cancelled || error.name === 'AbortError') return;
+
+            if (moveState && moveLocks.get(bookingId) === moveState) {
+                rollbackMove(bookingId, {
+                    shake: error.status !== 429 && !changedBookingCodes.has(error.code),
+                });
+            }
+            if (error.status === 429) {
+                setMoveHint(rateLimitMessage(error), false, false, true);
+                return;
+            }
+            if (invalidMoveCodes.has(error.code)) {
+                if (!moveState) shakeBooking(bookingId);
+                setMoveHint("Can't move here", true);
+                return;
+            }
+            if (changedBookingCodes.has(error.code)) {
+                setMoveHint('');
+                await refreshBookingViews(bookingId);
+                return;
+            }
+
+            setMoveHint('');
+            if (!moveState) shakeBooking(bookingId);
+            showToast('Could not reschedule this booking. Please try again.', 'error');
+        } finally {
+            if (state.moveOptionsStatus === 'loading') cancelMoveOptionsRequest(state);
+            if (pendingDropState === state) pendingDropState = null;
             clearMoveOptionOverlays();
             clearDragVisuals(state);
-            return;
-        }
-        pendingDropState = state;
-        dragDropPending = true;
-        clearMoveOptionOverlays();
-        setInteractionBusy(true, 'Checking available times…');
-
-        while (pendingDropState === state) {
-            if (state.moveOptionsRangeKey !== visibleRangeKey() || state.moveOptionsStatus === 'idle') {
-                void loadMoveOptionsForDrag(state);
+            state.started = false;
+            if (bookingDrag === state) bookingDrag = null;
+            if (ownsDropState) dragDropPending = false;
+            if (ownsInFlightLock) inFlightBookings.delete(bookingId);
+            if (ownsBusyState && interactionBusy) setInteractionBusy(false);
+            if (calendarMoveHint?.textContent === 'Checking available move times…'
+                || calendarMoveHint?.textContent === 'Checking selected time…') {
+                setMoveHint('');
             }
-            await (state.moveOptionsPromise || Promise.resolve());
-            if (pendingDropState !== state) return;
-            if (state.moveOptionsRangeKey === visibleRangeKey()) break;
-        }
-        if (pendingDropState !== state) return;
-        if (state.moveOptionsRateLimited) {
-            pendingDropState = null;
-            setInteractionBusy(false);
-            dragDropPending = false;
-            await snapBackDragClone(state);
-            clearDragVisuals(state);
-            setMoveHint(rateLimitMessage(state.moveOptionsError), false, false, true);
-            return;
-        }
-        const optionsUnavailable = state.moveOptionsStatus === 'error';
-        const option = state.moveOptionsStatus === 'loaded'
-            ? getMoveOption(state, target.date, target.start_time)
-            : null;
-        if (state.moveOptionsStatus !== 'loaded' && !optionsUnavailable) {
-            await rejectDragDrop(state, { knownInvalid: false });
-            return;
-        }
-        if (target.isPast || target.isConflict || (!optionsUnavailable && !option)) {
-            await rejectDragDrop(state);
-            return;
-        }
-
-        clearMoveOptionOverlays();
-        if (optionsUnavailable) setMoveHint("Couldn't check available times.", false, false, true);
-        else setMoveHint('');
-        pendingDropState = null;
-        setInteractionBusy(false);
-        const confirmed = bookings.find((booking) => String(booking.id) === bookingId);
-        if (!confirmed) {
-            clearDragVisuals(state);
-            dragDropPending = false;
-            return;
-        }
-        moveLocks.set(bookingId, {
-            confirmed: { ...confirmed },
-            target: { date: target.date, start_time: target.start_time },
-            durationMinutes: state.durationMinutes,
-            phase: 'preview',
-            optimisticBooking: null,
-            previewController: null,
-            optionsUnavailable,
-        });
-        moveBooking = { ...confirmed };
-        dragDropPending = true;
-        renderCalendar();
-        const settlePromise = settleDragClone(state);
-        try {
-            setMoveHint(optionsUnavailable ? "Couldn't check available times." : '');
-            await requestMovePreview(target.date, target.start_time);
-        } finally {
-            await settlePromise;
-            dragDropPending = false;
-            if (!interactionBusy) renderCalendar();
         }
     };
 
     const submitDragDrop = (state) => {
         const target = state.target;
         if (state.inputType === 'touch' && !state.dragMoved) {
-            clearDragVisuals(state);
-            return;
-        }
-        if (interactionBusy || dragDropPending) {
-            state.moveOptionsSequence += 1;
-            clearMoveOptionOverlays();
-            clearDragVisuals(state);
-            return;
-        }
-        if (!target) {
-            void rejectDragDrop(state);
-            return;
-        }
-        const originalStart = String(state.booking.start).slice(0, 5);
-        if (target.date === state.booking.date && target.start_time === originalStart) {
-            state.moveOptionsSequence += 1;
-            clearMoveOptionOverlays();
-            setMoveHint(state.moveOptionsStatus === 'error' ? "Couldn't check available times." : '');
+            cancelMoveOptionsRequest(state);
+            state.started = false;
             clearDragVisuals(state);
             return;
         }
@@ -1390,11 +1431,14 @@
     const cancelBookingDrag = () => {
         const state = bookingDrag;
         if (!state) return;
+        const wasStarted = state.started;
         if (state.longPressTimer) window.clearTimeout(state.longPressTimer);
-        state.moveOptionsSequence += 1;
+        state.cancelled = true;
+        cancelMoveOptionsRequest(state);
         bookingDrag = null;
         clearMoveOptionOverlays();
         clearDragVisuals(state);
+        state.started = false;
         setMoveHint(
             state.moveOptionsRateLimited
                 ? rateLimitMessage(state.moveOptionsError)
@@ -1403,21 +1447,21 @@
             false,
             state.moveOptionsStatus === 'error'
         );
-        if (state.started) markDragClickHandled(state.booking.id);
+        if (wasStarted) markDragClickHandled(state.booking.id);
     };
 
     if (pointerDraggingSupported) {
         window.addEventListener('pointermove', handleDragPointerMove, { passive: false });
         window.addEventListener('pointerup', handleDragPointerUp);
-        window.addEventListener('pointercancel', cancelBookingDrag);
-        window.addEventListener('blur', cancelBookingDrag);
+        window.addEventListener('pointercancel', cancelActiveCalendarDrag);
     }
 
     if (touchDraggingSupported) {
         document.addEventListener('touchmove', handleTouchDragMove, { passive: false });
         document.addEventListener('touchend', handleTouchDragEnd);
-        document.addEventListener('touchcancel', cancelBookingDrag);
+        document.addEventListener('touchcancel', cancelActiveCalendarDrag);
     }
+    window.addEventListener('blur', cancelActiveCalendarDrag);
 
     const fetchMoveOptions = (bookingId, start, end, cacheKey) => {
         if (moveOptionsCache.has(cacheKey)) {
@@ -1428,6 +1472,7 @@
         }
 
         const cacheVersion = moveOptionsCacheVersion;
+        const controller = new AbortController();
         const template = calendarView.dataset.moveOptionsUrl || 'my-bookings/:id/move-options';
         const url = new URL(
             template.replace(':id', encodeURIComponent(String(bookingId))),
@@ -1436,12 +1481,16 @@
         url.searchParams.set('start', start);
         url.searchParams.set('end', end);
         const request = (async () => {
-            const response = await fetch(url.toString(), {
+            const payload = await fetchJsonWithTimeout(url.toString(), {
                 method: 'GET',
                 credentials: 'same-origin',
                 headers: { Accept: 'application/json' },
-            });
-            const payload = await readJsonResponse(response, 'Move options response was not valid JSON.');
+            }, 'Move options response was not valid JSON.', controller.signal);
+            if (controller.signal.aborted) {
+                const abortError = new Error('Move options request was cancelled.');
+                abortError.name = 'AbortError';
+                throw abortError;
+            }
             if (!Array.isArray(payload.options)) throw new Error('Move options response was invalid.');
             const options = payload.options.filter((option) =>
                 option && typeof option.date === 'string'
@@ -1452,12 +1501,19 @@
             return options;
         })();
         moveOptionsRequests.set(cacheKey, request);
+        moveOptionsControllers.set(cacheKey, controller);
         request.then(
             () => {
-                if (moveOptionsRequests.get(cacheKey) === request) moveOptionsRequests.delete(cacheKey);
+                if (moveOptionsRequests.get(cacheKey) === request) {
+                    moveOptionsRequests.delete(cacheKey);
+                    moveOptionsControllers.delete(cacheKey);
+                }
             },
             () => {
-                if (moveOptionsRequests.get(cacheKey) === request) moveOptionsRequests.delete(cacheKey);
+                if (moveOptionsRequests.get(cacheKey) === request) {
+                    moveOptionsRequests.delete(cacheKey);
+                    moveOptionsControllers.delete(cacheKey);
+                }
             }
         );
         return request;
@@ -1500,20 +1556,22 @@
                     updateDragTarget(state, dragHitPoint(state));
                 }
             } catch (error) {
-                if (state.moveOptionsSequence !== sequence) return;
+                if (error.name === 'AbortError' || state.moveOptionsSequence !== sequence) return;
                 state.moveOptions = [];
                 state.moveOptionsStatus = 'error';
                 state.moveOptionsRateLimited = error.status === 429;
                 state.moveOptionsError = error;
                 clearMoveOptionOverlays();
                 if (bookingDrag === state) {
-                    setMoveHint(
-                        error.status === 429 ? rateLimitMessage(error) : "Couldn't check available times.",
-                        false,
-                        false,
-                        true
-                    );
-                    if (state.started) updateDragTarget(state, dragHitPoint(state));
+                    if (error.status === 429) {
+                        cancelBookingDrag();
+                        setMoveHint(rateLimitMessage(error), false, false, true);
+                    } else {
+                        cancelBookingDrag();
+                        shakeBooking(state.booking.id);
+                        setMoveHint('');
+                        showToast('Could not reschedule this booking. Please try again.', 'error');
+                    }
                 }
             }
         })();
@@ -1759,54 +1817,59 @@
         renderCalendar();
     };
 
-    const requestMovePreview = async (date, startTime) => {
+    const requestMovePreview = async (date, startTime, operationToken) => {
         if (!moveBooking || interactionBusy) return;
         const bookingId = String(moveBooking.id);
         const moveState = moveLocks.get(bookingId);
-        if (!moveState) return;
+        if (!moveState || moveState.operationToken !== operationToken) return;
+        const isCurrentOperation = () => moveLocks.get(bookingId) === moveState
+            && moveState.operationToken === operationToken
+            && !moveState.cancelled;
         const target = { date, start_time: startTime };
-        setMoveHint(moveState.optionsUnavailable ? "Couldn't check available times." : '');
+        setMoveHint('');
         setInteractionBusy(true, 'Checking selected time…');
         const previewController = new AbortController();
         moveState.previewController = previewController;
 
-        try {
-            const preview = await postJson('reschedulePreviewUrl', bookingId, target, previewController.signal);
-            if (moveLocks.get(bookingId) !== moveState) return;
-            moveState.previewController = null;
-            if (moveState.target.isPast || moveState.target.isConflict) {
-                setInteractionBusy(false);
-                rollbackMove(bookingId, { shake: true });
-                setMoveHint("Can't move here", true);
-                return;
-            }
-            if (preview.preview === true) {
-                applyOptimisticMove(bookingId, preview, 'pending-confirm');
-                setInteractionBusy(false);
-                showActionModal({
-                    kind: 'reschedule',
-                    bookingId,
-                    target,
-                    preview,
-                    title: 'Confirm reschedule',
-                    message: `Moving this booking costs an additional ${formatCurrency(preview.extra)} because it is a peak time and your paid amount does not cover it. The extra will be taken from your credit.`,
-                    confirmText: 'Confirm move',
-                    busyText: 'Moving…',
-                });
-                return;
-            }
-
-            applyOptimisticMove(bookingId, preview, 'saving');
-            setInteractionBusy(true, 'Moving booking…');
-            const responseData = await postJson('rescheduleUrl', bookingId, target);
-            await finishReschedule(bookingId, target, preview, responseData);
-        } catch (error) {
+        const preview = await postJson(
+            'reschedulePreviewUrl',
+            bookingId,
+            target,
+            previewController.signal,
+            true
+        );
+        if (!isCurrentOperation()) return;
+        moveState.previewController = null;
+        if (preview.preview === true) {
+            applyOptimisticMove(bookingId, preview, 'pending-confirm');
             setInteractionBusy(false);
-            if (error.name === 'AbortError') return;
-            await handleMoveError(error, bookingId, false);
-        } finally {
-            if (interactionBusy) setInteractionBusy(false);
+            showActionModal({
+                kind: 'reschedule',
+                bookingId,
+                target,
+                preview,
+                title: 'Confirm reschedule',
+                message: `Moving this booking costs an additional ${formatCurrency(preview.extra)} because it is a peak time and your paid amount does not cover it. The extra will be taken from your credit.`,
+                confirmText: 'Confirm move',
+                busyText: 'Moving…',
+            });
+            return;
         }
+
+        applyOptimisticMove(bookingId, preview, 'saving');
+        setInteractionBusy(true, 'Moving booking…');
+        const actionController = new AbortController();
+        moveState.actionController = actionController;
+        const responseData = await postJson(
+            'rescheduleUrl',
+            bookingId,
+            target,
+            actionController.signal,
+            true
+        );
+        if (!isCurrentOperation()) return;
+        moveState.actionController = null;
+        await finishReschedule(bookingId, target, preview, responseData);
     };
 
     const startCancellation = async (details) => {
@@ -1858,13 +1921,35 @@
     const confirmActionModal = async () => {
         if (!actionModalState || interactionBusy) return;
         const state = actionModalState;
+        const rescheduleId = state.kind === 'reschedule' ? String(state.bookingId) : null;
+        let moveState = null;
+        let operationToken = null;
         actionModalError.hidden = true;
         actionModalError.textContent = '';
         setInteractionBusy(true, state.busyText);
 
         try {
             if (state.kind === 'reschedule') {
-                const responseData = await postJson('rescheduleUrl', state.bookingId, state.target);
+                moveState = moveLocks.get(rescheduleId);
+                if (!moveState || inFlightBookings.has(rescheduleId)) {
+                    throw new Error('This booking is already being updated.');
+                }
+                operationToken = Symbol(rescheduleId);
+                moveState.operationToken = operationToken;
+                inFlightBookings.add(rescheduleId);
+                const controller = new AbortController();
+                moveState.actionController = controller;
+                const responseData = await postJson(
+                    'rescheduleUrl',
+                    state.bookingId,
+                    state.target,
+                    controller.signal,
+                    true
+                );
+                if (moveLocks.get(rescheduleId) !== moveState
+                    || moveState.operationToken !== operationToken
+                    || moveState.cancelled) return;
+                moveState.actionController = null;
                 await finishReschedule(state.bookingId, state.target, state.preview, responseData);
                 return;
             }
@@ -1876,7 +1961,11 @@
         } catch (error) {
             setInteractionBusy(false);
             if (state.kind === 'reschedule') {
-                await handleMoveError(error, state.bookingId, true);
+                if (error.name !== 'AbortError' && moveState
+                    && moveLocks.get(rescheduleId) === moveState
+                    && moveState.operationToken === operationToken) {
+                    await handleMoveError(error, state.bookingId, true);
+                }
                 return;
             }
             actionModalError.textContent = error.status === 429
@@ -1884,6 +1973,10 @@
                 : 'Could not cancel this booking. Please try again.';
             actionModalError.hidden = false;
         } finally {
+            if (rescheduleId && operationToken && moveState?.operationToken === operationToken) {
+                moveState.actionController = null;
+                inFlightBookings.delete(rescheduleId);
+            }
             if (interactionBusy) setInteractionBusy(false);
         }
     };
@@ -1939,27 +2032,12 @@
     });
     document.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
-        if (bookingDrag) {
+        if (cancelActiveCalendarDrag()) {
             event.preventDefault();
-            cancelBookingDrag();
-            return;
-        }
-        if (pendingDropState) {
-            event.preventDefault();
-            cancelPendingDrop();
             return;
         }
         if (actionModal && !actionModal.hidden) {
             if (!interactionBusy) closeActionModal();
-            return;
-        }
-        const previewMove = Array.from(moveLocks.entries())
-            .find(([, moveState]) => moveState.phase === 'preview' && moveState.previewController);
-        if (previewMove) {
-            event.preventDefault();
-            setInteractionBusy(false);
-            rollbackMove(previewMove[0]);
-            setMoveHint('');
             return;
         }
         if (detailsOverlay && !detailsOverlay.hidden) closeDetails();
