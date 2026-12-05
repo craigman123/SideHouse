@@ -545,18 +545,6 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
     min-height: var(--s4);
 }
 
-.my-bookings-page .my-bookings-calendar-view.is-move-mode .court-month-hour-cell {
-    cursor: crosshair;
-    transition: background-color .12s ease;
-}
-
-.my-bookings-page .my-bookings-calendar-view.is-move-mode .court-month-hour-cell:hover,
-.my-bookings-page .my-bookings-calendar-view.is-move-mode .court-month-hour-cell:focus-visible {
-    background: color-mix(in srgb, var(--brand) 18%, var(--surface));
-    outline: 1px solid var(--brand);
-    outline-offset: -1px;
-}
-
 .my-bookings-page .my-bookings-calendar .court-month-bar.is-draggable {
     cursor: grab;
     touch-action: pan-y;
@@ -616,6 +604,14 @@ body.booking-calendar-dragging {
 
 .my-bookings-page .booking-action-error,
 .my-bookings-page .booking-action-modal-error {
+    color: var(--danger);
+}
+
+.my-bookings-page .my-bookings-calendar-move-hint {
+    margin: var(--s2) 0;
+}
+
+.my-bookings-page .my-bookings-calendar-move-hint.is-error {
     color: var(--danger);
 }
 

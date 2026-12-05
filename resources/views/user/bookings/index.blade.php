@@ -178,6 +178,7 @@
                         </div>
                     </div>
                     <div id="myBookingsCalendarSummary" class="court-board-summary" aria-live="polite"></div>
+                    <p id="myBookingsCalendarMoveHint" class="booking-action-hint my-bookings-calendar-move-hint" role="status" aria-live="polite" hidden></p>
                     <div class="court-month-scroll" id="myBookingsCalendarScroll" tabindex="0" aria-label="Scrollable booking calendar">
                         <div class="court-month-grid" id="myBookingsCalendarGrid" aria-live="polite"></div>
                     </div>
