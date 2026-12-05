@@ -8,11 +8,24 @@
     <link rel="stylesheet" href="{{ asset('css/user/dashboard.css') }}">
     <link rel="stylesheet" href="{{ asset('css/user/user-dashboard.css') }}">
     <link rel="stylesheet" href="{{ asset('css/booking/bookings-index.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/shared/bookings-board.css') }}">
 @endpush
 
 @section('content')
 
     <div class="panel my-bookings-panel">
+        <div class="my-bookings-view-toolbar">
+            <div class="my-bookings-view-group" role="group" aria-label="Booking view">
+                <button type="button" class="my-bookings-view-button is-active" data-bookings-view="list" aria-pressed="true">List view</button>
+                <button type="button" class="my-bookings-view-button" data-bookings-view="table" aria-pressed="false">Table view</button>
+            </div>
+            <div class="my-bookings-view-group my-bookings-calendar-views" role="group" aria-label="Calendar range" hidden>
+                <button type="button" class="my-bookings-view-button" data-calendar-view="week" aria-pressed="false">Week view</button>
+                <button type="button" class="my-bookings-view-button is-active" data-calendar-view="month" aria-pressed="true">Month view</button>
+            </div>
+        </div>
+
+        <section id="myBookingListView" aria-label="Booking history">
         <div class="bookings-toolbar">
             <div>
                 <h2 class="bookings-toolbar-title" id="bookingHistoryTitle">Booking History</h2>
@@ -145,7 +158,44 @@
                 </nav>
             </div>
         @endif
+        </section>
+
+        <section id="myBookingCalendarView" class="my-bookings-calendar-view" aria-label="Booking calendar" data-calendar-today="{{ now('Asia/Manila')->toDateString() }}" hidden>
+            <div class="admin-bookings-page my-bookings-calendar">
+                <div class="panel court-board-panel">
+                    <div class="court-board-toolbar">
+                        <div>
+                            <p class="court-board-eyebrow">Your schedule</p>
+                            <h2 id="myBookingsCalendarHeading">Month calendar</h2>
+                            <p class="court-board-subtitle">Calendar view of bookings on this history page.</p>
+                        </div>
+                        <div class="court-board-controls" aria-label="Choose calendar range">
+                            <button type="button" class="court-board-nav" data-calendar-nav="previous" aria-label="Previous range">&lsaquo;</button>
+                            <input type="month" id="myBookingsMonthInput" aria-label="Choose a month">
+                            <input type="date" id="myBookingsWeekInput" aria-label="Choose a date in the week" hidden>
+                            <button type="button" class="court-board-nav" data-calendar-nav="next" aria-label="Next range">&rsaquo;</button>
+                            <button type="button" class="court-board-today" data-calendar-nav="today">Today</button>
+                        </div>
+                    </div>
+                    <div id="myBookingsCalendarSummary" class="court-board-summary" aria-live="polite"></div>
+                    <div class="court-month-scroll" id="myBookingsCalendarScroll" tabindex="0" aria-label="Scrollable booking calendar">
+                        <div class="court-month-grid" id="myBookingsCalendarGrid" aria-live="polite"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
     </div>
+
+    <script id="myBookingsCalendarData" type="application/json">{!! json_encode(
+        $bookings->getCollection()->map(fn ($booking) => [
+            'court' => $booking->court?->name ?? 'Court ' . $booking->court_id,
+            'date' => $booking->date->format('Y-m-d'),
+            'start' => \Carbon\Carbon::parse($booking->start_time)->format('H:i'),
+            'end' => \Carbon\Carbon::parse($booking->end_time)->format('H:i'),
+            'status' => $booking->status,
+        ]),
+        JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP
+    ) !!}</script>
 
     <div class="modal-overlay" id="cancelModal" data-cancel-url="{{ route('user.bookings.cancel', ':id') }}">
         <div class="modal-box modal-box-sm">
@@ -171,4 +221,5 @@
 @push('scripts')
     <script src="{{ asset('js/config/cancel-booking.js') }}" defer></script>
     <script src="{{ asset('js/user/my-bookings.js') }}" defer></script>
+    <script src="{{ asset('js/user/my-bookings-calendar.js') }}" defer></script>
 @endpush

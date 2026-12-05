@@ -12,6 +12,179 @@
     color: var(--text);
 }
 
+.my-bookings-page .my-bookings-view-toolbar,
+.my-bookings-page .my-bookings-view-group {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--s2);
+}
+
+.my-bookings-page .my-bookings-view-toolbar {
+    justify-content: space-between;
+    margin-bottom: var(--s4);
+}
+
+.my-bookings-page .my-bookings-view-group {
+    padding: var(--s1);
+    border: 1px solid var(--text-muted);
+    border-radius: var(--r-pill);
+    background: var(--surface);
+}
+
+.my-bookings-page .my-bookings-view-button {
+    min-height: 44px;
+    padding: var(--s2) var(--s4);
+    border: 1px solid transparent;
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--text-muted);
+    font: var(--font-weight-button) var(--font-size-button)/1.2 var(--font-family);
+    cursor: pointer;
+}
+
+.my-bookings-page .my-bookings-view-button:hover,
+.my-bookings-page .my-bookings-view-button.is-active {
+    border-color: var(--brand);
+    color: var(--brand);
+}
+
+.my-bookings-page .my-bookings-view-button:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
+
+.my-bookings-page .my-bookings-calendar-view[hidden],
+.my-bookings-page .my-bookings-calendar-views[hidden] {
+    display: none;
+}
+
+.my-bookings-page .my-bookings-calendar {
+    max-width: none;
+    padding: 0;
+}
+
+.my-bookings-page .my-bookings-calendar .court-board-panel {
+    margin: 0;
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-date-header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    box-sizing: border-box;
+    border: 0;
+    border-right: 1px solid var(--text-muted);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-date-header strong {
+    color: var(--text);
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-date-header span {
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-date-header.is-today strong {
+    color: var(--brand);
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-bar {
+    z-index: 1;
+    box-sizing: border-box;
+    padding: var(--s1);
+    text-align: left;
+    cursor: default;
+    pointer-events: none;
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-bar.is-past {
+    opacity: .7;
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-bar.status-cancelled {
+    text-decoration: line-through;
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-bar-copy {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-bar-time {
+    display: block;
+    overflow: hidden;
+    font-size: .6875rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-hour-cell {
+    box-sizing: border-box;
+    height: 64px;
+    border-bottom: 1px solid var(--text-muted);
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-time-cell {
+    box-sizing: border-box;
+    height: 64px;
+}
+
+.my-bookings-page .my-bookings-calendar .court-week-grid .court-month-date-header {
+    flex: none !important;
+    width: auto !important;
+    min-width: 0;
+    padding: var(--s1) 2px;
+}
+
+.my-bookings-page .my-bookings-calendar .court-week-grid .court-month-date-col {
+    flex: none !important;
+    width: auto !important;
+    min-width: 0;
+}
+
+.my-bookings-page .my-bookings-calendar .court-week-grid .court-month-time-col {
+    flex: none !important;
+    width: 42px !important;
+    min-width: 42px;
+}
+
+.my-bookings-page .my-bookings-calendar .court-week-grid .court-month-time-cell {
+    padding-left: 0;
+    padding-right: 4px;
+    font-size: .6875rem;
+}
+
+.my-bookings-page .my-bookings-calendar .court-week-grid .court-month-bar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    padding: 2px;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+
+.my-bookings-page .my-bookings-calendar .court-week-grid .court-month-bar-time {
+    font-size: .625rem;
+}
+
+.my-bookings-page .my-bookings-calendar :is(.court-board-nav, .court-board-today):focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
+
 .my-bookings-page .bookings-toolbar {
     display: flex;
     align-items: center;
@@ -120,6 +293,8 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
 
 @media (max-width: 1023px) {
     .my-bookings-page .my-bookings-panel { padding: var(--s4); }
+    .my-bookings-page .my-bookings-view-toolbar { align-items: stretch; flex-direction: column; }
+    .my-bookings-page .my-bookings-view-group { width: fit-content; max-width: 100%; }
     .my-bookings-page .bookings-toolbar { align-items: flex-start; flex-direction: column; }
     .my-bookings-page .status-filter-form { width: 100%; }
     .my-bookings-page .status-filter-select { flex: 1; }
@@ -136,6 +311,10 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
     .my-bookings-page .actions-cell { justify-content: flex-start; }
     .my-bookings-page .actions-cell::before { align-self: center; }
     .my-bookings-page .empty-row { border: 1px solid var(--border); border-radius: var(--r-md); }
+    .my-bookings-page .my-bookings-calendar .court-board-toolbar { flex-direction: column; }
+    .my-bookings-page .my-bookings-calendar .court-board-controls { width: 100%; }
+    .my-bookings-page .my-bookings-calendar .court-board-controls input { flex: 1 1 auto; }
+    .my-bookings-page .my-bookings-calendar .court-month-scroll { max-height: 60vh; }
 }
 
 @media (prefers-reduced-motion: reduce) {
