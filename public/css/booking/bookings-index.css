@@ -555,6 +555,16 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
     cursor: grabbing;
 }
 
+.my-bookings-page .my-bookings-calendar .court-month-bar.is-move-pending {
+    opacity: .45;
+    cursor: wait;
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-bar.is-move-saving {
+    opacity: .55;
+    cursor: wait;
+}
+
 .my-bookings-page .my-bookings-calendar .court-month-hour-cell.is-drag-target {
     background: color-mix(in srgb, var(--brand) 22%, var(--surface));
     outline: 1px solid var(--brand);
@@ -585,14 +595,49 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
 }
 
 .booking-calendar-drag-ghost.is-invalid {
-    border-color: var(--danger);
-    background: color-mix(in srgb, var(--danger) 30%, var(--surface));
-    color: var(--text);
+    border: 2px dashed var(--danger);
+    background: transparent;
+    color: var(--danger);
+}
+
+.booking-calendar-drag-clone {
+    position: fixed;
+    z-index: 1201;
+    margin: 0;
+    box-sizing: border-box;
+    opacity: .96;
+    pointer-events: none;
+    will-change: transform;
+    box-shadow: 0 12px 36px color-mix(in srgb, var(--bg) 78%, transparent);
+}
+
+.booking-calendar-drag-clone.is-settling {
+    transition: transform 150ms ease;
+}
+
+.my-bookings-page .court-month-bar.is-move-shake {
+    animation: my-booking-move-shake 320ms ease-in-out;
+}
+
+@keyframes my-booking-move-shake {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-4px); }
+    40%, 80% { transform: translateX(4px); }
 }
 
 body.booking-calendar-dragging {
     cursor: grabbing;
     user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .booking-calendar-drag-clone.is-settling {
+        transition: none;
+    }
+
+    .my-bookings-page .court-month-bar.is-move-shake {
+        animation: none;
+    }
 }
 
 .my-bookings-page .booking-action-hint,

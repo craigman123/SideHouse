@@ -47,6 +47,7 @@
     let detailsOpener = null;
     let activeDetails = null;
     let moveBooking = null;
+    const moveLocks = new Map();
     let interactionBusy = false;
     let interactionLabel = '';
     let actionModalState = null;
@@ -321,6 +322,30 @@
         calendarMoveHint.classList.toggle('is-error', Boolean(message && isError));
     };
 
+    const rollbackMove = (bookingId, { shake = false } = {}) => {
+        const id = String(bookingId);
+        const moveState = moveLocks.get(id);
+        if (!moveState) return;
+        moveState.previewController?.abort();
+        moveLocks.delete(id);
+        const bookingIndex = bookings.findIndex((booking) => String(booking.id) === id);
+        if (bookingIndex >= 0) bookings[bookingIndex] = { ...moveState.confirmed };
+        if (String(moveBooking?.id) === id) moveBooking = null;
+        renderCalendar();
+
+        if (shake && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            const bar = Array.from(grid.querySelectorAll('.court-month-bar[data-booking-id]'))
+                .find((item) => item.dataset.bookingId === id);
+            if (bar) {
+                bar.classList.remove('is-move-shake');
+                void bar.offsetWidth;
+                bar.classList.add('is-move-shake');
+                bar.addEventListener('animationend', () => bar.classList.remove('is-move-shake'), { once: true });
+                window.setTimeout(() => bar.classList.remove('is-move-shake'), 360);
+            }
+        }
+    };
+
     const showActionModal = (state) => {
         if (!actionModal) return;
         actionModalState = state;
@@ -337,13 +362,13 @@
 
     const closeActionModal = () => {
         if (!actionModal || actionModal.hidden || interactionBusy) return;
-        const wasReschedule = actionModalState?.kind === 'reschedule';
+        const closingState = actionModalState;
         actionModal.hidden = true;
         actionModalState = null;
         actionModalError.hidden = true;
         actionModalError.textContent = '';
-        if (wasReschedule) {
-            moveBooking = null;
+        if (closingState?.kind === 'reschedule') {
+            rollbackMove(closingState.bookingId);
             setMoveHint('');
         }
         setInteractionBusy(false);
@@ -351,7 +376,7 @@
         modalOpener = null;
     };
 
-    const postJson = async (dataKey, bookingId, payload) => {
+    const postJson = async (dataKey, bookingId, payload, signal = null) => {
         const template = detailsOverlay.dataset[dataKey];
         const url = template.replace(':id', encodeURIComponent(String(bookingId)));
         const csrfToken = detailsOverlay.dataset.csrfToken
@@ -366,6 +391,7 @@
             credentials: 'same-origin',
             headers,
         };
+        if (signal) options.signal = signal;
         if (payload !== null) {
             headers['Content-Type'] = 'application/json';
             options.body = JSON.stringify(payload);
@@ -431,14 +457,23 @@
             ? responseData.booking
             : {};
         const date = String(updatedBooking.date || preview.new_date || target.date).slice(0, 10);
-        const start = normalizeClock(updatedBooking.start_time || preview.new_start_time, target.start_time);
-        const duration = Number(activeDetails?.duration_minutes) || 0;
+        const start = normalizeClock(
+            updatedBooking.start_time || updatedBooking.start || preview.new_start_time,
+            target.start_time
+        );
+        const duration = Number(activeDetails?.duration_minutes)
+            || (preview.new_end_time ? (toMinutes(preview.new_end_time) - toMinutes(start) + 1440) % 1440 : 0);
         const endAt = toMinutes(start) + duration;
         const computedEnd = `${pad(Math.floor((endAt % 1440) / 60))}:${pad(endAt % 60)}`;
-        const end = normalizeClock(updatedBooking.end_time || preview.new_end_time, computedEnd);
+        const end = normalizeClock(
+            updatedBooking.end_time || updatedBooking.end || preview.new_end_time,
+            computedEnd
+        );
         const cells = row.querySelectorAll('td');
         if (cells[1]) cells[1].textContent = formatListDate(date);
         if (cells[2]) cells[2].textContent = `${formatClock(start)} – ${formatClock(end)}`;
+        const amount = Number(responseData.new_price ?? updatedBooking.amount);
+        if (cells[3] && Number.isFinite(amount)) cells[3].textContent = `₱${amount.toFixed(2)}`;
         row.dataset.booking = `${cells[0]?.textContent.trim() || 'Court'} · ${formatListDate(date)}, ${formatClock(start)}`;
     };
 
@@ -482,12 +517,22 @@
         const range = visibleRange();
         const dates = Array.from({ length: range.count }, (_, index) => addDays(range.start, index));
         const dateValues = dates.map(toDateValue);
-        const displayedBookings = bookings.filter((booking) => dateValues.includes(booking.date));
+        const calendarBookings = bookings.map((booking) => {
+            const moveState = moveLocks.get(String(booking.id));
+            if (!moveState) return booking;
+            if (!moveState.optimisticBooking) return { ...booking, _movePending: true };
+            return {
+                ...moveState.optimisticBooking,
+                _movePending: moveState.phase === 'pending-confirm',
+                _moveSaving: moveState.phase === 'saving',
+            };
+        });
+        const displayedBookings = calendarBookings.filter((booking) => dateValues.includes(booking.date));
         const summary = document.getElementById('myBookingsCalendarSummary');
         const heading = document.getElementById('myBookingsCalendarHeading');
         const isWeek = range.label === 'week';
-        const startHour = Math.min(6, ...bookings.map((booking) => Math.floor(toMinutes(booking.start) / 60)));
-        const endHour = Math.max(24, ...bookings.map((booking) => Math.ceil((toMinutes(booking.end) || 1440) / 60)));
+        const startHour = Math.min(6, ...calendarBookings.map((booking) => Math.floor(toMinutes(booking.start) / 60)));
+        const endHour = Math.max(24, ...calendarBookings.map((booking) => Math.ceil((toMinutes(booking.end) || 1440) / 60)));
         const rowHeight = 64;
         const timeColumnWidth = isWeek ? 42 : 64;
         const dateColumnWidth = 90;
@@ -591,9 +636,12 @@
                 bar.setAttribute('tabindex', '0');
                 bar.dataset.bookingId = String(booking.id || '');
                 bar.classList.add('is-clickable');
+                if (booking._movePending) bar.classList.add('is-move-pending');
+                if (booking._moveSaving) bar.classList.add('is-move-saving');
                 const canDrag = (pointerDraggingSupported || touchDraggingSupported)
                     && !isStacked
                     && isUpcomingCalendarBooking(booking)
+                    && !moveLocks.has(String(booking.id))
                     && !moveBooking
                     && !interactionBusy
                     && !dragDropPending;
@@ -641,9 +689,12 @@
             .forEach((cell) => cell.classList.remove('is-drag-target', 'is-drag-target-invalid'));
     };
 
-    const clearDragVisuals = (state) => {
+    const clearDragVisuals = (state, { keepClone = false, keepGhost = false } = {}) => {
         clearDragHighlights();
-        state.ghost?.remove();
+        if (!keepGhost) state.ghost?.remove();
+        if (!keepClone) state.clone?.remove();
+        if (state.animationFrame) cancelAnimationFrame(state.animationFrame);
+        state.animationFrame = 0;
         state.bar.classList.remove('is-dragging');
         calendarView.classList.remove('is-dragging');
         document.body.classList.remove('booking-calendar-dragging');
@@ -691,6 +742,19 @@
         const duration = state.durationMinutes;
         const isPast = date < today || (date === today && targetStartMinutes <= venueNowMinutes);
         const endMinutes = targetStartMinutes + duration;
+        const isConflict = bookings.some((booking) => {
+            if (String(booking.id) === String(state.booking.id)
+                || String(booking.status).toLowerCase() === 'cancelled'
+                || String(booking.court) !== String(state.booking.court)) return false;
+            const otherStart = parseDate(booking.date).getTime() + toMinutes(booking.start) * 60000;
+            let otherEndMinutes = toMinutes(booking.end);
+            if (otherEndMinutes <= toMinutes(booking.start)) otherEndMinutes += 1440;
+            const otherEnd = parseDate(booking.date).getTime() + otherEndMinutes * 60000;
+            const targetStart = parseDate(date).getTime() + targetStartMinutes * 60000;
+            const targetEnd = targetStart + duration * 60000;
+            return targetStart < otherEnd && targetEnd > otherStart;
+        });
+        const isInvalid = isPast || isConflict;
 
         clearDragHighlights();
         Array.from(grid.querySelectorAll('.court-month-hour-cell[data-slot-date][data-slot-time]'))
@@ -699,11 +763,12 @@
                 const slotStart = toMinutes(slot.dataset.slotTime);
                 return slotStart < endMinutes && slotStart + 60 > targetStartMinutes;
             })
-            .forEach((slot) => slot.classList.add(isPast ? 'is-drag-target-invalid' : 'is-drag-target'));
+            .forEach((slot) => slot.classList.add(isInvalid ? 'is-drag-target-invalid' : 'is-drag-target'));
 
-        state.target = { date, start_time: startTime, isPast };
+        state.target = { date, start_time: startTime, isPast, isConflict };
         state.ghost.hidden = false;
-        state.ghost.classList.toggle('is-invalid', isPast);
+        state.ghost.classList.toggle('is-invalid', isInvalid);
+        state.ghost.classList.toggle('is-conflict', isInvalid);
         const rect = cell.getBoundingClientRect();
         const ghostHeight = Math.max(18, rect.height * duration / 60);
         const topOffset = ((targetStartMinutes - toMinutes(cell.dataset.slotTime)) / 60) * rect.height;
@@ -715,14 +780,62 @@
         state.ghost.textContent = `${state.booking.court} · ${formatClock(startTime)}–${formatClock(endClock)}`;
     };
 
-    const showDragGhost = (state) => {
+    const dragHitPoint = (state) => ({
+        clientX: state.pointerX - state.grabX + (state.clone?.offsetWidth || 0) / 2,
+        clientY: state.pointerY - state.grabY - state.liftOffset,
+    });
+
+    const animateDragClone = (state) => {
+        state.animationFrame = 0;
+        if (!state.clone) return;
+        const now = performance.now();
+        const deltaX = state.pointerX - state.lastFrameX;
+        state.lastFrameX = state.pointerX;
+        const currentDx = now - state.lastPointerAt < 80 ? deltaX : 0;
+        state.smoothedDx = (state.smoothedDx * 0.7) + (currentDx * 0.3);
+        const targetAngle = state.reducedMotion ? 0 : Math.max(-10, Math.min(10, state.smoothedDx * 1.15));
+        state.angle += (targetAngle - state.angle) * 0.18;
+        const rotation = state.reducedMotion ? '' : ` rotate(${state.angle.toFixed(2)}deg)`;
+        const scale = state.reducedMotion ? 1 : 1.02;
+        state.clone.style.transform = `translate3d(${state.pointerX - state.grabX}px, ${state.pointerY - state.grabY - state.liftOffset}px, 0)${rotation} scale(${scale})`;
+        if (bookingDrag === state && state.started) {
+            state.animationFrame = requestAnimationFrame(() => animateDragClone(state));
+        }
+    };
+
+    const updateDragClone = (state, clientX, clientY) => {
+        state.pointerX = clientX;
+        state.pointerY = clientY;
+        state.lastPointerAt = performance.now();
+        if (!state.animationFrame) {
+            state.animationFrame = requestAnimationFrame(() => animateDragClone(state));
+        }
+    };
+
+    const startDragVisuals = (state) => {
+        const rect = state.bar.getBoundingClientRect();
+        state.clone = state.bar.cloneNode(true);
+        state.clone.classList.add('booking-calendar-drag-clone');
+        state.clone.setAttribute('aria-hidden', 'true');
+        Object.assign(state.clone.style, {
+            position: 'fixed',
+            left: '0',
+            top: '0',
+            width: `${rect.width}px`,
+            height: `${rect.height}px`,
+            opacity: '.96',
+            pointerEvents: 'none',
+            transformOrigin: `${state.grabX}px ${state.grabY}px`,
+        });
         state.ghost = make('div', 'booking-calendar-drag-ghost');
         state.ghost.setAttribute('aria-hidden', 'true');
-        document.body.append(state.ghost);
+        document.body.append(state.clone, state.ghost);
         state.bar.classList.add('is-dragging');
         calendarView.classList.add('is-dragging');
         document.body.classList.add('booking-calendar-dragging');
         setMoveHint('');
+        updateDragClone(state, state.pointerX, state.pointerY);
+        updateDragTarget(state, dragHitPoint(state));
     };
 
     const startBookingDrag = (event, booking, bar) => {
@@ -732,35 +845,52 @@
             || event.pointerType === 'touch'
             || interactionBusy
             || dragDropPending
-            || moveBooking
             || (actionModal && !actionModal.hidden)
+            || moveLocks.has(String(booking.id))
             || !isUpcomingCalendarBooking(booking)) return;
 
         let end = toMinutes(booking.end);
         const start = toMinutes(booking.start);
         if (end <= start) end += 1440;
+        const rect = bar.getBoundingClientRect();
         bookingDrag = {
-            booking,
+            booking: { ...booking },
             bar,
             inputType: 'pointer',
             pointerId: event.pointerId,
             startX: event.clientX,
             startY: event.clientY,
-            currentX: event.clientX,
-            currentY: event.clientY,
+            pointerX: event.clientX,
+            pointerY: event.clientY,
+            lastFrameX: event.clientX,
+            lastPointerAt: performance.now(),
+            smoothedDx: 0,
+            angle: 0,
+            grabX: event.clientX - rect.left,
+            grabY: event.clientY - rect.top,
+            liftOffset: 0,
+            reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
             started: false,
+            dragMoved: false,
             durationMinutes: end - start,
             target: null,
             ghost: null,
+            clone: null,
+            animationFrame: 0,
         };
+        try {
+            bar.setPointerCapture(event.pointerId);
+        } catch {
+            // Pointer capture is optional on older browsers.
+        }
     };
 
     const startTouchBookingDrag = (event, booking, bar) => {
         if (!touchDraggingSupported
             || interactionBusy
             || dragDropPending
-            || moveBooking
             || (actionModal && !actionModal.hidden)
+            || moveLocks.has(String(booking.id))
             || !isUpcomingCalendarBooking(booking)
             || bookingDrag
             || !event.changedTouches.length) return;
@@ -769,45 +899,55 @@
         let end = toMinutes(booking.end);
         const start = toMinutes(booking.start);
         if (end <= start) end += 1440;
+        const rect = bar.getBoundingClientRect();
         const state = {
-            booking,
+            booking: { ...booking },
             bar,
             inputType: 'touch',
             touchId: touch.identifier,
             startX: touch.clientX,
             startY: touch.clientY,
-            currentX: touch.clientX,
-            currentY: touch.clientY,
+            pointerX: touch.clientX,
+            pointerY: touch.clientY,
+            lastFrameX: touch.clientX,
+            lastPointerAt: performance.now(),
+            smoothedDx: 0,
+            angle: 0,
+            grabX: touch.clientX - rect.left,
+            grabY: touch.clientY - rect.top,
+            liftOffset: 24,
+            reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
             started: false,
+            dragMoved: false,
             durationMinutes: end - start,
             target: null,
             ghost: null,
+            clone: null,
+            animationFrame: 0,
             longPressTimer: null,
         };
         bookingDrag = state;
         state.longPressTimer = window.setTimeout(() => {
             if (bookingDrag !== state) return;
             state.started = true;
-            showDragGhost(state);
-            updateDragTarget(state, { clientX: state.currentX, clientY: state.currentY });
+            startDragVisuals(state);
         }, 450);
     };
 
     const handleDragPointerMove = (event) => {
         const state = bookingDrag;
         if (!state || state.inputType !== 'pointer' || event.pointerId !== state.pointerId) return;
-        state.currentX = event.clientX;
-        state.currentY = event.clientY;
 
         if (!state.started) {
             const distance = Math.hypot(event.clientX - state.startX, event.clientY - state.startY);
-            if (distance < 7) return;
+            if (distance <= 5) return;
             state.started = true;
-            showDragGhost(state);
+            startDragVisuals(state);
         }
 
         event.preventDefault();
-        updateDragTarget(state, event);
+        updateDragClone(state, event.clientX, event.clientY);
+        updateDragTarget(state, dragHitPoint(state));
     };
 
     const handleTouchDragMove = (event) => {
@@ -815,8 +955,6 @@
         if (!state || state.inputType !== 'touch') return;
         const touch = Array.from(event.touches).find((item) => item.identifier === state.touchId);
         if (!touch) return;
-        state.currentX = touch.clientX;
-        state.currentY = touch.clientY;
 
         if (!state.started) {
             const distance = Math.hypot(touch.clientX - state.startX, touch.clientY - state.startY);
@@ -828,8 +966,10 @@
             return;
         }
 
+        state.dragMoved = Math.hypot(touch.clientX - state.startX, touch.clientY - state.startY) > 5;
         if (event.cancelable) event.preventDefault();
-        updateDragTarget(state, touch);
+        updateDragClone(state, touch.clientX, touch.clientY);
+        updateDragTarget(state, dragHitPoint(state));
     };
 
     const markDragClickHandled = (bookingId) => {
@@ -841,37 +981,93 @@
         }, 300);
     };
 
+    const settleDragClone = async (state) => {
+        const clone = state.clone;
+        const targetGhost = state.ghost;
+        if (state.animationFrame) cancelAnimationFrame(state.animationFrame);
+        state.animationFrame = 0;
+        if (!clone || !targetGhost || state.reducedMotion) {
+            clone?.remove();
+            targetGhost?.remove();
+            return;
+        }
+
+        const rect = targetGhost.getBoundingClientRect();
+        clone.classList.add('is-settling');
+        clone.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0) rotate(0deg) scale(1)`;
+        await new Promise((resolve) => window.setTimeout(resolve, 150));
+        clone.remove();
+        targetGhost.remove();
+    };
+
     const beginMoveAfterDrag = async (state, target) => {
+        const bookingId = String(state.booking.id);
+        if (moveLocks.has(bookingId) || interactionBusy) {
+            clearDragVisuals(state);
+            return;
+        }
+        const confirmed = bookings.find((booking) => String(booking.id) === bookingId);
+        if (!confirmed) {
+            clearDragVisuals(state);
+            return;
+        }
+        moveLocks.set(bookingId, {
+            confirmed: { ...confirmed },
+            target: { date: target.date, start_time: target.start_time },
+            durationMinutes: state.durationMinutes,
+            phase: 'preview',
+            optimisticBooking: null,
+            previewController: null,
+        });
+        moveBooking = { ...confirmed };
         dragDropPending = true;
+        renderCalendar();
+        const settlePromise = settleDragClone(state);
         try {
-            moveBooking = state.booking;
             setMoveHint('');
             await requestMovePreview(target.date, target.start_time);
         } finally {
+            await settlePromise;
             dragDropPending = false;
-            if (!interactionBusy && !moveBooking && (!actionModal || actionModal.hidden)) {
-                renderCalendar();
-            }
+            if (!interactionBusy) renderCalendar();
         }
     };
 
     const submitDragDrop = (state) => {
         const target = state.target;
-        if (!target || target.isPast || interactionBusy || dragDropPending) return;
+        if (state.inputType === 'touch' && !state.dragMoved) {
+            clearDragVisuals(state);
+            return;
+        }
+        if (!target || interactionBusy || dragDropPending) {
+            clearDragVisuals(state);
+            return;
+        }
         const originalStart = String(state.booking.start).slice(0, 5);
-        if (target.date === state.booking.date && target.start_time === originalStart) return;
+        if (target.date === state.booking.date && target.start_time === originalStart) {
+            clearDragVisuals(state);
+            return;
+        }
         void beginMoveAfterDrag(state, target);
     };
 
     const handleDragPointerUp = (event) => {
         const state = bookingDrag;
         if (!state || state.inputType !== 'pointer' || event.pointerId !== state.pointerId) return;
-        if (state.started) updateDragTarget(state, event);
+        if (state.started) {
+            state.pointerX = event.clientX;
+            state.pointerY = event.clientY;
+            updateDragTarget(state, dragHitPoint(state));
+        }
         bookingDrag = null;
-        clearDragVisuals(state);
-        if (!state.started) return;
+        if (!state.started) {
+            clearDragVisuals(state);
+            return;
+        }
 
         markDragClickHandled(state.booking.id);
+        if (state.target) clearDragVisuals(state, { keepClone: true, keepGhost: true });
+        else clearDragVisuals(state);
         submitDragDrop(state);
     };
 
@@ -880,14 +1076,18 @@
         if (!state || state.inputType !== 'touch') return;
         const touch = Array.from(event.changedTouches).find((item) => item.identifier === state.touchId);
         if (!touch) return;
-        state.currentX = touch.clientX;
-        state.currentY = touch.clientY;
+        state.pointerX = touch.clientX;
+        state.pointerY = touch.clientY;
         if (state.longPressTimer) window.clearTimeout(state.longPressTimer);
-        if (state.started) updateDragTarget(state, touch);
+        if (state.started) updateDragTarget(state, dragHitPoint(state));
         bookingDrag = null;
-        clearDragVisuals(state);
-        if (!state.started) return;
+        if (!state.started) {
+            clearDragVisuals(state);
+            return;
+        }
         markDragClickHandled(state.booking.id);
+        if (state.target) clearDragVisuals(state, { keepClone: true, keepGhost: true });
+        else clearDragVisuals(state);
         submitDragDrop(state);
     };
 
@@ -974,25 +1174,45 @@
         'booking_not_reschedulable',
     ]);
 
+    const applyOptimisticMove = (bookingId, preview, phase) => {
+        const moveState = moveLocks.get(String(bookingId));
+        if (!moveState) return;
+        const target = moveState.target;
+        const date = String(preview.new_date || target.date).slice(0, 10);
+        const start = normalizeClock(preview.new_start_time, target.start_time);
+        const endAt = toMinutes(start) + moveState.durationMinutes;
+        const computedEnd = `${pad(Math.floor((endAt % 1440) / 60))}:${pad(endAt % 60)}`;
+        const price = Number(preview.new_price);
+        moveState.phase = phase;
+        moveState.optimisticBooking = {
+            ...moveState.confirmed,
+            date,
+            start,
+            end: normalizeClock(preview.new_end_time, computedEnd),
+            amount: Number.isFinite(price) ? price : moveState.confirmed.amount,
+        };
+        renderCalendar();
+    };
+
     const handleMoveError = async (error, bookingId, fromModal) => {
-        if (invalidMoveCodes.has(error.code)) {
-            if (fromModal) closeActionModal();
-            moveBooking = null;
+        if (error.name === 'AbortError') return;
+        const isInvalidMove = invalidMoveCodes.has(error.code);
+        const shouldShake = isInvalidMove || !changedBookingCodes.has(error.code);
+        rollbackMove(bookingId, { shake: shouldShake });
+        if (fromModal) closeActionModal();
+
+        if (isInvalidMove) {
             setMoveHint("Can't move here", true);
             return;
         }
 
         if (changedBookingCodes.has(error.code)) {
-            if (fromModal) closeActionModal();
-            moveBooking = null;
             setMoveHint('');
             await refreshBookingViews(bookingId);
             return;
         }
 
-        if (fromModal) closeActionModal();
-        moveBooking = null;
-        setMoveHint('Could not reschedule this booking. Please try again.', true);
+        setMoveHint('');
         showToast('Could not reschedule this booking. Please try again.', 'error');
     };
 
@@ -1000,13 +1220,41 @@
         const givenRefund = Number(responseData.refunded_credit) || 0;
         const reservedRefund = Number(responseData.refunded_reserved_credit) || 0;
         const totalRefund = givenRefund + reservedRefund;
+        const id = String(bookingId);
+        const moveState = moveLocks.get(id);
+        const confirmed = moveState?.confirmed
+            || bookings.find((booking) => String(booking.id) === id);
+        const updatedBooking = responseData.booking && typeof responseData.booking === 'object'
+            ? responseData.booking
+            : {};
+        const bookingIndex = bookings.findIndex((booking) => String(booking.id) === id);
+        if (bookingIndex >= 0 && confirmed) {
+            const date = String(updatedBooking.date || target.date).slice(0, 10);
+            const start = normalizeClock(
+                updatedBooking.start_time || updatedBooking.start,
+                preview.new_start_time || target.start_time
+            );
+            const end = normalizeClock(
+                updatedBooking.end_time || updatedBooking.end,
+                preview.new_end_time || `${pad(Math.floor(((toMinutes(start) + (moveState?.durationMinutes || 0)) % 1440) / 60))}:${pad((toMinutes(start) + (moveState?.durationMinutes || 0)) % 60)}`
+            );
+            const price = Number(responseData.new_price ?? updatedBooking.amount);
+            bookings[bookingIndex] = {
+                ...confirmed,
+                date,
+                start,
+                end,
+                ...(Number.isFinite(price) ? { amount: price } : {}),
+            };
+        }
+        moveLocks.delete(id);
+        moveBooking = null;
+        setMoveHint('');
+        renderCalendar();
 
         if (actionModal && !actionModal.hidden) {
             setInteractionBusy(false);
             closeActionModal();
-        } else {
-            moveBooking = null;
-            setMoveHint('');
         }
 
         updateListRowMoved(bookingId, target, preview, responseData);
@@ -1021,18 +1269,32 @@
         setInteractionBusy(true, 'Updating booking…');
         await refreshBookingViews(bookingId);
         setInteractionBusy(false);
+        renderCalendar();
     };
 
     const requestMovePreview = async (date, startTime) => {
         if (!moveBooking || interactionBusy) return;
         const bookingId = String(moveBooking.id);
+        const moveState = moveLocks.get(bookingId);
+        if (!moveState) return;
         const target = { date, start_time: startTime };
         setMoveHint('');
         setInteractionBusy(true, 'Checking selected time…');
+        const previewController = new AbortController();
+        moveState.previewController = previewController;
 
         try {
-            const preview = await postJson('reschedulePreviewUrl', bookingId, target);
+            const preview = await postJson('reschedulePreviewUrl', bookingId, target, previewController.signal);
+            if (moveLocks.get(bookingId) !== moveState) return;
+            moveState.previewController = null;
+            if (moveState.target.isPast || moveState.target.isConflict) {
+                setInteractionBusy(false);
+                rollbackMove(bookingId, { shake: true });
+                setMoveHint("Can't move here", true);
+                return;
+            }
             if (preview.preview === true) {
+                applyOptimisticMove(bookingId, preview, 'pending-confirm');
                 setInteractionBusy(false);
                 showActionModal({
                     kind: 'reschedule',
@@ -1047,10 +1309,13 @@
                 return;
             }
 
+            applyOptimisticMove(bookingId, preview, 'saving');
+            setInteractionBusy(true, 'Moving booking…');
             const responseData = await postJson('rescheduleUrl', bookingId, target);
             await finishReschedule(bookingId, target, preview, responseData);
         } catch (error) {
             setInteractionBusy(false);
+            if (error.name === 'AbortError') return;
             await handleMoveError(error, bookingId, false);
         } finally {
             if (interactionBusy) setInteractionBusy(false);
@@ -1188,6 +1453,15 @@
         }
         if (actionModal && !actionModal.hidden) {
             if (!interactionBusy) closeActionModal();
+            return;
+        }
+        const previewMove = Array.from(moveLocks.entries())
+            .find(([, moveState]) => moveState.phase === 'preview' && moveState.previewController);
+        if (previewMove) {
+            event.preventDefault();
+            setInteractionBusy(false);
+            rollbackMove(previewMove[0]);
+            setMoveHint('');
             return;
         }
         if (detailsOverlay && !detailsOverlay.hidden) closeDetails();
