@@ -1,3 +1,5 @@
+/* ---------- decoration layer ---------- */
+
 .christmas-theme .christmas-decoration-layer {
     --christmas-garland-height: 150px;
     position: absolute;
@@ -12,18 +14,10 @@
     pointer-events: none;
 }
 
-.christmas-theme .christmas-snowfall {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    display: block;
-    width: 100%;
-    height: 100%;
-}
-
 .christmas-theme .christmas-garland {
     position: absolute;
     inset: 0 0 auto;
+    top: -30px;
     display: flex;
     width: 100%;
     height: var(--christmas-garland-height);
@@ -42,35 +36,14 @@
     transform: scaleX(-1);
 }
 
-.christmas-theme .christmas-lights {
-    position: absolute;
-    top: 90px;
-    left: 0;
-    width: 100%;
-    height: 20px;
-    background:
-        radial-gradient(circle, #d52b38 0 3px, transparent 4px) 0 0 / 72px 18px repeat-x,
-        radial-gradient(circle, #169b59 0 3px, transparent 4px) 24px 0 / 72px 18px repeat-x,
-        radial-gradient(circle, #efc34d 0 3px, transparent 4px) 48px 0 / 72px 18px repeat-x;
-    animation: christmas-light-glow 3.8s ease-in-out infinite;
-}
-
-.christmas-theme .christmas-lights::before {
-    position: absolute;
-    top: 7px;
-    right: 0;
-    left: 0;
-    height: 12px;
-    border-top: 1px solid rgba(226, 190, 92, 0.85);
-    border-radius: 50%;
-    content: "";
-}
-
 .christmas-theme .christmas-hangers {
     position: absolute;
     inset: 0;
+    top: -60px;
 }
 
+/* The hanger itself is rotated by JS (inline transform) when the pointer hits it.
+   The idle sway lives on the <img> so the two never fight over `transform`. */
 .christmas-theme .christmas-hanger {
     position: absolute;
     transform: rotate(0deg);
@@ -78,6 +51,7 @@
     will-change: transform;
 }
 
+/* Short rope */
 .christmas-theme .christmas-hanger::before {
     position: absolute;
     top: calc(var(--christmas-garland-height) - var(--christmas-hanger-top));
@@ -89,37 +63,58 @@
     content: "";
 }
 
+.christmas-theme .christmas-decoration-layer {
+    --christmas-garland-height: 150px;
+    --christmas-ornament-w: 40px;   /* was 58px */
+    --christmas-parol-w: 130px;     /* was 84px */
+}
+
 .christmas-theme .christmas-hanger img {
     display: block;
     position: relative;
     z-index: 1;
-    width: 58px;
+    width: var(--christmas-ornament-w);
     max-width: none;
     height: auto;
     filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.85));
+    transform-origin: 50% 0;
+    animation: christmas-idle-sway 5.2s ease-in-out infinite;
 }
 
 .christmas-theme .christmas-hanger--parol img {
-    width: 84px;
+    width: var(--christmas-parol-w);
 }
 
-.christmas-theme .christmas-hanger--ornament-01 { --christmas-hanger-top: 192px; top: var(--christmas-hanger-top); left: 4%; margin-left: -29px; }
-.christmas-theme .christmas-hanger--ornament-02 { --christmas-hanger-top: 226px; top: var(--christmas-hanger-top); left: 22%; margin-left: -29px; }
-.christmas-theme .christmas-hanger--ornament-03 { --christmas-hanger-top: 174px; top: var(--christmas-hanger-top); left: 34%; margin-left: -29px; }
-.christmas-theme .christmas-hanger--ornament-04 { --christmas-hanger-top: 232px; top: var(--christmas-hanger-top); left: 45%; margin-left: -29px; }
-.christmas-theme .christmas-hanger--ornament-05 { --christmas-hanger-top: 186px; top: var(--christmas-hanger-top); left: 56%; margin-left: -29px; }
-.christmas-theme .christmas-hanger--ornament-06 { --christmas-hanger-top: 244px; top: var(--christmas-hanger-top); left: 67%; margin-left: -29px; }
-.christmas-theme .christmas-hanger--ornament-07 { --christmas-hanger-top: 178px; top: var(--christmas-hanger-top); left: 78%; margin-left: -29px; }
-.christmas-theme .christmas-hanger--ornament-08 { --christmas-hanger-top: 222px; top: var(--christmas-hanger-top); left: 96%; margin-left: -29px; }
-.christmas-theme .christmas-hanger--parol-left { --christmas-hanger-top: 194px; top: var(--christmas-hanger-top); left: 14%; margin-left: -42px; }
-.christmas-theme .christmas-hanger--parol-right { --christmas-hanger-top: 182px; top: var(--christmas-hanger-top); left: 86%; margin-left: -42px; }
+.christmas-theme .christmas-hanger--ornament { margin-left: calc(var(--christmas-ornament-w) / -2); }
+.christmas-theme .christmas-hanger--parol    { margin-left: calc(var(--christmas-parol-w) / -2); }
+
+/* 10 ornaments, same short ropes as before */
+.christmas-theme .christmas-hanger--ornament-01 { --christmas-hanger-top: 176px; top: var(--christmas-hanger-top); left: 4%; }
+.christmas-theme .christmas-hanger--ornament-02 { --christmas-hanger-top: 200px; top: var(--christmas-hanger-top); left: 23%; }
+.christmas-theme .christmas-hanger--ornament-03 { --christmas-hanger-top: 166px; top: var(--christmas-hanger-top); left: 31%; }
+.christmas-theme .christmas-hanger--ornament-04 { --christmas-hanger-top: 204px; top: var(--christmas-hanger-top); left: 39%; }
+.christmas-theme .christmas-hanger--ornament-05 { --christmas-hanger-top: 172px; top: var(--christmas-hanger-top); left: 47%; }
+.christmas-theme .christmas-hanger--ornament-06 { --christmas-hanger-top: 208px; top: var(--christmas-hanger-top); left: 55%; }
+.christmas-theme .christmas-hanger--ornament-07 { --christmas-hanger-top: 168px; top: var(--christmas-hanger-top); left: 63%; }
+.christmas-theme .christmas-hanger--ornament-08 { --christmas-hanger-top: 198px; top: var(--christmas-hanger-top); left: 71%; }
+.christmas-theme .christmas-hanger--ornament-09 { --christmas-hanger-top: 174px; top: var(--christmas-hanger-top); left: 79%; }
+.christmas-theme .christmas-hanger--ornament-10 { --christmas-hanger-top: 202px; top: var(--christmas-hanger-top); left: 96%; }
+.christmas-theme .christmas-hanger--parol-left  { --christmas-hanger-top: 180px; top: var(--christmas-hanger-top); left: 14%; }
+.christmas-theme .christmas-hanger--parol-right { --christmas-hanger-top: 172px; top: var(--christmas-hanger-top); left: 86%; }
+
+@keyframes christmas-idle-sway {
+    0%, 100% { transform: rotate(-2.2deg); }
+    50%      { transform: rotate(2.2deg); }
+}
+
+/* ---------- page layout ---------- */
 
 .christmas-theme .auth-wrapper {
     isolation: isolate;
 }
 
 .christmas-theme .hero {
-    padding-top: 460px;
+    padding-top: 380px; /* was 460px; ropes are shorter now */
 }
 
 .christmas-theme .auth-wrapper > .auth-box {
@@ -127,18 +122,30 @@
     z-index: 2;
 }
 
-@keyframes christmas-light-glow {
-    0%, 100% { opacity: 0.78; }
-    50% { opacity: 1; }
+.christmas-theme [data-christmas-snow-panel] {
+    position: relative;
 }
+
+/* ---------- snow canvas (created by christmas-theme.js) ---------- */
+
+/* One viewport-fixed canvas. It draws the falling snow, the piles on panels,
+   buttons and heading letters, and the chunks that break off. It must sit above
+   the fixed nav (piles are drawn on it) but below modals, and never take clicks. */
+.christmas-fx {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    user-select: none;
+}
+
+/* ---------- tablet ---------- */
 
 @media (max-width: 900px) {
     .christmas-theme .christmas-decoration-layer {
         --christmas-garland-height: 112px;
-    }
-
-    .christmas-theme .christmas-lights {
-        top: 67px;
     }
 
     .christmas-theme .christmas-hanger img {
@@ -150,25 +157,27 @@
     }
 
     .christmas-theme .hero {
-        padding-top: 300px;
-    }
-
-    .christmas-theme .christmas-hanger--ornament-01,
-    .christmas-theme .christmas-hanger--ornament-02,
-    .christmas-theme .christmas-hanger--ornament-03,
-    .christmas-theme .christmas-hanger--ornament-04,
-    .christmas-theme .christmas-hanger--ornament-05,
-    .christmas-theme .christmas-hanger--ornament-06,
-    .christmas-theme .christmas-hanger--ornament-07,
-    .christmas-theme .christmas-hanger--ornament-08 {
-        margin-left: -25px;
-    }
-
-    .christmas-theme .christmas-hanger--parol-left,
-    .christmas-theme .christmas-hanger--parol-right {
-        margin-left: -38px;
+        padding-top: 270px;
     }
 }
+
+@media (max-width: 900px) {
+    .christmas-theme .christmas-decoration-layer {
+        --christmas-garland-height: 112px;
+        --christmas-ornament-w: 34px;
+        --christmas-parol-w: 100px;
+    }
+    /* keep your .hero padding-top rule here; delete the old img width rules */
+}
+
+@media (max-width: 600px) {
+    .christmas-theme .christmas-decoration-layer {
+        --christmas-parol-w: 84px;
+    }
+    /* keep .christmas-hanger--ornament { display: none } and the parol top/left rules */
+}
+
+/* ---------- phone ---------- */
 
 @media (max-width: 600px) {
     .christmas-theme .christmas-hanger--ornament {
@@ -176,14 +185,14 @@
     }
 
     .christmas-theme .christmas-hanger--parol-left {
-        --christmas-hanger-top: 126px;
+        --christmas-hanger-top: 134px;
         top: var(--christmas-hanger-top);
         left: 5%;
         margin-left: -32px;
     }
 
     .christmas-theme .christmas-hanger--parol-right {
-        --christmas-hanger-top: 138px;
+        --christmas-hanger-top: 140px;
         top: var(--christmas-hanger-top);
         left: 95%;
         margin-left: -32px;
@@ -194,41 +203,19 @@
     }
 }
 
-.christmas-theme [data-christmas-snow-panel] {
-    position: relative;
-}
-
-.christmas-theme [data-christmas-snow-panel="nav"] {
-    --christmas-panel-snow-height: 8px;
-}
-
-.christmas-theme [data-christmas-snow-panel="booking"],
-.christmas-theme [data-christmas-snow-panel="schedule"],
-.christmas-theme [data-christmas-snow-panel="feature"],
-.christmas-theme [data-christmas-snow-panel="auth"] {
-    --christmas-panel-snow-height: 12px;
-}
-
-.christmas-theme .christmas-panel-snow {
-    position: absolute;
-    top: calc(0px - var(--christmas-panel-snow-height) - 1px);
-    left: 0;
-    z-index: 4;
-    display: block;
-    width: 100%;
-    height: calc(var(--christmas-panel-snow-height) + 9px);
-    max-width: 100%;
-    box-sizing: border-box;
-    pointer-events: none;
-}
+/* ---------- reduced motion: no canvas, no sway, static snow cap ---------- */
 
 @media (prefers-reduced-motion: reduce) {
-    .christmas-theme .christmas-lights {
-        animation: none;
+    .christmas-fx {
+        display: none;
     }
 
     .christmas-theme .christmas-hanger {
         will-change: auto;
+    }
+
+    .christmas-theme .christmas-hanger img {
+        animation: none;
     }
 
     .christmas-theme [data-christmas-snow-panel]::after {
@@ -252,4 +239,62 @@
             display: none;
         }
     }
+}
+
+/* ---------- christmas lights: wavy wire + glowing bulbs ---------- */
+
+.christmas-theme .christmas-lights {
+    --christmas-lights-top: 98px; /* nudge this to move the whole string up/down */
+    position: absolute;
+    top: var(--christmas-lights-top);
+    left: 0;
+    width: 100%;
+    height: 40px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='40'%3E%3Cpath d='M0 16Q40 0 80 16T160 16' fill='none' stroke='%23c9a24a' stroke-width='1.4'/%3E%3C/svg%3E") 0 0 / 160px 40px repeat-x;
+}
+
+.christmas-theme .christmas-lights i {
+    position: absolute;
+    inset: 0;
+    background-repeat: repeat-x;
+    background-size: 160px 40px;
+    filter: drop-shadow(0 0 3px var(--glow)) drop-shadow(0 0 9px var(--glow));
+    animation: christmas-bulb-glow 2.4s ease-in-out infinite;
+}
+
+.christmas-theme .christmas-lights i:nth-child(1) {
+    --glow: #ff2d3f;
+    animation-delay: 0s;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='40'%3E%3Crect x='18.5' y='10' width='3' height='4' rx='.8' fill='%23304030'/%3E%3Cellipse cx='20' cy='18' rx='3.6' ry='4.6' fill='%23ff2d3f'/%3E%3Ccircle cx='18.8' cy='16.5' r='1.1' fill='%23fff' fill-opacity='.65'/%3E%3C/svg%3E");
+}
+
+.christmas-theme .christmas-lights i:nth-child(2) {
+    --glow: #ffc940;
+    animation-delay: -0.6s;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='40'%3E%3Crect x='58.5' y='10' width='3' height='4' rx='.8' fill='%23304030'/%3E%3Cellipse cx='60' cy='18' rx='3.6' ry='4.6' fill='%23ffc940'/%3E%3Ccircle cx='58.8' cy='16.5' r='1.1' fill='%23fff' fill-opacity='.65'/%3E%3C/svg%3E");
+}
+
+.christmas-theme .christmas-lights i:nth-child(3) {
+    --glow: #21d26b;
+    animation-delay: -1.2s;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='40'%3E%3Crect x='98.5' y='22' width='3' height='4' rx='.8' fill='%23304030'/%3E%3Cellipse cx='100' cy='30' rx='3.6' ry='4.6' fill='%2321d26b'/%3E%3Ccircle cx='98.8' cy='28.5' r='1.1' fill='%23fff' fill-opacity='.65'/%3E%3C/svg%3E");
+}
+
+.christmas-theme .christmas-lights i:nth-child(4) {
+    --glow: #35a7ff;
+    animation-delay: -1.8s;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='40'%3E%3Crect x='138.5' y='22' width='3' height='4' rx='.8' fill='%23304030'/%3E%3Cellipse cx='140' cy='30' rx='3.6' ry='4.6' fill='%2335a7ff'/%3E%3Ccircle cx='138.8' cy='28.5' r='1.1' fill='%23fff' fill-opacity='.65'/%3E%3C/svg%3E");
+}
+
+@keyframes christmas-bulb-glow {
+    0%, 100% { opacity: 0.4; }
+    50%      { opacity: 1; }
+}
+
+@media (max-width: 900px) {
+    .christmas-theme .christmas-lights { --christmas-lights-top: 72px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .christmas-theme .christmas-lights i { animation: none; opacity: 1; }
 }
