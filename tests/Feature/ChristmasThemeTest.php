@@ -31,10 +31,19 @@ class ChristmasThemeTest extends TestCase
             $response->assertDontSee('christmas-theme.css')
                 ->assertDontSee('christmas-theme.js')
                 ->assertDontSee('christmas-garland-band.png')
+                ->assertDontSee('data-christmas-snow-panel')
+                ->assertDontSee('christmas-panel-snow')
                 ->assertDontSee('christmas-theme"', false);
         }
 
         $this->setThemeEnabled(true);
+        Court::create([
+            'name' => 'Christmas Theme Snow Court',
+            'width' => 10,
+            'length' => 20,
+            'hourly_rate' => 100,
+            'status' => 'active',
+        ]);
 
         $landing = $this->get('/')->assertOk();
         $landing->assertSee('class="guest-landing-page christmas-theme"', false)
@@ -42,13 +51,34 @@ class ChristmasThemeTest extends TestCase
             ->assertSee('christmas-theme.js')
             ->assertSee('christmas-garland-band.png')
             ->assertSee('alt=""', false);
+        $this->assertSame(10, substr_count($landing->getContent(), 'data-christmas-snow-panel='));
 
         foreach (['/login' => 'auth-page', '/register' => 'auth-page'] as $path => $bodyClass) {
             $response = $this->get($path)->assertOk();
             $response->assertSee('class="'.$bodyClass.' christmas-theme"', false)
                 ->assertSee('christmas-theme.css')
                 ->assertSee('christmas-theme.js')
-                ->assertSee('christmas-garland-band.png');
+                ->assertSee('christmas-garland-band.png')
+                ->assertSee('data-christmas-snow-panel="auth"', false);
+            $this->assertSame(1, substr_count($response->getContent(), 'data-christmas-snow-panel='));
+        }
+    }
+
+    public function test_only_the_two_requested_parols_render_on_the_three_enabled_pages(): void
+    {
+        foreach (['/', '/login', '/register'] as $path) {
+            $this->setThemeEnabled(false);
+            $html = $this->get($path)->assertOk()->getContent();
+            $this->assertStringNotContainsString('christmas-decoration-layer', $html);
+            $this->assertSame(0, substr_count($html, 'christmas-hanger--parol christmas-hanger--parol-'));
+
+            $this->setThemeEnabled(true);
+            $html = $this->get($path)->assertOk()->getContent();
+            $this->assertSame(2, substr_count($html, 'christmas-hanger--parol christmas-hanger--parol-'));
+            $this->assertStringContainsString('parol_01_red_rosette.png', $html);
+            $this->assertStringContainsString('parol_04_sun_star.png', $html);
+            $this->assertStringNotContainsString('parol_02_blue_star.png', $html);
+            $this->assertStringNotContainsString('parol_03_round_yellow.png', $html);
         }
     }
 
@@ -79,20 +109,18 @@ class ChristmasThemeTest extends TestCase
         $this->assertThemeMarkupAbsent($payment->getContent());
 
         $customer = $this->user('user');
-        $this->signIn($customer)->get(role_route('customer.mfa.setup'))->assertOk()
-            ->assertDontSee('christmas-theme.css')
-            ->assertDontSee('christmas-theme.js');
-        $this->get(role_route('customer.mfa.challenge'))->assertOk()
-            ->assertDontSee('christmas-theme.css')
-            ->assertDontSee('christmas-theme.js');
-        $this->get('/my-dashboard')->assertOk()
-            ->assertDontSee('christmas-theme.css')
-            ->assertDontSee('christmas-theme.js');
+        $this->signIn($customer);
+        $setup = $this->get(role_route('customer.mfa.setup'))->assertOk();
+        $this->assertThemeMarkupAbsent($setup->getContent());
+        $challenge = $this->get(role_route('customer.mfa.challenge'))->assertOk();
+        $this->assertThemeMarkupAbsent($challenge->getContent());
+        $dashboard = $this->get('/my-dashboard')->assertOk();
+        $this->assertThemeMarkupAbsent($dashboard->getContent());
 
         $admin = $this->user('admin');
-        $this->signIn($admin)->get('/dashboard')->assertOk()
-            ->assertDontSee('christmas-theme.css')
-            ->assertDontSee('christmas-theme.js');
+        $this->signIn($admin);
+        $dashboard = $this->get('/dashboard')->assertOk();
+        $this->assertThemeMarkupAbsent($dashboard->getContent());
     }
 
     public function test_owner_and_admin_can_toggle_theme_and_log_each_change_with_cache_invalidation(): void
@@ -203,6 +231,8 @@ class ChristmasThemeTest extends TestCase
         $this->assertStringNotContainsString('christmas-theme.js', $html);
         $this->assertStringNotContainsString('christmas-theme"', $html);
         $this->assertStringNotContainsString('christmas-garland-band.png', $html);
+        $this->assertStringNotContainsString('data-christmas-snow-panel', $html);
+        $this->assertStringNotContainsString('christmas-panel-snow', $html);
     }
 
     private function user(string $role): User

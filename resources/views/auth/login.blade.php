@@ -41,7 +41,7 @@
             <div class="bg-particle"></div>
         </div>
 
-        <div class="auth-box">
+        <div class="auth-box" @if ($christmasThemeEnabled) data-christmas-snow-panel="auth" @endif>
             <img src="{{ asset('images/logo.png') }}" alt="Side House" style="width: 100%; max-width: 260px; display: block; margin: 0 auto 10px;">
             <h1>Log in to your <span class="auth-heading-accent">account</span></h1>
             <p class="subtitle">{{ $loginLane === 'customer' ? 'Log in to manage your bookings' : 'Log in to the '.ucfirst($loginLane).' dashboard' }}</p>

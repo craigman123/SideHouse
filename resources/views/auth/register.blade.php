@@ -38,7 +38,7 @@
             <div class="bg-particle"></div>
         </div>
 
-        <div class="auth-box">
+        <div class="auth-box" @if ($christmasThemeEnabled) data-christmas-snow-panel="auth" @endif>
             <img src="{{ asset('images/logo.png') }}" alt="Side House" style="width: 100%; max-width: 260px; display: block; margin: 0 auto 10px;">
             <h1>Create your <span class="auth-heading-accent">account</span></h1>
             <p class="subtitle">Create an account to manage bookings</p>

@@ -84,7 +84,7 @@
                     </div>
                  </div>
             </div>
-            <nav class="landing-nav">
+            <nav class="landing-nav" @if ($christmasThemeEnabled) data-christmas-snow-panel="nav" @endif>
 
                 <div class="nav-left">
                     <img src="{{ asset('images/tab_icon.png') }}" alt="Side House" class="nav-logo" loading="lazy">
@@ -295,7 +295,7 @@
             @if ($courts->isEmpty())
                 <p class="empty-state">No courts available right now — check back soon.</p>
             @else
-                <div class="book-now-widget">
+                <div class="book-now-widget" @if ($christmasThemeEnabled) data-christmas-snow-panel="booking" @endif>
                     <div class="booking-flow-progress" aria-label="Booking progress">
                         <span class="booking-flow-step active" data-booking-step="1"><b>1</b>Date &amp; time</span>
                         <span class="booking-flow-step" data-booking-step="2"><b>2</b>Equipment</span>
@@ -321,7 +321,10 @@
         </section>
 
         <p class="description-representation">This section shows the operating schedule for this week and next week. Today's row is outlined, and days already passed are labeled "Past".</p>
-        <section class="specific-date-time-closures feature-card weekly-schedule-section">
+        <section
+            class="specific-date-time-closures feature-card weekly-schedule-section"
+            @if ($christmasThemeEnabled) data-christmas-snow-panel="schedule" @endif
+        >
             @if($weeklySchedule)
                 <h3>Weekly Schedule</h3>
                 <div class="weekly-schedule-grid">
@@ -426,43 +429,43 @@
 
         <p class="description-representation"> This section highlights the main features and benefits of Side House Paddlers. Each card briefly explains what users can expect from the booking experience and the facilities provided.</p>
         <section class="features" id="features">
-            <div class="feature-card fade-in">
+            <div class="feature-card fade-in" @if ($christmasThemeEnabled) data-christmas-snow-panel="feature" @endif>
                 <div class="feature-icon">🏓</div>
                 <h3>Easy Booking</h3>
                 <p>Pick a court, date, and time — submit your booking in under a minute.</p>
             </div>
 
-            <div class="feature-card fade-in">
+            <div class="feature-card fade-in" @if ($christmasThemeEnabled) data-christmas-snow-panel="feature" @endif>
                 <div class="feature-icon">🎒</div>
                 <h3>Gear Included</h3>
                 <p>Need a racket or paddle? Rent padel and pickleball equipment right when you book.</p>
             </div>
 
-            <div class="feature-card fade-in">
+            <div class="feature-card fade-in" @if ($christmasThemeEnabled) data-christmas-snow-panel="feature" @endif>
                 <div class="feature-icon">⚡</div>
                 <h3>Fast & Simple</h3>
                 <p>No calls, no messages, no account required — just book online and show up ready to play.</p>
             </div>
 
-            <div class="feature-card fade-in feature-card-exclusive">
+            <div class="feature-card fade-in feature-card-exclusive" @if ($christmasThemeEnabled) data-christmas-snow-panel="feature" @endif>
                 <div class="feature-icon">🌟</div>
                 <h3>Exclusive</h3>
                 <p>Create a free account to unlock member-only perks: discounted equipment rentals and booking discounts.</p>
             </div>
 
-            <div class="feature-card fade-in">
+            <div class="feature-card fade-in" @if ($christmasThemeEnabled) data-christmas-snow-panel="feature" @endif>
                 <div class="feature-icon">🚻</div>
                 <h3>Comfort Room Available</h3>
                 <p>Clean, accessible restrooms on-site so you can freshen up before, during, or after your game.</p>
             </div>
 
-            <div class="feature-card fade-in">
+            <div class="feature-card fade-in" @if ($christmasThemeEnabled) data-christmas-snow-panel="feature" @endif>
                 <div class="feature-icon">1️⃣</div>
                 <h3>Single Court</h3>
                 <p>Reserve a single court for your game, ensuring you have the space you need with your friends, family, or team. In Side House Paddlers you are welcome!</p>
             </div>
 
-            <div class="feature-card fade-in red-upper-border">
+            <div class="feature-card fade-in red-upper-border" @if ($christmasThemeEnabled) data-christmas-snow-panel="feature" @endif>
                 <div class="feature-icon">🛎️</div>
                 <h3>Reserve Special Dates</h3>
                 <p>Looking to mark an occasion that means a little more? Reserve the court exclusively for your group — a milestone celebration, a family gathering, or simply a day you'd like uninterrupted with the people who matter most. Our team can help tailor the space and timing to fit.</p>
