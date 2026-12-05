@@ -208,6 +208,104 @@ class CreditService
             'credit_total_available' => $total,
         ];
     }
+
+    /**
+     * Apply a booking reschedule's credit delta inside the caller's transaction.
+     * Positive deltas refund credit; negative deltas debit it.
+     */
+    public function adjustForReschedule(
+        User $user,
+        \App\Models\Booking $booking,
+        int $givenDelta,
+        int $reservedDelta,
+        string $note,
+    ): ?array {
+        if ($givenDelta === 0 && $reservedDelta === 0) {
+            $wallet = CreditWallet::query()
+                ->where('user_id', $user->user_id)
+                ->lockForUpdate()
+                ->first();
+
+            return [
+                'given' => (int) ($wallet?->given_balance ?? 0),
+                'reserved' => (int) ($wallet?->reserved_balance ?? 0),
+            ];
+        }
+
+        User::query()
+            ->whereKey($user->user_id)
+            ->lockForUpdate()
+            ->firstOrFail();
+
+        $wallet = CreditWallet::query()
+            ->where('user_id', $user->user_id)
+            ->lockForUpdate()
+            ->first();
+
+        if (! $wallet && ($givenDelta < 0 || $reservedDelta < 0)) {
+            return null;
+        }
+
+        if (! $wallet) {
+            $wallet = CreditWallet::create([
+                'user_id' => $user->user_id,
+                'given_balance' => 0,
+                'reserved_balance' => 0,
+            ]);
+            $wallet = CreditWallet::query()
+                ->whereKey($wallet->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+        }
+
+        $givenBalance = (int) $wallet->given_balance + $givenDelta;
+        $reservedBalance = (int) $wallet->reserved_balance + $reservedDelta;
+        if ($givenBalance < 0 || $reservedBalance < 0) {
+            return null;
+        }
+
+        $wallet->given_balance = $givenBalance;
+        $wallet->reserved_balance = $reservedBalance;
+        $wallet->save();
+
+        foreach ([
+            [
+                'delta' => $givenDelta,
+                'type' => CreditType::Given,
+                'balance' => $givenBalance,
+            ],
+            [
+                'delta' => $reservedDelta,
+                'type' => CreditType::Reserved,
+                'balance' => $reservedBalance,
+            ],
+        ] as $change) {
+            if ($change['delta'] === 0) {
+                continue;
+            }
+
+            CreditTransaction::create([
+                'user_id' => $user->user_id,
+                'type' => $change['type']->value,
+                'direction' => $change['delta'] > 0
+                    ? CreditDirection::Credit->value
+                    : CreditDirection::Debit->value,
+                'amount' => abs($change['delta']),
+                'reason' => 'booking_reschedule',
+                'note' => $note,
+                'booking_id' => $booking->id,
+                'created_by' => $user->user_id,
+                'balance_after' => $change['balance'],
+                'created_at' => now(),
+            ]);
+        }
+
+        return [
+            'given' => $givenBalance,
+            'reserved' => $reservedBalance,
+        ];
+    }
+
     /**
      * Refund a paid booking to the credit type from which it was paid.
      *

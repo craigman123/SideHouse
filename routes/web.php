@@ -507,6 +507,12 @@ Route::middleware(['auth', 'admin.mfa', 'customer.only', 'customer.mfa', 'thrott
     Route::post('/my-bookings/{booking}/cancel', [User_UserController::class, 'cancelBooking'])
         ->middleware('throttle:10,1')
         ->name('user.bookings.cancel');
+    Route::post('/my-bookings/{booking}/reschedule/preview', [User_UserController::class, 'previewReschedule'])
+        ->middleware('throttle:30,1')
+        ->name('user.bookings.reschedule.preview');
+    Route::post('/my-bookings/{booking}/reschedule', [User_UserController::class, 'rescheduleBooking'])
+        ->middleware('throttle:10,1')
+        ->name('user.bookings.reschedule');
 
     // Profile
     // 'admin.mfa' is added to the write routes here (see Finding #2 in the

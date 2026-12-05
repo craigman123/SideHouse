@@ -16,6 +16,7 @@ use App\Models\Membership;
 use App\Models\PaymentReference as PaymentReferenceModel;
 use App\Services\CreditService;
 use App\Services\BookingAvailabilityService;
+use App\Services\CourtConflictService;
 use App\Services\CouponRedemptionService;
 use App\Services\LumiSuggestionService;
 use App\Support\ActivityLogger;
@@ -262,6 +263,413 @@ class User_UserController extends Controller
             : 'Booking cancelled.';
 
         return response()->json(['message' => $message]);
+    }
+
+    public function previewReschedule(Request $request, Booking $booking): JsonResponse
+    {
+        abort_unless((int) $booking->user_id === (int) auth()->id(), 403);
+
+        $validated = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d'],
+            'start_time' => ['required', 'date_format:H:i'],
+        ]);
+
+        $quote = DB::transaction(function () use ($booking, $validated): array {
+            $locked = Booking::query()->whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $locked->user_id === (int) auth()->id(), 403);
+
+            return $this->buildRescheduleQuote($locked, $validated);
+        });
+
+        if (isset($quote['code'])) {
+            return response()->json(['code' => $quote['code']], 422);
+        }
+
+        $extra = (int) $quote['extra'];
+
+        return response()->json([
+            'preview' => $extra > 0,
+            'unchanged' => $quote['unchanged'],
+            'extra' => $extra,
+            'reason' => $extra > 0 ? 'peak time' : null,
+            'new_date' => $quote['new_start']->toDateString(),
+            'new_start_time' => $quote['new_start']->format('H:i'),
+            'new_end_time' => $quote['new_end']->format('H:i'),
+            'new_price' => $quote['new_price'],
+            'refunded_credit' => $quote['refund_given'],
+            'refunded_reserved_credit' => $quote['refund_reserved'],
+            'given_balance' => $quote['given_balance'],
+            'reserved_balance' => $quote['reserved_balance'],
+        ]);
+    }
+
+    public function rescheduleBooking(Request $request, Booking $booking): JsonResponse
+    {
+        abort_unless((int) $booking->user_id === (int) auth()->id(), 403);
+
+        $validated = $request->validate([
+            'date' => ['required', 'date_format:Y-m-d'],
+            'start_time' => ['required', 'date_format:H:i'],
+        ]);
+
+        $user = auth()->user();
+        $result = DB::transaction(function () use ($booking, $validated, $user): array {
+            $locked = Booking::query()->whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $locked->user_id === (int) $user->user_id, 403);
+
+            $quote = $this->buildRescheduleQuote($locked, $validated);
+            if (isset($quote['code'])) {
+                return $quote;
+            }
+
+            if ($quote['unchanged']) {
+                return [
+                    'unchanged' => true,
+                    'booking' => $locked,
+                    'given_balance' => $quote['given_balance'],
+                    'reserved_balance' => $quote['reserved_balance'],
+                ];
+            }
+
+            $givenUsed = (int) $locked->given_used;
+            $reservedUsed = (int) $locked->reserved_used;
+            $cashPaid = (int) $locked->cash_paid;
+            $refundGiven = (int) $quote['refund_given'];
+            $refundReserved = (int) $quote['refund_reserved'];
+            $debitGiven = 0;
+            $debitReserved = 0;
+
+            if ($quote['extra'] > 0) {
+                $debitGiven = min((int) $quote['extra'], (int) $quote['given_balance']);
+                $debitReserved = (int) $quote['extra'] - $debitGiven;
+                $givenUsed += $debitGiven;
+                $reservedUsed += $debitReserved;
+            } elseif ($refundGiven + $refundReserved > 0) {
+                $reservedUsedRefund = min($refundReserved, $reservedUsed);
+                $cashRefund = $refundReserved - $reservedUsedRefund;
+                if ($cashRefund > $cashPaid) {
+                    return ['code' => 'invalid_payment_split'];
+                }
+
+                $givenUsed -= $refundGiven;
+                $reservedUsed -= $reservedUsedRefund;
+                $cashPaid -= $cashRefund;
+            }
+
+            $oldStart = $quote['old_start'];
+            $oldEnd = $quote['old_end'];
+            $newStart = $quote['new_start'];
+            $newEnd = $quote['new_end'];
+            $ledgerNote = sprintf(
+                'Rescheduled from %s %s-%s to %s %s-%s.',
+                $oldStart->toDateString(),
+                $oldStart->format('H:i'),
+                $oldEnd->format('H:i'),
+                $newStart->toDateString(),
+                $newStart->format('H:i'),
+                $newEnd->format('H:i'),
+            );
+            $balances = app(CreditService::class)->adjustForReschedule(
+                $user,
+                $locked,
+                $refundGiven - $debitGiven,
+                $refundReserved - $debitReserved,
+                $ledgerNote,
+            );
+
+            if ($balances === null) {
+                return ['code' => 'insufficient_credit'];
+            }
+
+            foreach ($quote['windows'] as $window) {
+                if (! $window['slot']) {
+                    continue;
+                }
+
+                $window['slot']->update([
+                    'date' => $window['start']->toDateString(),
+                    'start_time' => $window['start']->format('H:i:s'),
+                    'end_time' => $window['end']->format('H:i:s'),
+                    'price' => $window['price'],
+                ]);
+            }
+
+            $locked->update([
+                'date' => $newStart->toDateString(),
+                'start_time' => $newStart->format('H:i:s'),
+                'end_time' => $newEnd->format('H:i:s'),
+                'amount' => $quote['new_amount'],
+                'given_used' => $givenUsed,
+                'reserved_used' => $reservedUsed,
+                'cash_paid' => $cashPaid,
+            ]);
+
+            ActivityLogger::log(
+                'booking.rescheduled',
+                "Booking #{$locked->id} moved from {$oldStart->toDateString()} {$oldStart->format('H:i')} "
+                    . "to {$newStart->toDateString()} {$newStart->format('H:i')}. "
+                    . "Credit refunded: given {$refundGiven}, reserved {$refundReserved}; "
+                    . "credit debited: given {$debitGiven}, reserved {$debitReserved}.",
+                actor: $user,
+                subject: $locked,
+                properties: [
+                    'old_date' => $oldStart->toDateString(),
+                    'old_start_time' => $oldStart->format('H:i:s'),
+                    'old_end_time' => $oldEnd->format('H:i:s'),
+                    'new_date' => $newStart->toDateString(),
+                    'new_start_time' => $newStart->format('H:i:s'),
+                    'new_end_time' => $newEnd->format('H:i:s'),
+                    'refunded_given' => $refundGiven,
+                    'refunded_reserved' => $refundReserved,
+                    'debited_given' => $debitGiven,
+                    'debited_reserved' => $debitReserved,
+                ],
+            );
+
+            return [
+                'unchanged' => false,
+                'booking' => $locked,
+                'given_balance' => $balances['given'],
+                'reserved_balance' => $balances['reserved'],
+                'refunded_given' => $refundGiven,
+                'refunded_reserved' => $refundReserved,
+                'debited_given' => $debitGiven,
+                'debited_reserved' => $debitReserved,
+                'new_price' => $quote['new_price'],
+            ];
+        });
+
+        if (isset($result['code'])) {
+            return response()->json(['code' => $result['code']], 422);
+        }
+
+        $updated = $result['booking'];
+
+        return response()->json([
+            'message' => $result['unchanged'] ? 'Booking is already at that time.' : 'Booking rescheduled.',
+            'unchanged' => $result['unchanged'],
+            'booking' => [
+                'id' => $updated->id,
+                'date' => $updated->date->toDateString(),
+                'start_time' => $updated->start_time,
+                'end_time' => $updated->end_time,
+                'amount' => $updated->amount,
+            ],
+            'new_price' => $result['new_price'] ?? (int) round((float) $updated->amount),
+            'refunded_credit' => $result['refunded_given'] ?? 0,
+            'refunded_reserved_credit' => $result['refunded_reserved'] ?? 0,
+            'debited_credit' => $result['debited_given'] ?? 0,
+            'debited_reserved_credit' => $result['debited_reserved'] ?? 0,
+            'given_balance' => $result['given_balance'],
+            'reserved_balance' => $result['reserved_balance'],
+        ]);
+    }
+
+    private function buildRescheduleQuote(Booking $booking, array $validated): array
+    {
+        if ($booking->status !== 'paid') {
+            return ['code' => 'booking_not_fully_paid'];
+        }
+
+        $timezone = 'Asia/Manila';
+        $oldDate = $booking->date->toDateString();
+        $oldStart = Carbon::parse($oldDate . ' ' . $booking->start_time, $timezone);
+        $oldEnd = Carbon::parse($oldDate . ' ' . $booking->end_time, $timezone);
+        if ($oldEnd->lessThanOrEqualTo($oldStart)) {
+            $oldEnd->addDay();
+        }
+        if ($oldStart->lessThanOrEqualTo(Carbon::now($timezone))) {
+            return ['code' => 'booking_not_upcoming'];
+        }
+
+        $amountPaid = (int) $booking->given_used
+            + (int) $booking->reserved_used
+            + (int) $booking->cash_paid;
+        if ($amountPaid <= 0 || $amountPaid !== (int) round((float) $booking->amount)) {
+            return ['code' => 'booking_not_fully_paid'];
+        }
+
+        $newStart = Carbon::createFromFormat('Y-m-d H:i', $validated['date'] . ' ' . $validated['start_time'], $timezone);
+        if ($newStart->lessThanOrEqualTo(Carbon::now($timezone))) {
+            return ['code' => 'past_slot'];
+        }
+
+        $balances = $this->lockRescheduleBalances((int) $booking->user_id);
+        if ($newStart->equalTo($oldStart)) {
+            return [
+                'unchanged' => true,
+                'old_start' => $oldStart,
+                'old_end' => $oldEnd,
+                'new_start' => $newStart,
+                'new_end' => $oldEnd->copy()->setDate(
+                    (int) $newStart->format('Y'),
+                    (int) $newStart->format('m'),
+                    (int) $newStart->format('d'),
+                ),
+                'new_price' => $amountPaid,
+                'new_amount' => (float) $booking->amount,
+                'extra' => 0,
+                'refund_given' => 0,
+                'refund_reserved' => 0,
+                'given_balance' => $balances['given'],
+                'reserved_balance' => $balances['reserved'],
+                'windows' => [],
+            ];
+        }
+
+        $stepMinutes = BookingHours::stepMinutes();
+        if ((int) $newStart->format('i') % $stepMinutes !== 0) {
+            return ['code' => 'invalid_slot'];
+        }
+
+        if ($booking->court_block_id !== null) {
+            return ['code' => 'booking_not_reschedulable'];
+        }
+
+        $durationSeconds = $oldEnd->getTimestamp() - $oldStart->getTimestamp();
+        if ($durationSeconds <= 0) {
+            return ['code' => 'invalid_booking_duration'];
+        }
+        $newEnd = $newStart->copy()->addSeconds($durationSeconds);
+
+        $court = Court::query()->whereKey($booking->court_id)->lockForUpdate()->firstOrFail();
+        $slots = $booking->slots()
+            ->where('is_active', true)
+            ->orderBy('date')
+            ->orderBy('start_time')
+            ->lockForUpdate()
+            ->get();
+
+        $windows = [];
+        if ($slots->isNotEmpty()) {
+            foreach ($slots as $slot) {
+                $slotDate = (string) $slot->getRawOriginal('date');
+                $slotStart = Carbon::parse($slotDate . ' ' . $slot->start_time, $timezone);
+                $slotEnd = Carbon::parse($slotDate . ' ' . $slot->end_time, $timezone);
+                if ($slotEnd->lessThanOrEqualTo($slotStart)) {
+                    $slotEnd->addDay();
+                }
+
+                $startOffset = $slotStart->getTimestamp() - $oldStart->getTimestamp();
+                $endOffset = $slotEnd->getTimestamp() - $oldStart->getTimestamp();
+                if ($startOffset < 0 || $endOffset <= $startOffset || $endOffset > $durationSeconds) {
+                    return ['code' => 'invalid_booking_slots'];
+                }
+
+                $windows[] = [
+                    'slot' => $slot,
+                    'start' => $newStart->copy()->addSeconds($startOffset),
+                    'end' => $newStart->copy()->addSeconds($endOffset),
+                    'price' => 0.0,
+                ];
+            }
+        } else {
+            $stepSeconds = $stepMinutes * 60;
+            for ($offset = 0; $offset < $durationSeconds; $offset += $stepSeconds) {
+                $windowDuration = min($stepSeconds, $durationSeconds - $offset);
+                $windows[] = [
+                    'slot' => null,
+                    'start' => $newStart->copy()->addSeconds($offset),
+                    'end' => $newStart->copy()->addSeconds($offset + $windowDuration),
+                    'price' => 0.0,
+                ];
+            }
+        }
+
+        foreach ($windows as $window) {
+            $conflict = app(CourtConflictService::class)->findConflict(
+                (int) $court->id,
+                $window['start']->toDateString(),
+                $window['start']->format('H:i:s'),
+                $window['end']->format('H:i:s'),
+                (int) $booking->id,
+            );
+            if ($conflict !== null) {
+                return ['code' => 'conflict'];
+            }
+        }
+
+        $membership = Membership::with('plan')
+            ->where('user_id', $booking->user_id)
+            ->where('status', 'active')
+            ->where('expiry_date', '>=', today()->toDateString())
+            ->orderByDesc('expiry_date')
+            ->first();
+        $discountPercent = (float) ($membership?->plan?->discount_percent ?? 0);
+        $settings = BusinessSetting::current();
+        $courtAmount = 0.0;
+
+        foreach ($windows as $index => $window) {
+            $price = $this->bookingSlotAmount($court, $settings, $stepMinutes, $discountPercent, $window['start']);
+            $windows[$index]['price'] = $price;
+            $courtAmount += $price;
+        }
+
+        $equipmentAmount = $booking->equipment()->get()
+            ->sum(fn ($line) => (float) $line->price_each * (int) $line->quantity);
+        $newAmount = round($courtAmount + $equipmentAmount, 2);
+        $newPrice = (int) round($newAmount);
+        $extra = max(0, $newPrice - $amountPaid);
+        $refund = max(0, $amountPaid - $newPrice);
+        $refundGiven = min($refund, (int) $booking->given_used);
+        $refundReserved = $refund - $refundGiven;
+
+        if ($extra > $balances['given'] + $balances['reserved']) {
+            return ['code' => 'insufficient_credit'];
+        }
+
+        return [
+            'unchanged' => false,
+            'old_start' => $oldStart,
+            'old_end' => $oldEnd,
+            'new_start' => $newStart,
+            'new_end' => $newEnd,
+            'new_amount' => $newAmount,
+            'new_price' => $newPrice,
+            'amount_paid' => $amountPaid,
+            'extra' => $extra,
+            'refund_given' => $refundGiven,
+            'refund_reserved' => $refundReserved,
+            'given_balance' => $balances['given'],
+            'reserved_balance' => $balances['reserved'],
+            'windows' => $windows,
+        ];
+    }
+
+    private function lockRescheduleBalances(int $userId): array
+    {
+        \App\Models\User::query()->whereKey($userId)->lockForUpdate()->firstOrFail();
+        $wallet = CreditWallet::query()->where('user_id', $userId)->lockForUpdate()->first();
+
+        return [
+            'given' => (int) ($wallet?->given_balance ?? 0),
+            'reserved' => (int) ($wallet?->reserved_balance ?? 0),
+        ];
+    }
+
+    private function bookingSlotAmount(
+        Court $court,
+        BusinessSetting $settings,
+        int $stepMinutes,
+        float $discountPercent,
+        Carbon $start,
+    ): float {
+        // Apply peak pricing per slot before membership discounting, matching checkout.
+        $event = app(\App\Services\OpenPlayAvailability::class)->eventForSlot(
+            (int) $court->id,
+            $start->toDateString(),
+            $start->format('H:i:s'),
+            $start->copy()->addMinutes($stepMinutes)->format('H:i:s'),
+        );
+
+        return $event
+            ? (float) $event->price_per_player
+            : round(
+                $settings->applyPeakAdjustment($court->hourly_rate, $start->hour)
+                    * ($stepMinutes / 60)
+                    * (1 - $discountPercent / 100),
+                2,
+            );
     }
 
     /**
@@ -554,21 +962,14 @@ class User_UserController extends Controller
             ->first();
         $discountPercent = $activeMembership?->plan?->discount_percent ?? 0;
 
-        // Peak surcharge is applied to the base hourly rate per hour slot
-        // first (see BusinessSetting::applyPeakAdjustment()'s docblock —
-        // a booking spanning the peak boundary has mixed rates across its
-        // own hours), then the membership discount is applied on top of
-        // that already-adjusted rate.
         $settings = BusinessSetting::current();
-        $slotAmountFor = function (Carbon $start) use ($court, $settings, $stepMinutes, $discountPercent) {
-            $event = app(\App\Services\OpenPlayAvailability::class)->eventForSlot(
-                (int) $court->id, $start->toDateString(), $start->format('H:i:s'), $start->copy()->addMinutes($stepMinutes)->format('H:i:s')
-            );
-            return $event ? (float) $event->price_per_player : round(
-                $settings->applyPeakAdjustment($court->hourly_rate, $start->hour)
-                    * ($stepMinutes / 60) * (1 - $discountPercent / 100), 2
-            );
-        };
+        $slotAmountFor = fn (Carbon $start) => $this->bookingSlotAmount(
+            $court,
+            $settings,
+            $stepMinutes,
+            (float) $discountPercent,
+            $start,
+        );
         $slotBaseAmountFor = function (Carbon $start) use ($court, $settings, $stepMinutes) {
             return round(
                 $settings->applyPeakAdjustment($court->hourly_rate, $start->hour)
