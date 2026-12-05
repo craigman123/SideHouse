@@ -11,6 +11,7 @@
     if (!root || !listView || !calendarView || !grid) return;
 
     let bookings = [];
+    let busyRanges = [];
     let calendarRequestSequence = 0;
     let calendarRequestController = null;
     const viewButtons = root.querySelectorAll('[data-bookings-view]');
@@ -34,6 +35,7 @@
     const detailsQrPlaceholder = document.getElementById('bookingDetailsQrPlaceholder');
     const detailsActions = document.getElementById('bookingDetailsActions');
     const calendarMoveHint = document.getElementById('myBookingsCalendarMoveHint');
+    const moveLegend = document.getElementById('myBookingsMoveLegend');
     const actionModal = document.getElementById('bookingActionModal');
     const actionDialog = actionModal?.querySelector('.booking-action-modal');
     const actionModalTitle = document.getElementById('bookingActionModalTitle');
@@ -53,6 +55,7 @@
     let actionModalState = null;
     let modalOpener = null;
     let bookingDrag = null;
+    let pendingDropState = null;
     let dragDropPending = false;
     let suppressedDragClickId = null;
     let suppressedDragClickTimer = null;
@@ -245,6 +248,19 @@
         const [year, month] = monthInput.value.split('-').map(Number);
         return { start: new Date(year, month - 1, 1), count: new Date(year, month, 0).getDate(), label: 'month' };
     };
+    const visibleRangeKey = () => {
+        const range = visibleRange();
+        return `${toDateValue(range.start)}:${toDateValue(addDays(range.start, range.count - 1))}`;
+    };
+    const busySegmentForDate = (busyRange, date) => {
+        const startDate = String(busyRange.start || '').slice(0, 10);
+        const endDate = String(busyRange.end || '').slice(0, 10);
+        if (!startDate || !endDate || date < startDate || date > endDate) return null;
+        const start = startDate < date ? 0 : toMinutes(String(busyRange.start).slice(11, 16));
+        let end = endDate > date ? 1440 : toMinutes(String(busyRange.end).slice(11, 16));
+        if (end <= start) return null;
+        return { range: busyRange, start, end };
+    };
 
     const currentDate = today || toDateValue(new Date());
     monthInput.value = currentDate.slice(0, 7);
@@ -315,11 +331,25 @@
         }
     };
 
-    const setMoveHint = (message, isError = false) => {
+    const setMoveHint = (message, isError = false, isLoading = false) => {
         if (!calendarMoveHint) return;
         calendarMoveHint.textContent = message;
         calendarMoveHint.hidden = !message;
         calendarMoveHint.classList.toggle('is-error', Boolean(message && isError));
+        calendarMoveHint.classList.toggle('is-loading', Boolean(message && isLoading));
+    };
+
+    const shakeBooking = (bookingId) => {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const id = String(bookingId);
+        const bar = Array.from(grid.querySelectorAll('.court-month-bar[data-booking-id]'))
+            .find((item) => item.dataset.bookingId === id);
+        if (!bar) return;
+        bar.classList.remove('is-move-shake');
+        void bar.offsetWidth;
+        bar.classList.add('is-move-shake');
+        bar.addEventListener('animationend', () => bar.classList.remove('is-move-shake'), { once: true });
+        window.setTimeout(() => bar.classList.remove('is-move-shake'), 360);
     };
 
     const rollbackMove = (bookingId, { shake = false } = {}) => {
@@ -333,17 +363,7 @@
         if (String(moveBooking?.id) === id) moveBooking = null;
         renderCalendar();
 
-        if (shake && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            const bar = Array.from(grid.querySelectorAll('.court-month-bar[data-booking-id]'))
-                .find((item) => item.dataset.bookingId === id);
-            if (bar) {
-                bar.classList.remove('is-move-shake');
-                void bar.offsetWidth;
-                bar.classList.add('is-move-shake');
-                bar.addEventListener('animationend', () => bar.classList.remove('is-move-shake'), { once: true });
-                window.setTimeout(() => bar.classList.remove('is-move-shake'), 360);
-            }
-        }
+        if (shake) shakeBooking(id);
     };
 
     const showActionModal = (state) => {
@@ -528,11 +548,26 @@
             };
         });
         const displayedBookings = calendarBookings.filter((booking) => dateValues.includes(booking.date));
+        const calendarBusyRanges = dates.flatMap((date) => {
+            const dateValue = toDateValue(date);
+            return busyRanges.map((range) => {
+                const segment = busySegmentForDate(range, dateValue);
+                return segment ? { ...segment, date: dateValue } : null;
+            }).filter(Boolean);
+        });
         const summary = document.getElementById('myBookingsCalendarSummary');
         const heading = document.getElementById('myBookingsCalendarHeading');
         const isWeek = range.label === 'week';
-        const startHour = Math.min(6, ...calendarBookings.map((booking) => Math.floor(toMinutes(booking.start) / 60)));
-        const endHour = Math.max(24, ...calendarBookings.map((booking) => Math.ceil((toMinutes(booking.end) || 1440) / 60)));
+        const startHour = Math.min(
+            6,
+            ...calendarBookings.map((booking) => Math.floor(toMinutes(booking.start) / 60)),
+            ...calendarBusyRanges.map((item) => Math.floor(item.start / 60))
+        );
+        const endHour = Math.max(
+            24,
+            ...calendarBookings.map((booking) => Math.ceil((toMinutes(booking.end) || 1440) / 60)),
+            ...calendarBusyRanges.map((item) => Math.ceil(item.end / 60))
+        );
         const rowHeight = 64;
         const timeColumnWidth = isWeek ? 42 : 64;
         const dateColumnWidth = 90;
@@ -585,6 +620,17 @@
 
         dates.forEach((date) => {
             const dateValue = toDateValue(date);
+            const dateBusy = calendarBusyRanges
+                .filter((item) => item.date === dateValue)
+                .sort((a, b) => a.start - b.start || String(a.range.court).localeCompare(String(b.range.court)));
+            const busyLaneEnds = [];
+            dateBusy.forEach((item) => {
+                let lane = busyLaneEnds.findIndex((end) => end <= item.start);
+                if (lane < 0) lane = busyLaneEnds.length;
+                item.lane = lane;
+                busyLaneEnds[lane] = item.end;
+            });
+            dateBusy.forEach((item) => { item.laneCount = Math.max(1, busyLaneEnds.length); });
             const dateBookings = displayedBookings
                 .filter((booking) => booking.date === dateValue)
                 .map((booking) => {
@@ -620,6 +666,26 @@
                 column.append(cell);
             });
 
+            const busyTypes = {
+                booked: ['busy-booked', 'Booked'],
+                walk_in: ['busy-walk-in', 'Walk-in'],
+                open_play: ['busy-open-play', 'Open play'],
+                blocked: ['busy-unavailable', 'Unavailable'],
+                closed: ['busy-unavailable', 'Unavailable'],
+                maintenance: ['busy-unavailable', 'Unavailable'],
+            };
+            dateBusy.forEach(({ range, start, end, lane, laneCount }) => {
+                const config = busyTypes[range.type] || busyTypes.blocked;
+                const top = ((start - (startHour * 60)) / 60) * rowHeight;
+                const bottom = Math.min(chartHeight, ((end - (startHour * 60)) / 60) * rowHeight);
+                if (top < 0 || top >= chartHeight || bottom <= top) return;
+                const busyBar = make('div', `court-month-busy-bar ${config[0]}`, config[1]);
+                busyBar.setAttribute('aria-hidden', 'true');
+                busyBar.dataset.court = String(range.court || '');
+                busyBar.style.cssText = `position:absolute;top:${top}px;left:calc(${lane * 100 / laneCount}% + 2px);width:calc(${100 / laneCount}% - 4px);height:${Math.max(16, bottom - top)}px;`;
+                column.append(busyBar);
+            });
+
             dateBookings.forEach(({ booking, start, end, lane, laneCount, isStacked }) => {
                 const top = ((start - (startHour * 60)) / 60) * rowHeight;
                 const bottom = Math.min(chartHeight, ((end - (startHour * 60)) / 60) * rowHeight);
@@ -644,7 +710,8 @@
                     && !moveLocks.has(String(booking.id))
                     && !moveBooking
                     && !interactionBusy
-                    && !dragDropPending;
+                    && !dragDropPending
+                    && grid.getAttribute('aria-busy') !== 'true';
                 if (canDrag) {
                     bar.classList.add('is-draggable');
                     if (pointerDraggingSupported) {
@@ -682,6 +749,10 @@
             body.append(column);
         });
         grid.append(body);
+        if (bookingDrag?.started) {
+            if (bookingDrag.moveOptionsStatus === 'error') clearMoveOptionOverlays();
+            else applyMoveOptionOverlays(bookingDrag);
+        }
     };
 
     const clearDragHighlights = () => {
@@ -704,6 +775,64 @@
         clearDragHighlights();
         state.target = null;
         if (state.ghost) state.ghost.hidden = true;
+    };
+
+    const clearMoveOptionOverlays = () => {
+        grid.classList.remove('has-move-options', 'is-loading-move-options');
+        grid.dataset.moveOptionsBusy = 'false';
+        grid.querySelectorAll('.is-move-option-dimmed, .is-move-option-allowed, .is-move-option-extra')
+            .forEach((cell) => cell.classList.remove(
+                'is-move-option-dimmed',
+                'is-move-option-allowed',
+                'is-move-option-extra'
+            ));
+        if (moveLegend) moveLegend.hidden = true;
+    };
+
+    const getMoveOption = (state, date, startTime) => state.moveOptions?.find((option) =>
+        String(option.date).slice(0, 10) === date
+        && String(option.start_time).slice(0, 5) === String(startTime).slice(0, 5)
+    ) || null;
+
+    const applyMoveOptionOverlays = (state) => {
+        if (state.moveOptionsStatus === 'error') {
+            clearMoveOptionOverlays();
+            return;
+        }
+        grid.classList.add('has-move-options');
+        grid.querySelectorAll('.is-move-option-dimmed, .is-move-option-allowed, .is-move-option-extra')
+            .forEach((cell) => {
+                cell.classList.remove('is-move-option-allowed', 'is-move-option-extra');
+                cell.classList.add('is-move-option-dimmed');
+            });
+        if (moveLegend) moveLegend.hidden = false;
+        if (state.moveOptionsStatus === 'loading') {
+            grid.classList.add('is-loading-move-options');
+            grid.dataset.moveOptionsBusy = 'true';
+            return;
+        }
+        grid.classList.remove('is-loading-move-options');
+        grid.dataset.moveOptionsBusy = 'false';
+        if (state.moveOptionsStatus !== 'loaded') return;
+
+        const isMonthView = !monthInput.hidden;
+        const cells = Array.from(grid.querySelectorAll('.court-month-hour-cell[data-slot-date][data-slot-time]'));
+        state.moveOptions.forEach((option) => {
+            const date = String(option.date).slice(0, 10);
+            const startTime = String(option.start_time).slice(0, 5);
+            if (isMonthView && startTime !== String(state.booking.start).slice(0, 5)) return;
+            if (!isMonthView && toMinutes(startTime) % 60 !== 0) return;
+            const start = toMinutes(startTime);
+            const end = start + state.durationMinutes;
+            const startDate = parseDate(date).getTime();
+            cells.forEach((cell) => {
+                const dayOffset = Math.round((parseDate(cell.dataset.slotDate).getTime() - startDate) / 86400000);
+                const cellStart = (dayOffset * 1440) + toMinutes(cell.dataset.slotTime);
+                if (cellStart >= end || cellStart + 60 <= start) return;
+                cell.classList.remove('is-move-option-dimmed');
+                cell.classList.add(option.needs_extra ? 'is-move-option-extra' : 'is-move-option-allowed');
+            });
+        });
     };
 
     const updateDragTarget = (state, point) => {
@@ -754,7 +883,12 @@
             const targetEnd = targetStart + duration * 60000;
             return targetStart < otherEnd && targetEnd > otherStart;
         });
-        const isInvalid = isPast || isConflict;
+        const optionRangeMatches = state.moveOptionsRangeKey === visibleRangeKey();
+        const optionsLoaded = state.moveOptionsStatus === 'loaded' && optionRangeMatches;
+        const moveOption = optionsLoaded ? getMoveOption(state, date, startTime) : null;
+        const isInvalid = isPast || isConflict
+            || (optionsLoaded && !moveOption)
+            || state.moveOptionsStatus === 'error';
 
         clearDragHighlights();
         Array.from(grid.querySelectorAll('.court-month-hour-cell[data-slot-date][data-slot-time]'))
@@ -765,10 +899,18 @@
             })
             .forEach((slot) => slot.classList.add(isInvalid ? 'is-drag-target-invalid' : 'is-drag-target'));
 
-        state.target = { date, start_time: startTime, isPast, isConflict };
+        state.target = {
+            date,
+            start_time: startTime,
+            isPast,
+            isConflict,
+            isAllowed: Boolean(moveOption),
+            needsExtra: Boolean(moveOption?.needs_extra),
+        };
         state.ghost.hidden = false;
         state.ghost.classList.toggle('is-invalid', isInvalid);
         state.ghost.classList.toggle('is-conflict', isInvalid);
+        state.ghost.classList.toggle('is-extra', Boolean(moveOption?.needs_extra));
         const rect = cell.getBoundingClientRect();
         const ghostHeight = Math.max(18, rect.height * duration / 60);
         const topOffset = ((targetStartMinutes - toMinutes(cell.dataset.slotTime)) / 60) * rect.height;
@@ -834,6 +976,7 @@
         calendarView.classList.add('is-dragging');
         document.body.classList.add('booking-calendar-dragging');
         setMoveHint('');
+        void loadMoveOptionsForDrag(state);
         updateDragClone(state, state.pointerX, state.pointerY);
         updateDragTarget(state, dragHitPoint(state));
     };
@@ -845,6 +988,7 @@
             || event.pointerType === 'touch'
             || interactionBusy
             || dragDropPending
+            || grid.getAttribute('aria-busy') === 'true'
             || (actionModal && !actionModal.hidden)
             || moveLocks.has(String(booking.id))
             || !isUpcomingCalendarBooking(booking)) return;
@@ -877,6 +1021,12 @@
             ghost: null,
             clone: null,
             animationFrame: 0,
+            moveOptions: [],
+            moveOptionsStatus: 'idle',
+            moveOptionsRangeKey: '',
+            moveOptionsController: null,
+            moveOptionsPromise: null,
+            moveOptionsSequence: 0,
         };
         try {
             bar.setPointerCapture(event.pointerId);
@@ -889,6 +1039,7 @@
         if (!touchDraggingSupported
             || interactionBusy
             || dragDropPending
+            || grid.getAttribute('aria-busy') === 'true'
             || (actionModal && !actionModal.hidden)
             || moveLocks.has(String(booking.id))
             || !isUpcomingCalendarBooking(booking)
@@ -925,6 +1076,12 @@
             clone: null,
             animationFrame: 0,
             longPressTimer: null,
+            moveOptions: [],
+            moveOptionsStatus: 'idle',
+            moveOptionsRangeKey: '',
+            moveOptionsController: null,
+            moveOptionsPromise: null,
+            moveOptionsSequence: 0,
         };
         bookingDrag = state;
         state.longPressTimer = window.setTimeout(() => {
@@ -1000,15 +1157,101 @@
         targetGhost.remove();
     };
 
+    const snapBackDragClone = async (state) => {
+        const clone = state.clone;
+        const id = String(state.booking.id);
+        const source = state.bar?.isConnected
+            ? state.bar
+            : Array.from(grid.querySelectorAll('.court-month-bar[data-booking-id]'))
+                .find((bar) => bar.dataset.bookingId === id);
+        const targetGhost = state.ghost;
+        if (!clone || !source || state.reducedMotion) {
+            clone?.remove();
+            targetGhost?.remove();
+            return;
+        }
+
+        const rect = source.getBoundingClientRect();
+        clone.classList.add('is-settling');
+        clone.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0) rotate(0deg) scale(1)`;
+        targetGhost?.remove();
+        await new Promise((resolve) => window.setTimeout(resolve, 150));
+        clone.remove();
+    };
+
+    const rejectDragDrop = async (state, { knownInvalid = true } = {}) => {
+        if (pendingDropState === state) pendingDropState = null;
+        state.moveOptionsController?.abort();
+        state.moveOptionsSequence += 1;
+        clearMoveOptionOverlays();
+        setInteractionBusy(true, 'Returning booking…');
+        if (knownInvalid) setMoveHint("Can't move here", true);
+        else setMoveHint('');
+        await snapBackDragClone(state);
+        shakeBooking(state.booking.id);
+        setInteractionBusy(false);
+        dragDropPending = false;
+        if (!knownInvalid) {
+            showToast('Could not check available move times. Please try again.', 'error');
+        }
+    };
+
+    const cancelPendingDrop = () => {
+        const state = pendingDropState;
+        if (!state) return;
+        pendingDropState = null;
+        state.moveOptionsController?.abort();
+        state.moveOptionsSequence += 1;
+        dragDropPending = false;
+        clearMoveOptionOverlays();
+        setInteractionBusy(false);
+        setMoveHint('');
+        void snapBackDragClone(state);
+    };
+
     const beginMoveAfterDrag = async (state, target) => {
         const bookingId = String(state.booking.id);
         if (moveLocks.has(bookingId) || interactionBusy) {
+            state.moveOptionsController?.abort();
+            state.moveOptionsSequence += 1;
+            clearMoveOptionOverlays();
             clearDragVisuals(state);
             return;
         }
+        pendingDropState = state;
+        dragDropPending = true;
+        clearMoveOptionOverlays();
+        setInteractionBusy(true, 'Checking available times…');
+
+        while (pendingDropState === state) {
+            if (state.moveOptionsRangeKey !== visibleRangeKey() || state.moveOptionsStatus === 'idle') {
+                void loadMoveOptionsForDrag(state, true);
+            }
+            await (state.moveOptionsPromise || Promise.resolve());
+            if (pendingDropState !== state) return;
+            if (state.moveOptionsRangeKey === visibleRangeKey()) break;
+        }
+        if (pendingDropState !== state) return;
+        const option = state.moveOptionsStatus === 'loaded'
+            ? getMoveOption(state, target.date, target.start_time)
+            : null;
+        if (state.moveOptionsStatus !== 'loaded') {
+            await rejectDragDrop(state, { knownInvalid: false });
+            return;
+        }
+        if (target.isPast || target.isConflict || !option) {
+            await rejectDragDrop(state);
+            return;
+        }
+
+        clearMoveOptionOverlays();
+        setMoveHint('');
+        pendingDropState = null;
+        setInteractionBusy(false);
         const confirmed = bookings.find((booking) => String(booking.id) === bookingId);
         if (!confirmed) {
             clearDragVisuals(state);
+            dragDropPending = false;
             return;
         }
         moveLocks.set(bookingId, {
@@ -1039,12 +1282,23 @@
             clearDragVisuals(state);
             return;
         }
-        if (!target || interactionBusy || dragDropPending) {
+        if (interactionBusy || dragDropPending) {
+            state.moveOptionsController?.abort();
+            state.moveOptionsSequence += 1;
+            clearMoveOptionOverlays();
             clearDragVisuals(state);
+            return;
+        }
+        if (!target) {
+            void rejectDragDrop(state);
             return;
         }
         const originalStart = String(state.booking.start).slice(0, 5);
         if (target.date === state.booking.date && target.start_time === originalStart) {
+            state.moveOptionsController?.abort();
+            state.moveOptionsSequence += 1;
+            clearMoveOptionOverlays();
+            setMoveHint('');
             clearDragVisuals(state);
             return;
         }
@@ -1095,8 +1349,12 @@
         const state = bookingDrag;
         if (!state) return;
         if (state.longPressTimer) window.clearTimeout(state.longPressTimer);
+        state.moveOptionsController?.abort();
+        state.moveOptionsSequence += 1;
         bookingDrag = null;
+        clearMoveOptionOverlays();
         clearDragVisuals(state);
+        setMoveHint('');
         if (state.started) markDragClickHandled(state.booking.id);
     };
 
@@ -1113,6 +1371,79 @@
         document.addEventListener('touchcancel', cancelBookingDrag);
     }
 
+    const loadMoveOptionsForDrag = (state, force = false) => {
+        const range = visibleRange();
+        const start = toDateValue(range.start);
+        const end = toDateValue(addDays(range.start, range.count - 1));
+        const rangeKey = `${start}:${end}`;
+        if (!force && state.moveOptionsRangeKey === rangeKey) {
+            return state.moveOptionsPromise || Promise.resolve();
+        }
+
+        state.moveOptionsController?.abort();
+        const controller = new AbortController();
+        const sequence = ++state.moveOptionsSequence;
+        state.moveOptionsController = controller;
+        state.moveOptionsRangeKey = rangeKey;
+        state.moveOptionsStatus = 'loading';
+        state.moveOptions = [];
+        setMoveHint('Checking available move times…', false, true);
+        applyMoveOptionOverlays(state);
+
+        const promise = (async () => {
+            try {
+                const template = calendarView.dataset.moveOptionsUrl || 'my-bookings/:id/move-options';
+                const url = new URL(
+                    template.replace(':id', encodeURIComponent(String(state.booking.id))),
+                    window.location.href
+                );
+                url.searchParams.set('start', start);
+                url.searchParams.set('end', end);
+                const response = await fetch(url.toString(), {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json' },
+                    signal: controller.signal,
+                });
+                let payload;
+                try {
+                    payload = await response.json();
+                } catch {
+                    throw new Error('Move options response was not valid JSON.');
+                }
+                if (!response.ok || !Array.isArray(payload.options)) {
+                    throw new Error('Move options request failed.');
+                }
+                if (state.moveOptionsSequence !== sequence || state.moveOptionsRangeKey !== rangeKey) return;
+
+                state.moveOptions = payload.options.filter((option) =>
+                    option && typeof option.date === 'string'
+                    && typeof option.start_time === 'string'
+                    && typeof option.needs_extra === 'boolean'
+                );
+                state.moveOptionsStatus = 'loaded';
+                state.moveOptionsController = null;
+                if (bookingDrag === state && state.started) {
+                    setMoveHint('');
+                    applyMoveOptionOverlays(state);
+                    updateDragTarget(state, dragHitPoint(state));
+                }
+            } catch (error) {
+                if (error.name === 'AbortError' || state.moveOptionsSequence !== sequence) return;
+                state.moveOptions = [];
+                state.moveOptionsStatus = 'error';
+                state.moveOptionsController = null;
+                clearMoveOptionOverlays();
+                if (bookingDrag === state) {
+                    setMoveHint('Could not check available move times.', true);
+                    if (state.started) updateDragTarget(state, dragHitPoint(state));
+                }
+            }
+        })();
+        state.moveOptionsPromise = promise;
+        return promise;
+    };
+
     const loadCalendarRange = async () => {
         const range = visibleRange();
         const start = toDateValue(range.start);
@@ -1126,37 +1457,72 @@
         setMoveHint('');
         summary.textContent = 'Loading bookings...';
         grid.setAttribute('aria-busy', 'true');
+        if (bookingDrag?.started && bookingDrag.moveOptionsRangeKey !== `${start}:${end}`) {
+            void loadMoveOptionsForDrag(bookingDrag, true);
+        }
 
         try {
-            const url = new URL('my-bookings/calendar-feed', window.location.href);
-            url.searchParams.set('start', start);
-            url.searchParams.set('end', end);
-            const response = await fetch(url.toString(), {
-                method: 'GET',
-                credentials: 'same-origin',
-                headers: { Accept: 'application/json' },
-                signal: controller.signal,
+            const bookingsUrl = new URL('my-bookings/calendar-feed', window.location.href);
+            const busyUrl = new URL(calendarView.dataset.busyFeedUrl || 'my-bookings/busy-feed', window.location.href);
+            [bookingsUrl, busyUrl].forEach((url) => {
+                url.searchParams.set('start', start);
+                url.searchParams.set('end', end);
             });
+            const [bookingsResponse, busyResponse] = await Promise.all([
+                fetch(bookingsUrl.toString(), {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json' },
+                    signal: controller.signal,
+                }),
+                fetch(busyUrl.toString(), {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json' },
+                    signal: controller.signal,
+                }),
+            ]);
             let payload;
+            let busyPayload;
             try {
-                payload = await response.json();
+                [payload, busyPayload] = await Promise.all([
+                    bookingsResponse.json(),
+                    busyResponse.json(),
+                ]);
             } catch {
-                throw new Error('Calendar feed response was not valid JSON.');
+                throw new Error('Calendar response was not valid JSON.');
             }
-            if (!response.ok || !Array.isArray(payload.bookings)) {
+            if (!bookingsResponse.ok || !Array.isArray(payload.bookings)
+                || !busyResponse.ok || !Array.isArray(busyPayload.busy_ranges)) {
                 throw new Error('Calendar feed request failed.');
             }
             if (requestSequence !== calendarRequestSequence) return;
 
             bookings = payload.bookings;
+            busyRanges = busyPayload.busy_ranges;
             grid.setAttribute('aria-busy', 'false');
             renderCalendar();
+            if (bookingDrag?.started) {
+                updateDragTarget(bookingDrag, dragHitPoint(bookingDrag));
+                if (bookingDrag.moveOptionsRangeKey !== `${start}:${end}`) {
+                    void loadMoveOptionsForDrag(bookingDrag, true);
+                }
+            }
         } catch (error) {
             if (error.name === 'AbortError' || requestSequence !== calendarRequestSequence) return;
+            controller.abort();
             bookings = [];
+            busyRanges = [];
             grid.replaceChildren();
             grid.setAttribute('aria-busy', 'false');
+            clearMoveOptionOverlays();
             summary.textContent = 'Could not load bookings. Please try again.';
+            if (bookingDrag?.started) {
+                bookingDrag.moveOptionsController?.abort();
+                bookingDrag.moveOptionsSequence += 1;
+                bookingDrag.moveOptionsStatus = 'error';
+                setMoveHint('Could not load calendar availability.', true);
+            }
         } finally {
             if (requestSequence === calendarRequestSequence) calendarRequestController = null;
         }
@@ -1449,6 +1815,11 @@
         if (bookingDrag) {
             event.preventDefault();
             cancelBookingDrag();
+            return;
+        }
+        if (pendingDropState) {
+            event.preventDefault();
+            cancelPendingDrop();
             return;
         }
         if (actionModal && !actionModal.hidden) {

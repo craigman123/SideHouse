@@ -160,7 +160,15 @@
         @endif
         </section>
 
-        <section id="myBookingCalendarView" class="my-bookings-calendar-view" aria-label="Booking calendar" data-calendar-today="{{ now('Asia/Manila')->toDateString() }}" hidden>
+        <section
+            id="myBookingCalendarView"
+            class="my-bookings-calendar-view"
+            aria-label="Booking calendar"
+            data-calendar-today="{{ now('Asia/Manila')->toDateString() }}"
+            data-busy-feed-url="{{ route('user.bookings.busy-feed') }}"
+            data-move-options-url="{{ route('user.bookings.move-options', ':id') }}"
+            hidden
+        >
             <div class="admin-bookings-page my-bookings-calendar">
                 <div class="panel court-board-panel">
                     <div class="court-board-toolbar">
@@ -179,6 +187,16 @@
                     </div>
                     <div id="myBookingsCalendarSummary" class="court-board-summary" aria-live="polite"></div>
                     <p id="myBookingsCalendarMoveHint" class="booking-action-hint my-bookings-calendar-move-hint" role="status" aria-live="polite" hidden></p>
+                    <div class="my-bookings-calendar-legend" aria-label="Calendar legend">
+                        <span class="my-bookings-calendar-legend-item"><span class="my-bookings-calendar-swatch busy-booked" aria-hidden="true"></span>Booked</span>
+                        <span class="my-bookings-calendar-legend-item"><span class="my-bookings-calendar-swatch busy-walk-in" aria-hidden="true"></span>Walk-in</span>
+                        <span class="my-bookings-calendar-legend-item"><span class="my-bookings-calendar-swatch busy-open-play" aria-hidden="true"></span>Open play</span>
+                        <span class="my-bookings-calendar-legend-item"><span class="my-bookings-calendar-swatch busy-unavailable" aria-hidden="true"></span>Unavailable</span>
+                        <span id="myBookingsMoveLegend" class="my-bookings-calendar-move-legend" hidden>
+                            <span class="my-bookings-calendar-legend-item"><span class="my-bookings-calendar-swatch move-allowed" aria-hidden="true"></span>Allowed</span>
+                            <span class="my-bookings-calendar-legend-item"><span class="my-bookings-calendar-swatch move-extra" aria-hidden="true"></span>Extra credit needed</span>
+                        </span>
+                    </div>
                     <div class="court-month-scroll" id="myBookingsCalendarScroll" tabindex="0" aria-label="Scrollable booking calendar">
                         <div class="court-month-grid" id="myBookingsCalendarGrid" aria-live="polite"></div>
                     </div>

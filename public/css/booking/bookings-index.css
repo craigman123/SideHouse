@@ -96,7 +96,7 @@
 }
 
 .my-bookings-page .my-bookings-calendar .court-month-bar {
-    z-index: 1;
+    z-index: 2;
     box-sizing: border-box;
     padding: var(--s1);
     text-align: left;
@@ -577,6 +577,125 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
     outline-offset: -1px;
 }
 
+.my-bookings-page .court-month-hour-cell.is-move-option-dimmed {
+    background-image: repeating-linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--text-muted) 8%, transparent) 0 3px,
+        transparent 3px 8px
+    );
+}
+
+.my-bookings-page .court-month-hour-cell.is-move-option-allowed {
+    background-image: repeating-linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--brand) 22%, var(--surface)) 0 4px,
+        color-mix(in srgb, var(--brand) 9%, var(--surface)) 4px 9px
+    );
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 72%, transparent);
+}
+
+.my-bookings-page .court-month-hour-cell.is-move-option-extra {
+    background-image: repeating-linear-gradient(
+        45deg,
+        color-mix(in srgb, var(--warning) 24%, var(--surface)) 0 4px,
+        color-mix(in srgb, var(--warning) 9%, var(--surface)) 4px 9px
+    );
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning) 78%, transparent);
+}
+
+.my-bookings-page .my-bookings-calendar-legend {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--s2) var(--s4);
+    margin: var(--s3) 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+}
+
+.my-bookings-page .my-bookings-calendar-legend[hidden],
+.my-bookings-page .my-bookings-calendar-move-legend[hidden] {
+    display: none;
+}
+
+.my-bookings-page .my-bookings-calendar-move-legend {
+    display: contents;
+}
+
+.my-bookings-page .my-bookings-calendar-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s1);
+    white-space: nowrap;
+}
+
+.my-bookings-page .my-bookings-calendar-swatch {
+    display: inline-block;
+    width: 18px;
+    height: 12px;
+    box-sizing: border-box;
+    border: 1px dashed var(--text-muted);
+    border-radius: 2px;
+}
+
+.my-bookings-page .my-bookings-calendar-swatch.busy-booked {
+    background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--text-muted) 26%, var(--surface)) 0 2px, var(--surface) 2px 5px);
+}
+
+.my-bookings-page .my-bookings-calendar-swatch.busy-walk-in {
+    background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--text-muted) 24%, var(--surface)) 0 2px, var(--surface) 2px 5px);
+}
+
+.my-bookings-page .my-bookings-calendar-swatch.busy-open-play {
+    background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--brand) 30%, var(--surface)) 0 2px, var(--surface) 2px 5px);
+}
+
+.my-bookings-page .my-bookings-calendar-swatch.busy-unavailable {
+    background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--danger) 26%, var(--surface)) 0 2px, var(--surface) 2px 5px);
+}
+
+.my-bookings-page .my-bookings-calendar-swatch.move-allowed {
+    background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--brand) 30%, var(--surface)) 0 2px, var(--surface) 2px 5px);
+}
+
+.my-bookings-page .my-bookings-calendar-swatch.move-extra {
+    background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--warning) 34%, var(--surface)) 0 2px, var(--surface) 2px 5px);
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-busy-bar {
+    z-index: 0;
+    box-sizing: border-box;
+    overflow: hidden;
+    padding: 2px;
+    border: 1px dashed var(--text-muted);
+    border-radius: 3px;
+    color: var(--text-muted);
+    font-size: .625rem;
+    font-weight: 600;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+    user-select: none;
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-busy-bar.busy-booked {
+    background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--text-muted) 24%, var(--surface)) 0 3px, var(--surface) 3px 7px);
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-busy-bar.busy-walk-in {
+    background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--text-muted) 22%, var(--surface)) 0 3px, var(--surface) 3px 7px);
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-busy-bar.busy-open-play {
+    border-color: color-mix(in srgb, var(--brand) 68%, var(--text-muted));
+    background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--brand) 27%, var(--surface)) 0 3px, var(--surface) 3px 7px);
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-busy-bar.busy-unavailable {
+    border-color: color-mix(in srgb, var(--danger) 70%, var(--text-muted));
+    background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--danger) 22%, var(--surface)) 0 3px, var(--surface) 3px 7px);
+}
+
 .booking-calendar-drag-ghost {
     position: fixed;
     z-index: 1200;
@@ -598,6 +717,12 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
     border: 2px dashed var(--danger);
     background: transparent;
     color: var(--danger);
+}
+
+.booking-calendar-drag-ghost.is-extra {
+    border-color: var(--warning);
+    background: color-mix(in srgb, var(--warning) 20%, var(--surface));
+    color: var(--text);
 }
 
 .booking-calendar-drag-clone {
@@ -658,6 +783,15 @@ body.booking-calendar-dragging {
 
 .my-bookings-page .my-bookings-calendar-move-hint.is-error {
     color: var(--danger);
+}
+
+.my-bookings-page .my-bookings-calendar-move-hint.is-loading {
+    color: var(--text-muted);
+}
+
+.my-bookings-page .court-week-grid .court-month-busy-bar {
+    padding: 2px 1px;
+    font-size: .5625rem;
 }
 
 .my-bookings-page .booking-action-controls,
