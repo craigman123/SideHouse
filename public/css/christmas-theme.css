@@ -89,8 +89,8 @@
 .christmas-theme .christmas-hanger--parol    { margin-left: calc(var(--christmas-parol-w) / -2); }
 
 /* 10 ornaments, same short ropes as before */
-.christmas-theme .christmas-hanger--ornament-01 { --christmas-hanger-top: 106px; top: var(--christmas-hanger-top); left: 4%; }
-.christmas-theme .christmas-hanger--ornament-02 { --christmas-hanger-top: 110px; top: var(--christmas-hanger-top); left: 23%; }
+.christmas-theme .christmas-hanger--ornament-01 { --christmas-hanger-top: 146px; top: var(--christmas-hanger-top); left: 4%; }
+.christmas-theme .christmas-hanger--ornament-02 { --christmas-hanger-top: 150px; top: var(--christmas-hanger-top); left: 23%; }
 .christmas-theme .christmas-hanger--ornament-03 { --christmas-hanger-top: 166px; top: var(--christmas-hanger-top); left: 31%; }
 .christmas-theme .christmas-hanger--ornament-04 { --christmas-hanger-top: 134px; top: var(--christmas-hanger-top); left: 39%; }
 .christmas-theme .christmas-hanger--ornament-05 { --christmas-hanger-top: 172px; top: var(--christmas-hanger-top); left: 47%; }
@@ -298,4 +298,139 @@
 
 @media (prefers-reduced-motion: reduce) {
     .christmas-theme .christmas-lights i { animation: none; opacity: 1; }
+}
+
+/* ---------- christmas tree + gifts above the footer ---------- */
+
+/* ---------- christmas tree + gifts on the footer edge ---------- */
+
+.christmas-theme .landing-footer {
+    position: relative;
+    overflow: visible;           /* the scene pokes above the footer */
+}
+
+.christmas-theme .christmas-scene {
+    --u: 14px;                   /* scene scale: everything is in em */
+    position: absolute;
+    left: max(16px, calc((100% - 1200px) / 2));
+    bottom: calc(100% - 8px);    /* sits right on the footer's top edge */
+    z-index: 3;
+    display: flex;
+    align-items: flex-end;
+    font-size: var(--u);
+    pointer-events: none;
+}
+
+.christmas-theme .christmas-gift-stack {
+    position: relative;
+    z-index: 2;
+    flex: 0 0 auto;
+    width: 10.4em;
+    height: 11em;
+}
+
+.christmas-theme .christmas-gift {
+    position: absolute;
+    height: auto;
+}
+
+.christmas-theme .christmas-tree {
+    position: relative;
+    flex: 0 0 auto;
+    width: 20em;
+    top: 10px;
+    margin-left: -10.2em;         /* tucks the tree behind the gifts */
+}
+
+.christmas-theme .christmas-tree img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+/* soft glow behind the tree */
+.christmas-theme .christmas-tree-glow {
+    position: absolute;
+    inset: 8% -14% 0;
+    background: radial-gradient(ellipse at 50% 55%, rgba(255, 214, 120, 0.22), transparent 62%);
+    animation: xmas-glow-breathe 4s ease-in-out infinite;
+}
+
+/* glowing star on top */
+.christmas-theme .christmas-tree-star {
+    position: absolute;
+    left: 50%;
+    top: 7%;
+    width: 4.6em;
+    height: 4.6em;
+    margin: -2.3em 0 0 -2.3em;
+    background:
+        radial-gradient(circle, rgba(255, 244, 190, 0.95) 0 10%, rgba(255, 207, 90, 0.6) 26%, rgba(255, 170, 40, 0.18) 48%, transparent 70%);
+    mix-blend-mode: screen;
+    animation: xmas-star-pulse 2.6s ease-in-out infinite;
+}
+
+/* 4-point sparkle through the star */
+.christmas-theme .christmas-tree-star::before,
+.christmas-theme .christmas-tree-star::after {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    content: "";
+    border-radius: 50%;
+    background: linear-gradient(90deg, transparent, rgba(255, 245, 200, 0.95), transparent);
+    transform: translate(-50%, -50%);
+}
+
+.christmas-theme .christmas-tree-star::before { width: 150%; height: 2px; }
+.christmas-theme .christmas-tree-star::after  { width: 2px; height: 150%; background: linear-gradient(180deg, transparent, rgba(255, 245, 200, 0.95), transparent); }
+
+/* glowing bulbs */
+.christmas-theme .christmas-tree-lights {
+    position: absolute;
+    inset: 0;
+}
+
+.christmas-theme .christmas-tree-lights i {
+    --glow: #ff2d3f;
+    position: absolute;
+    width: 0.55em;
+    height: 0.55em;
+    margin: -0.275em 0 0 -0.275em;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff 0 12%, var(--glow) 42%, color-mix(in srgb, var(--glow) 60%, #000) 100%);
+    box-shadow:
+        0 0 4px 1px var(--glow),
+        0 0 12px 3px color-mix(in srgb, var(--glow) 65%, transparent);
+    animation: xmas-bulb 2.4s ease-in-out infinite;
+}
+
+.christmas-theme .christmas-tree-lights i:nth-child(4n + 1) { --glow: #ff2d3f; animation-delay: 0s; }
+.christmas-theme .christmas-tree-lights i:nth-child(4n + 2) { --glow: #ffc940; animation-delay: -0.6s; }
+.christmas-theme .christmas-tree-lights i:nth-child(4n + 3) { --glow: #21d26b; animation-delay: -1.2s; }
+.christmas-theme .christmas-tree-lights i:nth-child(4n)     { --glow: #35a7ff; animation-delay: -1.8s; }
+
+@keyframes xmas-bulb {
+    0%, 100% { opacity: 0.35; transform: scale(0.85); }
+    50%      { opacity: 1;    transform: scale(1.1); }
+}
+
+@keyframes xmas-glow-breathe {
+    0%, 100% { opacity: 0.6; }
+    50%      { opacity: 1; }
+}
+
+@keyframes xmas-star-pulse {
+    0%, 100% { opacity: 0.65; transform: scale(0.9); }
+    50%      { opacity: 1;    transform: scale(1.12); }
+}
+
+@media (max-width: 600px) {
+    .christmas-theme .christmas-scene { --u: 10px; left: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .christmas-theme .christmas-tree-lights i,
+    .christmas-theme .christmas-tree-glow,
+    .christmas-theme .christmas-tree-star { animation: none; opacity: 1; }
 }

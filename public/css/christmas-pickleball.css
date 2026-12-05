@@ -1,0 +1,91 @@
+/* ---------- snowmen playing pickleball (footer, right side) ---------- */
+
+.christmas-theme .christmas-pickleball {
+    position: absolute;
+    right: max(16px, calc((100% - 1200px) / 2));
+    bottom: calc(100% - 4px);       /* same footer-edge line as the tree scene */
+    z-index: 3;
+    width: 340px;
+    pointer-events: none;
+}
+
+.christmas-theme .christmas-pickleball svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+}
+
+.christmas-theme .christmas-pickleball,
+.christmas-theme .christmas-pickleball * {
+    pointer-events: none;
+}
+
+/* snowmen */
+.christmas-pickleball .pb-snow {
+    fill: #fbfdff;
+    stroke: #a5bcce;
+    stroke-width: 1;
+}
+
+.christmas-pickleball .pb-coal   { fill: #2a2f36; }
+.christmas-pickleball .pb-nose   { fill: #ff8a1f; }
+.christmas-pickleball .pb-smile  { fill: none; stroke: #2a2f36; stroke-width: 1.1; stroke-linecap: round; }
+.christmas-pickleball .pb-stick  { fill: none; stroke: #6b4a2b; stroke-width: 2.2; stroke-linecap: round; }
+.christmas-pickleball .pb-arm-stick { stroke: #6b4a2b; stroke-width: 2.6; stroke-linecap: round; }
+.christmas-pickleball .pb-ground-shadow { fill: rgba(0, 0, 0, 0.18); }
+
+/* net */
+.christmas-pickleball .pb-net-post { stroke: #c9d3dc; stroke-width: 2.2; stroke-linecap: round; }
+.christmas-pickleball .pb-net-mesh { fill: rgba(255, 255, 255, 0.12); }
+.christmas-pickleball .pb-net-line { stroke: rgba(255, 255, 255, 0.55); stroke-width: 0.7; }
+.christmas-pickleball .pb-net-top  { fill: #f2f6fa; }
+
+/* ball shadow on the snow */
+.christmas-pickleball .pb-ball-shadow { fill: rgba(0, 0, 0, 0.22); }
+
+/* paddle arm: rests raised, snaps forward on a hit (class toggled by JS) */
+.christmas-pickleball .pb-arm {
+    transform-origin: 0 0;
+    transform: rotate(-32deg);
+    transition: transform 0.14s ease-out;
+}
+
+.christmas-pickleball .pb-arm.is-swinging {
+    transform: rotate(28deg);
+    transition-duration: 0.07s;
+}
+
+/* little idle hop so they look alive between hits */
+.christmas-pickleball .pb-body {
+    animation: pb-bob 1.1s ease-in-out infinite;
+}
+
+.christmas-pickleball .pb-player--right .pb-body {
+    animation-delay: -0.55s;
+}
+
+@keyframes pb-bob {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-2px); }
+}
+
+/* tablet: a bit smaller so it doesn't crowd the tree */
+@media (max-width: 900px) {
+    .christmas-theme .christmas-pickleball {
+        width: 250px;
+        right: 12px;
+    }
+}
+
+/* phone: no room next to the tree, so hide it */
+@media (max-width: 600px) {
+    .christmas-theme .christmas-pickleball {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .christmas-pickleball .pb-body { animation: none; }
+    .christmas-pickleball .pb-arm  { transition: none; }
+}

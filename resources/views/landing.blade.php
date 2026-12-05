@@ -25,6 +25,12 @@
         <link rel="stylesheet" href="{{ asset('css/christmas-theme.css') . '?v=' . filemtime(public_path('css/christmas-theme.css')) }}">
         <script src="{{ asset('js/christmas-theme.js') . '?v=' . filemtime(public_path('js/christmas-theme.js')) }}" defer></script>
     @endif
+    @if ($christmasThemeEnabled)
+        <link rel="stylesheet" href="{{ asset('css/christmas-theme.css') . '?v=' . filemtime(public_path('css/christmas-theme.css')) }}">
+        <link rel="stylesheet" href="{{ asset('css/christmas-pickleball.css') . '?v=' . filemtime(public_path('css/christmas-pickleball.css')) }}">
+        <script src="{{ asset('js/christmas-theme.js') . '?v=' . filemtime(public_path('js/christmas-theme.js')) }}" defer></script>
+        <script src="{{ asset('js/christmas-pickleball.js') . '?v=' . filemtime(public_path('js/christmas-pickleball.js')) }}" defer></script>
+    @endif
     <script src="{{ asset('js/shared/google-button-renderer.js') }}?v={{ filemtime(public_path('js/shared/google-button-renderer.js')) }}"></script>
     <script src="{{ asset('js/guest/google-credit-account.js') }}?v={{ filemtime(public_path('js/guest/google-credit-account.js')) }}"></script>
     <script id="googleIdentityServicesScript" src="https://accounts.google.com/gsi/client" async defer></script>
@@ -625,7 +631,60 @@
             </div>
         </section>
 
-        <footer class="landing-footer" id="findUs">
+        <footer class="landing-footer" id="findUs" @if ($christmasThemeEnabled) data-christmas-snow-panel="footer" @endif>
+            @if ($christmasThemeEnabled)
+            @php
+                // Bulbs in a zigzag triangle over the tree (tune to your tree's shape).
+                $treeLights = [];
+                $rows = 7;
+                for ($r = 0; $r < $rows; $r++) {
+                    $count = 2 + $r;
+                    $y = 18 + $r * 11;
+                    $half = 6 + $r * 6.2;
+                    for ($i = 0; $i < $count; $i++) {
+                        $t = $i / ($count - 1);
+                        $treeLights[] = [
+                            'x' => round(50 - $half + $t * $half * 2, 1),
+                            'y' => round($y + ($i % 2 ? 2.4 : -2.4), 1),
+                        ];
+                    }
+                }
+
+                // Stacked pyramid of gifts: [file, left em, width em, bottom em, z-index]
+                $gifts = [
+                    ['gift_07_red-hearts.png',      0,   3,   0.5,   1],
+                    ['gift_10_santa-sack.png',      3.1, 2.8, 0.5,   2],
+                    ['gift_09_yellow-dots.png',     6.1, 2.4, 0.5,   1],
+                    ['gift_02_green-pink.png',      1.4, 2.4, 2.8, 3],
+                    ['gift_08_blue-stars.png',      4.5, 2.4, 2.8, 3],
+                    ['gift_01_red-stars.png',       3, 2.5, 5, 4],
+                ];
+            @endphp
+
+            <div class="christmas-scene" aria-hidden="true">
+                <div class="christmas-gift-stack">
+                    @foreach ($gifts as [$file, $left, $width, $bottom, $z])
+                        <img class="christmas-gift"
+                            src="{{ asset('images/christmas_assets/optimized/gifts/' . $file) }}"
+                            style="left: {{ $left }}em; width: {{ $width }}em; bottom: {{ $bottom }}em; z-index: {{ $z }};"
+                            alt="" loading="lazy" decoding="async">
+                    @endforeach
+                </div>
+
+                <div class="christmas-tree">
+                    <div class="christmas-tree-glow"></div>
+                    <img src="{{ asset('images/christmas_assets/optimized/tree/tree.png') }}" alt="" loading="lazy" decoding="async">
+                    <div class="christmas-tree-star"></div>
+                    <div class="christmas-tree-lights">
+                        @foreach ($treeLights as $light)
+                            <i style="left: {{ $light['x'] }}%; top: {{ $light['y'] }}%"></i>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
+            @include('partials.christmas-pickleball')
+            @endif
+
         <div class="footer-inner">
 
             <!-- Brand -->
