@@ -308,6 +308,7 @@ class User_UserController extends Controller
         $rangeStart = $range['start'];
         $rangeEnd = $range['end'];
         $timezone = 'Asia/Manila';
+        $userId = (int) auth()->id();
         $courts = Court::query()->orderBy('id')->get(['id', 'name']);
         $busyRanges = [];
 
@@ -342,6 +343,7 @@ class User_UserController extends Controller
         $slotBookings = Booking::query()
             ->whereNotIn('status', ['cancelled', 'expired'])
             ->whereNull('court_block_id')
+            ->where(fn ($query) => $query->whereNull('user_id')->orWhere('user_id', '!=', $userId))
             ->whereHas('slots', fn ($query) => $query
                 ->where('is_active', true)
                 ->whereDate('date', '>=', $slotDateStart)
@@ -369,6 +371,7 @@ class User_UserController extends Controller
         $legacyBookings = Booking::query()
             ->whereNotIn('status', ['cancelled', 'expired'])
             ->whereNull('court_block_id')
+            ->where(fn ($query) => $query->whereNull('user_id')->orWhere('user_id', '!=', $userId))
             ->whereDoesntHave('slots')
             ->whereDate('date', '>=', $slotDateStart)
             ->whereDate('date', '<=', $slotDateEnd)

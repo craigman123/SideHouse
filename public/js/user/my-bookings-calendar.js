@@ -331,12 +331,13 @@
         }
     };
 
-    const setMoveHint = (message, isError = false, isLoading = false) => {
+    const setMoveHint = (message, isError = false, isLoading = false, isWarning = false) => {
         if (!calendarMoveHint) return;
         calendarMoveHint.textContent = message;
         calendarMoveHint.hidden = !message;
         calendarMoveHint.classList.toggle('is-error', Boolean(message && isError));
         calendarMoveHint.classList.toggle('is-loading', Boolean(message && isLoading));
+        calendarMoveHint.classList.toggle('is-warning', Boolean(message && isWarning));
     };
 
     const shakeBooking = (bookingId) => {
@@ -668,11 +669,11 @@
 
             const busyTypes = {
                 booked: ['busy-booked', 'Booked'],
-                walk_in: ['busy-walk-in', 'Walk-in'],
+                walk_in: ['busy-booked', 'Booked'],
                 open_play: ['busy-open-play', 'Open play'],
-                blocked: ['busy-unavailable', 'Unavailable'],
-                closed: ['busy-unavailable', 'Unavailable'],
-                maintenance: ['busy-unavailable', 'Unavailable'],
+                blocked: ['busy-closed', 'Closed'],
+                closed: ['busy-closed', 'Closed'],
+                maintenance: ['busy-closed', 'Closed'],
             };
             dateBusy.forEach(({ range, start, end, lane, laneCount }) => {
                 const config = busyTypes[range.type] || busyTypes.blocked;
@@ -886,9 +887,10 @@
         const optionRangeMatches = state.moveOptionsRangeKey === visibleRangeKey();
         const optionsLoaded = state.moveOptionsStatus === 'loaded' && optionRangeMatches;
         const moveOption = optionsLoaded ? getMoveOption(state, date, startTime) : null;
-        const isInvalid = isPast || isConflict
-            || (optionsLoaded && !moveOption)
-            || state.moveOptionsStatus === 'error';
+        const optionsUnavailable = state.moveOptionsStatus === 'error';
+        const isInvalid = !optionsUnavailable && (
+            isPast || isConflict || (optionsLoaded && !moveOption)
+        );
 
         clearDragHighlights();
         Array.from(grid.querySelectorAll('.court-month-hour-cell[data-slot-date][data-slot-time]'))
@@ -958,6 +960,7 @@
         const rect = state.bar.getBoundingClientRect();
         state.clone = state.bar.cloneNode(true);
         state.clone.classList.add('booking-calendar-drag-clone');
+        state.clone.textContent = `${state.booking.court} · ${formatClock(state.booking.start)}–${formatClock(state.booking.end)}`;
         state.clone.setAttribute('aria-hidden', 'true');
         Object.assign(state.clone.style, {
             position: 'fixed',
@@ -1232,20 +1235,22 @@
             if (state.moveOptionsRangeKey === visibleRangeKey()) break;
         }
         if (pendingDropState !== state) return;
+        const optionsUnavailable = state.moveOptionsStatus === 'error';
         const option = state.moveOptionsStatus === 'loaded'
             ? getMoveOption(state, target.date, target.start_time)
             : null;
-        if (state.moveOptionsStatus !== 'loaded') {
+        if (state.moveOptionsStatus !== 'loaded' && !optionsUnavailable) {
             await rejectDragDrop(state, { knownInvalid: false });
             return;
         }
-        if (target.isPast || target.isConflict || !option) {
+        if (!optionsUnavailable && (target.isPast || target.isConflict || !option)) {
             await rejectDragDrop(state);
             return;
         }
 
         clearMoveOptionOverlays();
-        setMoveHint('');
+        if (optionsUnavailable) setMoveHint("Couldn't check available times.", false, false, true);
+        else setMoveHint('');
         pendingDropState = null;
         setInteractionBusy(false);
         const confirmed = bookings.find((booking) => String(booking.id) === bookingId);
@@ -1261,13 +1266,14 @@
             phase: 'preview',
             optimisticBooking: null,
             previewController: null,
+            optionsUnavailable,
         });
         moveBooking = { ...confirmed };
         dragDropPending = true;
         renderCalendar();
         const settlePromise = settleDragClone(state);
         try {
-            setMoveHint('');
+            setMoveHint(optionsUnavailable ? "Couldn't check available times." : '');
             await requestMovePreview(target.date, target.start_time);
         } finally {
             await settlePromise;
@@ -1298,7 +1304,7 @@
             state.moveOptionsController?.abort();
             state.moveOptionsSequence += 1;
             clearMoveOptionOverlays();
-            setMoveHint('');
+            setMoveHint(state.moveOptionsStatus === 'error' ? "Couldn't check available times." : '');
             clearDragVisuals(state);
             return;
         }
@@ -1354,7 +1360,7 @@
         bookingDrag = null;
         clearMoveOptionOverlays();
         clearDragVisuals(state);
-        setMoveHint('');
+        setMoveHint(state.moveOptionsStatus === 'error' ? "Couldn't check available times." : '');
         if (state.started) markDragClickHandled(state.booking.id);
     };
 
@@ -1435,7 +1441,7 @@
                 state.moveOptionsController = null;
                 clearMoveOptionOverlays();
                 if (bookingDrag === state) {
-                    setMoveHint('Could not check available move times.', true);
+                    setMoveHint("Couldn't check available times.", false, false, true);
                     if (state.started) updateDragTarget(state, dragHitPoint(state));
                 }
             }
@@ -1521,7 +1527,7 @@
                 bookingDrag.moveOptionsController?.abort();
                 bookingDrag.moveOptionsSequence += 1;
                 bookingDrag.moveOptionsStatus = 'error';
-                setMoveHint('Could not load calendar availability.', true);
+                setMoveHint("Couldn't check available times.", false, false, true);
             }
         } finally {
             if (requestSequence === calendarRequestSequence) calendarRequestController = null;
@@ -1644,7 +1650,7 @@
         const moveState = moveLocks.get(bookingId);
         if (!moveState) return;
         const target = { date, start_time: startTime };
-        setMoveHint('');
+        setMoveHint(moveState.optionsUnavailable ? "Couldn't check available times." : '');
         setInteractionBusy(true, 'Checking selected time…');
         const previewController = new AbortController();
         moveState.previewController = previewController;

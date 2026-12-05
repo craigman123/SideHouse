@@ -189,9 +189,8 @@
                     <p id="myBookingsCalendarMoveHint" class="booking-action-hint my-bookings-calendar-move-hint" role="status" aria-live="polite" hidden></p>
                     <div class="my-bookings-calendar-legend" aria-label="Calendar legend">
                         <span class="my-bookings-calendar-legend-item"><span class="my-bookings-calendar-swatch busy-booked" aria-hidden="true"></span>Booked</span>
-                        <span class="my-bookings-calendar-legend-item"><span class="my-bookings-calendar-swatch busy-walk-in" aria-hidden="true"></span>Walk-in</span>
                         <span class="my-bookings-calendar-legend-item"><span class="my-bookings-calendar-swatch busy-open-play" aria-hidden="true"></span>Open play</span>
-                        <span class="my-bookings-calendar-legend-item"><span class="my-bookings-calendar-swatch busy-unavailable" aria-hidden="true"></span>Unavailable</span>
+                        <span class="my-bookings-calendar-legend-item"><span class="my-bookings-calendar-swatch busy-closed" aria-hidden="true"></span>Closed</span>
                         <span id="myBookingsMoveLegend" class="my-bookings-calendar-move-legend" hidden>
                             <span class="my-bookings-calendar-legend-item"><span class="my-bookings-calendar-swatch move-allowed" aria-hidden="true"></span>Allowed</span>
                             <span class="my-bookings-calendar-legend-item"><span class="my-bookings-calendar-swatch move-extra" aria-hidden="true"></span>Extra credit needed</span>

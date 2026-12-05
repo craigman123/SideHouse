@@ -639,19 +639,18 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
 }
 
 .my-bookings-page .my-bookings-calendar-swatch.busy-booked {
-    background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--text-muted) 26%, var(--surface)) 0 2px, var(--surface) 2px 5px);
-}
-
-.my-bookings-page .my-bookings-calendar-swatch.busy-walk-in {
-    background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--text-muted) 24%, var(--surface)) 0 2px, var(--surface) 2px 5px);
+    border: 1px solid color-mix(in srgb, var(--text-muted) 55%, var(--surface));
+    background: color-mix(in srgb, var(--text-muted) 32%, var(--surface));
 }
 
 .my-bookings-page .my-bookings-calendar-swatch.busy-open-play {
-    background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--brand) 30%, var(--surface)) 0 2px, var(--surface) 2px 5px);
+    border: 1px solid color-mix(in srgb, var(--warning) 72%, var(--surface));
+    background: color-mix(in srgb, var(--warning) 44%, var(--surface));
 }
 
-.my-bookings-page .my-bookings-calendar-swatch.busy-unavailable {
-    background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--danger) 26%, var(--surface)) 0 2px, var(--surface) 2px 5px);
+.my-bookings-page .my-bookings-calendar-swatch.busy-closed {
+    border: 1px solid color-mix(in srgb, var(--danger) 72%, var(--surface));
+    background: color-mix(in srgb, var(--danger) 42%, var(--surface));
 }
 
 .my-bookings-page .my-bookings-calendar-swatch.move-allowed {
@@ -667,33 +666,30 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
     box-sizing: border-box;
     overflow: hidden;
     padding: 2px;
-    border: 1px dashed var(--text-muted);
+    border: 1px solid color-mix(in srgb, var(--text-muted) 55%, var(--surface));
     border-radius: 3px;
-    color: var(--text-muted);
+    color: var(--text);
     font-size: .625rem;
     font-weight: 600;
     line-height: 1.15;
     overflow-wrap: anywhere;
+    opacity: .76;
     pointer-events: none;
     user-select: none;
 }
 
 .my-bookings-page .my-bookings-calendar .court-month-busy-bar.busy-booked {
-    background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--text-muted) 24%, var(--surface)) 0 3px, var(--surface) 3px 7px);
-}
-
-.my-bookings-page .my-bookings-calendar .court-month-busy-bar.busy-walk-in {
-    background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--text-muted) 22%, var(--surface)) 0 3px, var(--surface) 3px 7px);
+    background: color-mix(in srgb, var(--text-muted) 38%, var(--surface));
 }
 
 .my-bookings-page .my-bookings-calendar .court-month-busy-bar.busy-open-play {
-    border-color: color-mix(in srgb, var(--brand) 68%, var(--text-muted));
-    background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--brand) 27%, var(--surface)) 0 3px, var(--surface) 3px 7px);
+    border-color: color-mix(in srgb, var(--warning) 72%, var(--surface));
+    background: color-mix(in srgb, var(--warning) 54%, var(--surface));
 }
 
-.my-bookings-page .my-bookings-calendar .court-month-busy-bar.busy-unavailable {
-    border-color: color-mix(in srgb, var(--danger) 70%, var(--text-muted));
-    background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--danger) 22%, var(--surface)) 0 3px, var(--surface) 3px 7px);
+.my-bookings-page .my-bookings-calendar .court-month-busy-bar.busy-closed {
+    border-color: color-mix(in srgb, var(--danger) 72%, var(--surface));
+    background: color-mix(in srgb, var(--danger) 50%, var(--surface));
 }
 
 .booking-calendar-drag-ghost {
@@ -731,6 +727,9 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
     margin: 0;
     box-sizing: border-box;
     opacity: .96;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
     pointer-events: none;
     will-change: transform;
     box-shadow: 0 12px 36px color-mix(in srgb, var(--bg) 78%, transparent);
@@ -783,6 +782,10 @@ body.booking-calendar-dragging {
 
 .my-bookings-page .my-bookings-calendar-move-hint.is-error {
     color: var(--danger);
+}
+
+.my-bookings-page .my-bookings-calendar-move-hint.is-warning {
+    color: var(--warning);
 }
 
 .my-bookings-page .my-bookings-calendar-move-hint.is-loading {
