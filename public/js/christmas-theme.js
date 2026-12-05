@@ -32,6 +32,7 @@
         let motionListenersInstalled = false;
         let mutationObserver = null;
         let snow = null;
+        let checkClock = 0;
 
         renderGarland();
         refreshBoxes();
@@ -291,6 +292,16 @@
                 return null;
             }
             const measureCtx = document.createElement('canvas').getContext('2d');
+            const sigRange = document.createRange();
+
+            /* Where the heading's text actually sits right now. */
+            function textSig(element) {
+                sigRange.selectNodeContents(element);
+                const r = sigRange.getBoundingClientRect();
+                const h = element.getBoundingClientRect();
+                return Math.round((r.left - h.left) * 2) + '|' + Math.round(r.width * 2) + '|' + Math.round(r.height);
+            }
+
             const glyphCanvas = document.createElement('canvas');
             const glyphCtx = glyphCanvas.getContext('2d', { willReadFrequently: true });
 
@@ -511,7 +522,7 @@
                     observe(element);
                     return;
                 }
-                const host = { el: element, rect: hostRect, alpha: 1, fade: element.closest('.fade-in') };
+                const host = { el: element, rect: hostRect, alpha: 1, fade: element.closest('.fade-in'), sig: textSig(element) };
                 hosts.push(host);
                 observe(element);
 
@@ -614,6 +625,8 @@
                 H = window.innerHeight;
                 canvas.width = Math.ceil(W * dpr);
                 canvas.height = Math.ceil(H * dpr);
+                canvas.style.width = W + 'px';
+                canvas.style.height = H + 'px';
             }
 
             /* ---------- geometry ---------- */
@@ -1047,6 +1060,12 @@
                 }
 
                 computeActive();
+
+                checkClock += dt;
+                if (checkClock > 0.5) {
+                    checkClock = 0;
+                    if (hosts.some(host => textSig(host.el) !== host.sig)) scheduleRebuild();
+                }
                 stepFlakes(dt, time);
                 stepChunks(dt);
                 stepDust(dt);
@@ -1065,7 +1084,11 @@
                 lastTime = 0;
                 resize();
                 build();
-                if (window.document.fonts?.ready) window.document.fonts.ready.then(scheduleRebuild);
+                if (document.fonts) {
+                    document.fonts.ready.then(scheduleRebuild);
+                    document.fonts.addEventListener?.('loadingdone', scheduleRebuild);
+                }
+                window.addEventListener('load', scheduleRebuild);
                 if (!rafId && !document.hidden) rafId = requestAnimationFrame(frame);
             }
 

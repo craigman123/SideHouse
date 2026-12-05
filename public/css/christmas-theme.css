@@ -89,18 +89,18 @@
 .christmas-theme .christmas-hanger--parol    { margin-left: calc(var(--christmas-parol-w) / -2); }
 
 /* 10 ornaments, same short ropes as before */
-.christmas-theme .christmas-hanger--ornament-01 { --christmas-hanger-top: 176px; top: var(--christmas-hanger-top); left: 4%; }
-.christmas-theme .christmas-hanger--ornament-02 { --christmas-hanger-top: 200px; top: var(--christmas-hanger-top); left: 23%; }
+.christmas-theme .christmas-hanger--ornament-01 { --christmas-hanger-top: 106px; top: var(--christmas-hanger-top); left: 4%; }
+.christmas-theme .christmas-hanger--ornament-02 { --christmas-hanger-top: 110px; top: var(--christmas-hanger-top); left: 23%; }
 .christmas-theme .christmas-hanger--ornament-03 { --christmas-hanger-top: 166px; top: var(--christmas-hanger-top); left: 31%; }
-.christmas-theme .christmas-hanger--ornament-04 { --christmas-hanger-top: 204px; top: var(--christmas-hanger-top); left: 39%; }
+.christmas-theme .christmas-hanger--ornament-04 { --christmas-hanger-top: 134px; top: var(--christmas-hanger-top); left: 39%; }
 .christmas-theme .christmas-hanger--ornament-05 { --christmas-hanger-top: 172px; top: var(--christmas-hanger-top); left: 47%; }
-.christmas-theme .christmas-hanger--ornament-06 { --christmas-hanger-top: 208px; top: var(--christmas-hanger-top); left: 55%; }
+.christmas-theme .christmas-hanger--ornament-06 { --christmas-hanger-top: 138px; top: var(--christmas-hanger-top); left: 55%; }
 .christmas-theme .christmas-hanger--ornament-07 { --christmas-hanger-top: 168px; top: var(--christmas-hanger-top); left: 63%; }
-.christmas-theme .christmas-hanger--ornament-08 { --christmas-hanger-top: 198px; top: var(--christmas-hanger-top); left: 71%; }
+.christmas-theme .christmas-hanger--ornament-08 { --christmas-hanger-top: 128px; top: var(--christmas-hanger-top); left: 71%; }
 .christmas-theme .christmas-hanger--ornament-09 { --christmas-hanger-top: 174px; top: var(--christmas-hanger-top); left: 79%; }
-.christmas-theme .christmas-hanger--ornament-10 { --christmas-hanger-top: 202px; top: var(--christmas-hanger-top); left: 96%; }
-.christmas-theme .christmas-hanger--parol-left  { --christmas-hanger-top: 180px; top: var(--christmas-hanger-top); left: 14%; }
-.christmas-theme .christmas-hanger--parol-right { --christmas-hanger-top: 172px; top: var(--christmas-hanger-top); left: 86%; }
+.christmas-theme .christmas-hanger--ornament-10 { --christmas-hanger-top: 162px; top: var(--christmas-hanger-top); left: 96%; }
+.christmas-theme .christmas-hanger--parol-left  { --christmas-hanger-top: 142px; top: var(--christmas-hanger-top); left: 14%; }
+.christmas-theme .christmas-hanger--parol-right { --christmas-hanger-top: 123px; top: var(--christmas-hanger-top); left: 86%; }
 
 @keyframes christmas-idle-sway {
     0%, 100% { transform: rotate(-2.2deg); }
@@ -114,7 +114,7 @@
 }
 
 .christmas-theme .hero {
-    padding-top: 380px; /* was 460px; ropes are shorter now */
+    padding-top: 150px; /* was 460px; ropes are shorter now */
 }
 
 .christmas-theme .auth-wrapper > .auth-box {
@@ -133,10 +133,11 @@
    the fixed nav (piles are drawn on it) but below modals, and never take clicks. */
 .christmas-fx {
     position: fixed;
-    inset: 0;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
     z-index: 40;
-    width: 100vw;
-    height: 100vh;
     pointer-events: none;
     user-select: none;
 }
@@ -157,7 +158,7 @@
     }
 
     .christmas-theme .hero {
-        padding-top: 270px;
+        padding-top: 150px;
     }
 }
 
