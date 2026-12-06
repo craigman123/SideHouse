@@ -21,6 +21,7 @@ use App\Services\CourtBlockClosureAvailability;
 use App\Services\CourtConflictService;
 use App\Services\CouponRedemptionService;
 use App\Services\LumiSuggestionService;
+use App\Services\OpenPlayAvailability;
 use App\Support\ActivityLogger;
 use App\Support\BookingHours;
 use App\Support\GuardSessionState;
@@ -311,12 +312,20 @@ class User_UserController extends Controller
         $userId = (int) auth()->id();
         $courts = Court::query()->orderBy('id')->get(['id', 'name']);
         $busyRanges = [];
+        $openPlayAvailability = app(OpenPlayAvailability::class);
 
-        $appendRange = function (?int $courtId, Carbon $start, Carbon $end, string $type) use (
+        $appendRange = function (
+            ?int $courtId,
+            Carbon $start,
+            Carbon $end,
+            string $type,
+            ?CourtBlock $openPlayBlock = null
+        ) use (
             &$busyRanges,
             $courts,
             $rangeStart,
-            $rangeEnd
+            $rangeEnd,
+            $openPlayAvailability
         ): void {
             if (! ($start->lessThan($rangeEnd) && $end->greaterThan($rangeStart))) {
                 return;
@@ -333,6 +342,26 @@ class User_UserController extends Controller
                     'end' => $end->toIso8601String(),
                     'type' => $type,
                 ];
+                if ($type === 'open_play' && $openPlayBlock !== null) {
+                    $capacity = max(0, (int) $openPlayBlock->max_players);
+                    $entry += [
+                        'open_play_id' => (int) $openPlayBlock->getKey(),
+                        'slots_left' => max(
+                            0,
+                            $capacity - $openPlayAvailability->participantCount(
+                                $openPlayBlock,
+                                (int) $court->id
+                            )
+                        ),
+                        'capacity' => $capacity,
+                        'join_url' => route('book.index', [
+                            'date' => $start->toDateString(),
+                            'time' => $start->format('H:i'),
+                            'court' => (int) $court->id,
+                            'court_block_id' => (int) $openPlayBlock->getKey(),
+                        ]),
+                    ];
+                }
                 $key = implode('|', [$entry['court'], $entry['start'], $entry['end'], $entry['type']]);
                 $busyRanges[$key] = $entry;
             }
@@ -403,6 +432,7 @@ class User_UserController extends Controller
                 Carbon::instance($start),
                 Carbon::instance($end),
                 $type,
+                $type === 'open_play' ? $block : null,
             );
         }
 
