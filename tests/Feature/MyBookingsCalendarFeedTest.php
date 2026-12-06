@@ -4,6 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\Booking;
 use App\Models\Court;
+use App\Models\CourtBlock;
+use App\Models\OpenPlayResult;
+use App\Models\OpenPlayResultPlayer;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -66,6 +69,109 @@ class MyBookingsCalendarFeedTest extends TestCase
             ]))
             ->assertUnprocessable()
             ->assertJsonPath('code', 'range_too_large');
+    }
+
+    public function test_busy_feed_exposes_safe_open_play_capacity_and_book_url(): void
+    {
+        $owner = User::factory()->create(['role' => 'user']);
+        $court = Court::query()->create([
+            'name' => 'Open Play Feed Court',
+            'width' => 10,
+            'length' => 20,
+            'hourly_rate' => 200,
+            'status' => 'active',
+        ]);
+        $fullSession = $this->openPlayBlock($owner, $court, '20:00:00', 2);
+        $partialSession = $this->openPlayBlock($owner, $court, '21:00:00', 4);
+
+        foreach (range(1, 2) as $index) {
+            $player = User::factory()->create(['role' => 'user']);
+            $this->booking($player, $court, '2026-12-16', 'paid')
+                ->update(['court_block_id' => $fullSession->id]);
+        }
+
+        $activePlayer = User::factory()->create(['role' => 'user']);
+        $this->booking($activePlayer, $court, '2026-12-16', 'paid')
+            ->update(['court_block_id' => $partialSession->id]);
+        $cancelledPlayer = User::factory()->create(['role' => 'user']);
+        $this->booking($cancelledPlayer, $court, '2026-12-16', 'cancelled')
+            ->update(['court_block_id' => $partialSession->id]);
+
+        $result = OpenPlayResult::query()->create([
+            'court_block_id' => $partialSession->id,
+            'open_play_title' => 'Private result title',
+            'open_play_date' => '2026-12-16',
+            'start_time' => '21:00:00',
+            'end_time' => '22:00:00',
+            'court_label' => $court->name,
+            'tokens_per_win' => 1,
+            'podiums_per_level' => 1,
+            'minimum_tokens_for_placement' => 0,
+            'status' => 'draft',
+        ]);
+        OpenPlayResultPlayer::query()->create([
+            'open_play_result_id' => $result->id,
+            'player_type' => 'guest',
+            'display_name' => 'Removed player private name',
+            'is_active' => false,
+        ]);
+
+        $response = $this->actingAs($owner, config('auth.multi_guard') ? 'customer' : null)
+            ->getJson(route('user.bookings.busy-feed', [
+                'start' => '2026-12-16',
+                'end' => '2026-12-17',
+            ]))
+            ->assertOk();
+        $entries = collect($response->json('busy_ranges'))
+            ->keyBy('open_play_id');
+        $fullEntry = $entries->get($fullSession->id);
+        $partialEntry = $entries->get($partialSession->id);
+
+        $this->assertNotNull($fullEntry);
+        $this->assertSame(0, $fullEntry['slots_left']);
+        $this->assertSame(2, $fullEntry['capacity']);
+        $this->assertSame(
+            route('book.index', [
+                'date' => '2026-12-16',
+                'time' => '20:00',
+                'court' => $court->id,
+                'court_block_id' => $fullSession->id,
+            ]),
+            $fullEntry['join_url']
+        );
+
+        $this->assertNotNull($partialEntry);
+        $this->assertSame(3, $partialEntry['slots_left']);
+        $this->assertSame(4, $partialEntry['capacity']);
+        $this->assertSame(
+            ['court', 'start', 'end', 'type', 'open_play_id', 'slots_left', 'capacity', 'join_url'],
+            array_keys($partialEntry)
+        );
+        $this->assertArrayNotHasKey('user_id', $partialEntry);
+        $this->assertArrayNotHasKey('name', $partialEntry);
+        $this->assertArrayNotHasKey('email', $partialEntry);
+        $this->assertArrayNotHasKey('payment_reference_id', $partialEntry);
+        $this->assertStringNotContainsString(
+            'Removed player private name',
+            json_encode($response->json('busy_ranges'))
+        );
+    }
+
+    private function openPlayBlock(User $owner, Court $court, string $start, int $capacity): CourtBlock
+    {
+        $end = sprintf('%02d:00:00', (int) substr($start, 0, 2) + 1);
+
+        return CourtBlock::query()->create([
+            'court_id' => $court->id,
+            'type' => 'open_play',
+            'title' => 'Private open play title',
+            'block_date' => '2026-12-16',
+            'start_time' => $start,
+            'end_time' => $end,
+            'max_players' => $capacity,
+            'price_per_player' => 100,
+            'created_by' => $owner->user_id,
+        ]);
     }
 
     private function booking(User $user, Court $court, string $date, string $status): Booking

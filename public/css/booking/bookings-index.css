@@ -933,6 +933,33 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
     border-color: var(--my-bookings-busy-open-play-border);
     background: var(--my-bookings-busy-open-play-fill);
     color: var(--text);
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-busy-bar.busy-open-play:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-busy-bar.busy-open-play.is-full {
+    opacity: .62;
+    filter: saturate(.6);
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-busy-bar.busy-open-play .court-month-busy-slots {
+    display: block;
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.my-bookings-page .my-bookings-calendar .court-month-busy-bar.busy-open-play.is-compact .court-month-busy-slots {
+    font-size: .625rem;
+}
+
+.my-bookings-page .my-bookings-calendar-view.is-dragging .my-bookings-calendar .court-month-busy-bar.busy-open-play {
+    cursor: default;
+    pointer-events: none;
 }
 
 .my-bookings-page .my-bookings-calendar .court-month-busy-bar.busy-closed {

@@ -95,6 +95,27 @@
     const rateLimitMessage = (error) => error.retryAfter
         ? `Too many requests, try again in a few seconds (${error.retryAfter}s).`
         : 'Too many requests, try again in a few seconds.';
+    const invalidMoveMessage = (code) => {
+        if (code === 'conflict') return 'That time is already taken.';
+        if (code === 'insufficient_credit') return 'Not enough credit to cover the extra cost.';
+        if (code === 'past_slot') return 'That time has already passed.';
+        return "You can't move this booking there.";
+    };
+    const safeSameOriginHttpUrl = (value) => {
+        if (typeof value !== 'string' || value.trim() === '') return null;
+        try {
+            const url = new URL(value, window.location.href);
+            if (!['http:', 'https:'].includes(url.protocol)
+                || url.origin !== window.location.origin
+                || url.username
+                || url.password) {
+                return null;
+            }
+            return url.href;
+        } catch {
+            return null;
+        }
+    };
     const readJsonResponse = async (response, invalidJsonMessage) => {
         let responseData = {};
         try {
@@ -788,17 +809,67 @@
 
             dateBusy.forEach(({ range, start, end, lane, laneCount }) => {
                 const config = getBusyTypeConfig(range.type);
+                const isOpenPlay = range.type === 'open_play';
                 const top = ((start - (startHour * 60)) / 60) * rowHeight;
                 const bottom = Math.min(chartHeight, ((end - (startHour * 60)) / 60) * rowHeight);
                 if (top < 0 || top >= chartHeight || bottom <= top) return;
                 const height = Math.max(16, bottom - top);
                 const busyBar = make('div', `court-month-busy-bar ${config.className}`);
-                busyBar.setAttribute('aria-hidden', 'true');
-                busyBar.title = config.label;
-                busyBar.classList.toggle('is-compact', height <= rowHeight / 2);
+                busyBar.classList.toggle('is-compact', height <= (isOpenPlay ? rowHeight : rowHeight / 2));
                 busyBar.style.cssText = `position:absolute;top:${top}px;left:calc(${lane * 100 / laneCount}% + 2px);width:calc(${100 / laneCount}% - 4px);height:${height}px;`;
                 busyBar.insertAdjacentHTML('afterbegin', busyIconMarkup[config.icon]);
-                busyBar.append(make('span', 'court-month-busy-label', config.label));
+                if (isOpenPlay) {
+                    const slotsValue = Number(range.slots_left);
+                    const slotsLeft = Number.isFinite(slotsValue) ? Math.max(0, Math.floor(slotsValue)) : 0;
+                    const slotsLabel = slotsLeft === 0
+                        ? 'Full'
+                        : `${slotsLeft} slot${slotsLeft === 1 ? '' : 's'} left`;
+                    const startTime = String(range.start || '').slice(11, 16);
+                    const endTime = String(range.end || '').slice(11, 16);
+                    const timeRange = `${formatClock(startTime)}–${formatClock(endTime)}`;
+                    const rangeDate = parseDate(String(range.start || '').slice(0, 10));
+                    const dateLabel = Number.isNaN(rangeDate.getTime())
+                        ? String(range.start || '').slice(0, 10)
+                        : rangeDate.toLocaleDateString('en-US', {
+                            weekday: 'short',
+                            month: 'short',
+                            day: 'numeric',
+                        });
+                    const joinUrl = safeSameOriginHttpUrl(range.join_url);
+                    const label = `${config.label} ${timeRange}`;
+                    busyBar.setAttribute('role', 'link');
+                    busyBar.setAttribute('tabindex', '0');
+                    busyBar.setAttribute(
+                        'aria-label',
+                        `Open play, ${dateLabel}, ${formatClock(startTime)} to ${formatClock(endTime)}, ${slotsLabel}`
+                    );
+                    if (!joinUrl) busyBar.setAttribute('aria-disabled', 'true');
+                    busyBar.classList.toggle('is-full', slotsLeft === 0);
+                    busyBar.title = `Open play · ${dateLabel} · ${timeRange} · ${slotsLabel}`;
+                    busyBar.append(
+                        make('span', 'court-month-busy-label', label),
+                        make('span', 'court-month-busy-slots', slotsLabel)
+                    );
+                    const activateOpenPlay = (event) => {
+                        event.preventDefault();
+                        if (event.type === 'click') event.stopPropagation();
+                        if (calendarView.classList.contains('is-dragging')
+                            || document.body.classList.contains('booking-calendar-dragging')
+                            || suppressedDragClickId !== null
+                            || !joinUrl) {
+                            return;
+                        }
+                        window.location.assign(joinUrl);
+                    };
+                    busyBar.addEventListener('click', activateOpenPlay);
+                    busyBar.addEventListener('keydown', (event) => {
+                        if (event.key === 'Enter') activateOpenPlay(event);
+                    });
+                } else {
+                    busyBar.setAttribute('aria-hidden', 'true');
+                    busyBar.title = config.label;
+                    busyBar.append(make('span', 'court-month-busy-label', config.label));
+                }
                 column.append(busyBar);
             });
 
@@ -1416,12 +1487,14 @@
                 });
             }
             if (error.status === 429) {
-                setMoveHint(rateLimitMessage(error), false, false, true);
+                setMoveHint('');
+                showToast(rateLimitMessage(error), 'warning');
                 return;
             }
             if (invalidMoveCodes.has(error.code)) {
                 if (!moveState) shakeBooking(bookingId);
-                setMoveHint("Can't move here", true);
+                setMoveHint('');
+                showToast(invalidMoveMessage(error.code), 'error');
                 return;
             }
             if (changedBookingCodes.has(error.code)) {
@@ -1886,12 +1959,14 @@
         if (fromModal) closeActionModal();
 
         if (error.status === 429) {
-            setMoveHint(rateLimitMessage(error), false, false, true);
+            setMoveHint('');
+            showToast(rateLimitMessage(error), 'warning');
             return;
         }
 
         if (isInvalidMove) {
-            setMoveHint("Can't move here", true);
+            setMoveHint('');
+            showToast(invalidMoveMessage(error.code), 'error');
             return;
         }
 
