@@ -1022,7 +1022,8 @@
             && Array.isArray(state.moveOptions)
             && state.moveOptions.length > 0;
         const moveOption = optionsLoaded ? getMoveOption(state, date, startTime) : null;
-        const isInvalid = isPast || isConflict || (optionsLoaded && !moveOption);
+        const isInvalid = isPast || isConflict;
+        const skipTargetHighlight = optionsLoaded && !moveOption;
 
         clearDragHighlights();
         Array.from(grid.querySelectorAll('.court-month-hour-cell[data-slot-date][data-slot-time]'))
@@ -1031,7 +1032,10 @@
                 const slotStart = toMinutes(slot.dataset.slotTime);
                 return slotStart < endMinutes && slotStart + 60 > targetStartMinutes;
             })
-            .forEach((slot) => slot.classList.add(isInvalid ? 'is-drag-target-invalid' : 'is-drag-target'));
+            .forEach((slot) => {
+                if (isInvalid) slot.classList.add('is-drag-target-invalid');
+                else if (!skipTargetHighlight) slot.classList.add('is-drag-target');
+            });
 
         state.target = {
             date,
@@ -1372,9 +1376,7 @@
             }
 
             if (!optionsUnavailable && !getMoveOption(state, target.date, target.start_time)) {
-                const invalidMove = new Error('The selected time is not available.');
-                invalidMove.code = 'conflict';
-                throw invalidMove;
+                optionsUnavailable = true;
             }
 
             const confirmed = confirmedBookings.get(bookingId)

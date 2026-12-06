@@ -5,10 +5,10 @@
 @section('page-class', 'my-bookings-page')
 
 @push('styles')
-    <link rel="stylesheet" href="{{ asset('css/user/dashboard.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/user/user-dashboard.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/booking/bookings-index.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/shared/bookings-board.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/user/dashboard.css') }}?v={{ file_exists(public_path('css/user/dashboard.css')) ? filemtime(public_path('css/user/dashboard.css')) : 0 }}">
+    <link rel="stylesheet" href="{{ asset('css/user/user-dashboard.css') }}?v={{ file_exists(public_path('css/user/user-dashboard.css')) ? filemtime(public_path('css/user/user-dashboard.css')) : 0 }}">
+    <link rel="stylesheet" href="{{ asset('css/booking/bookings-index.css') }}?v={{ file_exists(public_path('css/booking/bookings-index.css')) ? filemtime(public_path('css/booking/bookings-index.css')) : 0 }}">
+    <link rel="stylesheet" href="{{ asset('css/shared/bookings-board.css') }}?v={{ file_exists(public_path('css/shared/bookings-board.css')) ? filemtime(public_path('css/shared/bookings-board.css')) : 0 }}">
 @endpush
 
 @section('content')
@@ -359,7 +359,7 @@
 @endsection
 
 @push('scripts')
-    <script src="{{ asset('js/config/cancel-booking.js') }}" defer></script>
-    <script src="{{ asset('js/user/my-bookings.js') }}" defer></script>
-    <script src="{{ asset('js/user/my-bookings-calendar.js') }}" defer></script>
+    <script src="{{ asset('js/config/cancel-booking.js') }}?v={{ file_exists(public_path('js/config/cancel-booking.js')) ? filemtime(public_path('js/config/cancel-booking.js')) : 0 }}" defer></script>
+    <script src="{{ asset('js/user/my-bookings.js') }}?v={{ file_exists(public_path('js/user/my-bookings.js')) ? filemtime(public_path('js/user/my-bookings.js')) : 0 }}" defer></script>
+    <script src="{{ asset('js/user/my-bookings-calendar.js') }}?v={{ file_exists(public_path('js/user/my-bookings-calendar.js')) ? filemtime(public_path('js/user/my-bookings-calendar.js')) : 0 }}" defer></script>
 @endpush
