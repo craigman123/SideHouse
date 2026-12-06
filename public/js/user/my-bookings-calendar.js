@@ -1671,14 +1671,11 @@
     };
 
     const cancelActiveCalendarDrag = () => {
-        const state = bookingDrag || pendingDropState;
-        const previewMove = Array.from(moveLocks.entries())
-            .find(([, moveState]) => moveState.phase === 'preview' && moveState.previewController);
-        if (!state && !previewMove) return false;
-        const bookingId = state?.booking.id || previewMove?.[0] || null;
-        const wasStarted = Boolean(state?.started);
+        const state = bookingDrag;
+        if (!state?.started) return false;
+        const bookingId = state.booking.id;
         resetMoveState(bookingId);
-        if (wasStarted && bookingId !== null) markDragClickHandled(bookingId);
+        markDragClickHandled(bookingId);
         return true;
     };
 
@@ -1990,12 +1987,17 @@
                 state.moveOptionsRateLimited = error.status === 429;
                 state.moveOptionsError = error;
                 if (bookingDrag !== state) return;
-                resetMoveState(state.booking.id);
-                showToast(
-                    error.code === 'open_play_fixed_time'
-                        ? "Open play sessions have a fixed time and can't be moved."
-                        : "Couldn't check available times.",
-                    'error'
+                if (error.code === 'open_play_fixed_time') {
+                    resetMoveState(state.booking.id);
+                    showToast("Open play sessions have a fixed time and can't be moved.", 'error');
+                    return;
+                }
+                clearMoveOptionOverlays();
+                setMoveHint(
+                    "Couldn't check available times. The selected time will be checked before saving.",
+                    false,
+                    false,
+                    true
                 );
             }
         })();
