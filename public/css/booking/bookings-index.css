@@ -423,7 +423,6 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
     color: var(--brand);
 }
 
-.my-bookings-page .booking-details-loading,
 .my-bookings-page .booking-details-error {
     margin: var(--s4) 0;
     padding: var(--s4);
@@ -435,6 +434,124 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
 
 .my-bookings-page .booking-details-error {
     border-color: var(--danger);
+}
+
+.my-bookings-page .booking-details-skeleton[hidden] {
+    display: none;
+}
+
+.my-bookings-page .booking-details-skeleton {
+    display: grid;
+    gap: var(--s3);
+    margin: var(--s4) 0;
+    pointer-events: none;
+}
+
+.my-bookings-page .booking-details-skeleton-receipt {
+    padding: var(--s4);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+}
+
+.my-bookings-page .booking-details-skeleton-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s4);
+    padding-bottom: var(--s4);
+    border-bottom: 1px dashed var(--border);
+}
+
+.my-bookings-page .booking-details-skeleton-code {
+    display: grid;
+    width: min(60%, 20rem);
+    gap: var(--s2);
+}
+
+.my-bookings-page .booking-details-skeleton-bar {
+    display: block;
+    height: var(--s3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    background-image: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 50%, var(--surface-2) 75%);
+    background-size: 200% 100%;
+    animation: my-bookings-calendar-skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+.my-bookings-page .booking-details-skeleton-bar.is-label {
+    width: 35%;
+    height: var(--s2);
+}
+
+.my-bookings-page .booking-details-skeleton-bar.is-code {
+    width: 72%;
+}
+
+.my-bookings-page .booking-details-skeleton-bar.is-status {
+    width: 5rem;
+    height: var(--s6);
+    border-radius: var(--r-pill);
+}
+
+.my-bookings-page .booking-details-skeleton-rows {
+    display: grid;
+    gap: var(--s2);
+    margin: var(--s4) 0;
+}
+
+.my-bookings-page .booking-details-skeleton-row {
+    display: grid;
+    min-height: var(--s4);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    align-items: center;
+    gap: var(--s3);
+}
+
+.my-bookings-page .booking-details-skeleton-row.is-total {
+    margin-top: var(--s2);
+    padding-top: var(--s3);
+    border-top: 1px solid var(--border);
+}
+
+.my-bookings-page .booking-details-skeleton-bar.is-short {
+    width: 54%;
+}
+
+.my-bookings-page .booking-details-skeleton-bar.is-medium {
+    width: 70%;
+}
+
+.my-bookings-page .booking-details-skeleton-bar.is-long {
+    width: 88%;
+}
+
+.my-bookings-page .booking-details-skeleton-qr {
+    display: grid;
+    min-height: var(--s8);
+    place-items: center;
+    padding-top: var(--s4);
+    border-top: 1px dashed var(--border);
+}
+
+.my-bookings-page .booking-details-skeleton-bar.is-qr {
+    width: min(220px, 100%);
+    height: auto;
+    aspect-ratio: 1;
+    border-radius: var(--r-md);
+}
+
+.my-bookings-page .booking-details-skeleton-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s2);
+    margin-top: var(--s2);
+}
+
+.my-bookings-page .booking-details-skeleton-bar.is-button {
+    min-height: 44px;
+    height: auto;
+    border-radius: var(--r-pill);
 }
 
 .my-bookings-page .booking-details-receipt {
@@ -1383,7 +1500,8 @@ body.booking-details-open {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .my-bookings-page .booking-details-loading {
+    .my-bookings-page .booking-details-skeleton-bar {
         animation: none;
+        background: var(--surface-2);
     }
 }

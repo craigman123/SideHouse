@@ -257,6 +257,23 @@
         detailsContent.hidden = state !== 'content';
         detailsPanel.setAttribute('aria-busy', String(state === 'loading'));
     };
+    const waitForDetailsSkeletonMinimum = (startedAt, signal) => new Promise((resolve) => {
+        const remaining = Math.max(0, 150 - (Date.now() - startedAt));
+        if (remaining === 0 || signal.aborted) {
+            resolve();
+            return;
+        }
+
+        let timer = null;
+        const finish = () => {
+            if (timer !== null) window.clearTimeout(timer);
+            signal.removeEventListener('abort', finish);
+            resolve();
+        };
+        timer = window.setTimeout(finish, remaining);
+        signal.addEventListener('abort', finish, { once: true });
+        if (signal.aborted) finish();
+    });
     const fillDetails = (details) => {
         activeDetails = details;
         const values = {
@@ -317,7 +334,7 @@
         activeDetails = null;
         detailsOverlay.hidden = true;
         document.body.classList.remove('booking-details-open');
-        setDetailsState('loading');
+        setDetailsState('content');
         if (detailsOpener?.isConnected) detailsOpener.focus();
         detailsOpener = null;
     };
@@ -337,6 +354,7 @@
         setDetailsState('loading');
         detailsClose?.focus();
 
+        const loadingStartedAt = Date.now();
         const controller = new AbortController();
         const abortRequest = () => controller.abort();
         if (signal?.aborted) controller.abort();
@@ -345,19 +363,23 @@
         detailsRequest = request;
         try {
             const url = detailsOverlay.dataset.detailsUrl.replace(':id', encodeURIComponent(id));
-            const response = await fetch(url, {
+            const details = await fetchJsonWithTimeout(url, {
                 method: 'GET',
                 credentials: 'same-origin',
                 headers: { Accept: 'application/json' },
-                signal: controller.signal,
-            });
-            const details = await readJsonResponse(response, 'Booking details response was not valid JSON.');
+            }, 'Booking details response was not valid JSON.', controller.signal);
+            await waitForDetailsSkeletonMinimum(loadingStartedAt, controller.signal);
             if (detailsRequest !== request) return;
+            if (controller.signal.aborted) {
+                const abortError = new Error('Booking details request was aborted.');
+                abortError.name = 'AbortError';
+                throw abortError;
+            }
             fillDetails({ ...details, id });
             loadedBookingId = id;
             setDetailsState('content');
         } catch (error) {
-            if (error.name === 'AbortError' || detailsRequest !== request) return;
+            if (detailsRequest !== request) return;
             activeDetails = null;
             detailsActions?.replaceChildren();
             detailsError.textContent = error.status === 429
