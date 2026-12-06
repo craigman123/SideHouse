@@ -690,7 +690,7 @@ class User_UserController extends Controller
         $qrImageData = $receipt?->receipt_token
             ? 'data:image/svg+xml;base64,' . base64_encode(\App\Support\QrCodeGenerator::svg($receipt->receipt_token))
             : $paymentReference?->qr_image_url;
-        $canCancel = in_array($registration->status, ['pending', 'paid'], true)
+        $canCancel = in_array($registration->status, ['pending', 'paid', 'confirmed'], true)
             && $start->isFuture();
 
         return response()->json([

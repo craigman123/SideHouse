@@ -1336,7 +1336,7 @@ body.booking-calendar-dragging {
     color: var(--text-muted);
 }
 
-.my-bookings-page .booking-action-button-danger :hover:not(:disabled) {
+.my-bookings-page .booking-action-button-danger:hover {
     border-color: var(--danger);    
     color: var(--danger);
 }
