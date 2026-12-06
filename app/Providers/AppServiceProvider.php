@@ -111,11 +111,9 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('admin-closures', static fn (Request $request) => $calendarLimit($request, 120, 120));
         RateLimiter::for('admin-calendar-read', static fn (Request $request) => $calendarLimit($request, 120, 60));
 
-        $myBookingsLimiter = static function (Request $request, int $perMinute, string $category) {
+        $bookingsLimiter = static function (Request $request, int $perMinute, string $routeGroup) {
             $userId = $request->user()?->getAuthIdentifier();
-            $identity = $userId !== null
-                ? 'user:'.$userId
-                : 'ip:'.$request->ip();
+            $identity = $userId !== null ? (string) $userId : 'ip:'.$request->ip();
             $response = static function (Request $request, array $headers) {
                 $retryAfter = max(1, (int) ($headers['Retry-After'] ?? 60));
                 $headers['Retry-After'] = (string) $retryAfter;
@@ -126,12 +124,12 @@ class AppServiceProvider extends ServiceProvider
             };
 
             return Limit::perMinute($perMinute)
-                ->by('my-bookings:'.$category.':'.$identity)
+                ->by($routeGroup.':'.$identity)
                 ->response($response);
         };
-        RateLimiter::for('my-bookings-read', static fn (Request $request) => $myBookingsLimiter($request, 120, 'read'));
-        RateLimiter::for('my-bookings-preview', static fn (Request $request) => $myBookingsLimiter($request, 60, 'preview'));
-        RateLimiter::for('my-bookings-actions', static fn (Request $request) => $myBookingsLimiter($request, 10, 'actions'));
+        RateLimiter::for('bookings-read', static fn (Request $request) => $bookingsLimiter($request, 120, 'bookings-read'));
+        RateLimiter::for('bookings-preview', static fn (Request $request) => $bookingsLimiter($request, 60, 'bookings-preview'));
+        RateLimiter::for('bookings-action', static fn (Request $request) => $bookingsLimiter($request, 20, 'bookings-action'));
 
         $clearMfaSession = static function (string $guard): void {
             $guard = config('auth.multi_guard') ? $guard : null;
