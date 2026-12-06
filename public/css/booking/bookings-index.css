@@ -937,6 +937,11 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
     pointer-events: auto;
 }
 
+.my-bookings-page .my-bookings-calendar .court-month-busy-bar.busy-open-play:hover {
+    border-color: var(--my-bookings-busy-open-play-border);
+    background: color-mix(in srgb, var(--my-bookings-busy-open-play-fill) 80%, var(--brand));
+}
+
 .my-bookings-page .my-bookings-calendar .court-month-busy-bar.busy-open-play:focus-visible {
     outline: 2px solid var(--brand);
     outline-offset: 2px;
