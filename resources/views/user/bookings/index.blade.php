@@ -197,6 +197,10 @@
                             Open play
                         </span>
                         <span class="my-bookings-calendar-legend-item">
+                            <span class="my-bookings-calendar-legend-icon busy-open-play-joined" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m5 12.5 4.5 4.5L19 7"/></svg></span>
+                            Joined
+                        </span>
+                        <span class="my-bookings-calendar-legend-item">
                             <span class="my-bookings-calendar-legend-icon busy-closed" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg></span>
                             Closed
                         </span>
@@ -261,6 +265,7 @@
         class="booking-details-overlay"
         id="bookingDetailsOverlay"
         data-details-url="{{ route('user.bookings.details', ':id') }}"
+        data-open-play-details-url="{{ route('user.bookings.open-play.details', ':id') }}"
         data-cancel-preview-url="{{ route('user.bookings.cancel.preview', ':id') }}"
         data-cancel-url="{{ route('user.bookings.cancel', ':id') }}"
         data-reschedule-preview-url="{{ route('user.bookings.reschedule.preview', ':id') }}"

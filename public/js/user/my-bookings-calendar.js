@@ -44,6 +44,7 @@
     const venueNowMinutes = Number(venuePart('hour') || 0) * 60 + Number(venuePart('minute') || 0);
     const detailsOverlay = document.getElementById('bookingDetailsOverlay');
     const detailsPanel = detailsOverlay?.querySelector('.booking-details-panel');
+    const detailsTitle = document.getElementById('bookingDetailsTitle');
     const detailsClose = document.getElementById('bookingDetailsClose');
     const detailsLoading = document.getElementById('bookingDetailsLoading');
     const detailsError = document.getElementById('bookingDetailsError');
@@ -62,7 +63,7 @@
     const actionModalCancel = document.getElementById('bookingActionModalCancel');
     const actionModalConfirm = document.getElementById('bookingActionModalConfirm');
     let detailsRequest = null;
-    let loadedBookingId = null;
+    let loadedDetailsKey = null;
     let detailsOpener = null;
     let activeDetails = null;
     let moveBooking = null;
@@ -276,6 +277,11 @@
     });
     const fillDetails = (details) => {
         activeDetails = details;
+        if (detailsTitle) {
+            detailsTitle.textContent = details.kind === 'open_play'
+                ? `Open play · ${String(details.session_title || 'Session')}`
+                : 'Booking details';
+        }
         const values = {
             bookingDetailsCode: details.booking_code,
             bookingDetailsCourt: details.court,
@@ -308,6 +314,9 @@
         detailsQr.hidden = true;
         detailsQr.removeAttribute('src');
         detailsQrPlaceholder.hidden = true;
+        detailsQr.alt = details.kind === 'open_play'
+            ? 'Open play receipt QR code'
+            : 'Booking receipt QR code';
         const qrSource = typeof details.qr_image_data === 'string' ? details.qr_image_data : '';
         const isSafeImage = qrSource.startsWith('data:image/svg+xml;base64,')
             || /^https?:\/\//i.test(qrSource);
@@ -330,7 +339,7 @@
         if (!detailsOverlay || detailsOverlay.hidden || interactionBusy || (actionModal && !actionModal.hidden)) return;
         detailsRequest?.controller.abort();
         detailsRequest = null;
-        loadedBookingId = null;
+        loadedDetailsKey = null;
         activeDetails = null;
         detailsOverlay.hidden = true;
         document.body.classList.remove('booking-details-open');
@@ -338,18 +347,21 @@
         if (detailsOpener?.isConnected) detailsOpener.focus();
         detailsOpener = null;
     };
-    const openDetails = async (bookingId, opener, allowWhileBusy = false, signal = null) => {
+    const openDetails = async (bookingId, opener, allowWhileBusy = false, signal = null, kind = 'booking') => {
         if (!detailsOverlay || !detailsPanel || !bookingId
             || (interactionBusy && !allowWhileBusy)
             || (actionModal && !actionModal.hidden)) return;
         const id = String(bookingId);
-        if (detailsRequest?.id === id || (loadedBookingId === id && !detailsOverlay.hidden)) return;
+        const detailsKind = kind === 'open_play' ? 'open_play' : 'booking';
+        const key = `${detailsKind}:${id}`;
+        if (detailsRequest?.key === key || (loadedDetailsKey === key && !detailsOverlay.hidden)) return;
         detailsRequest?.controller.abort();
         detailsRequest = null;
-        loadedBookingId = null;
+        loadedDetailsKey = null;
         detailsOpener = opener || document.activeElement;
         detailsOverlay.hidden = false;
         document.body.classList.add('booking-details-open');
+        if (detailsTitle) detailsTitle.textContent = detailsKind === 'open_play' ? 'Open play' : 'Booking details';
         if (detailsError) detailsError.textContent = 'Could not load booking details. Please try again.';
         setDetailsState('loading');
         detailsClose?.focus();
@@ -359,10 +371,14 @@
         const abortRequest = () => controller.abort();
         if (signal?.aborted) controller.abort();
         else signal?.addEventListener('abort', abortRequest, { once: true });
-        const request = { id, controller };
+        const request = { id, key, kind: detailsKind, controller };
         detailsRequest = request;
         try {
-            const url = detailsOverlay.dataset.detailsUrl.replace(':id', encodeURIComponent(id));
+            const detailsTemplate = detailsKind === 'open_play'
+                ? detailsOverlay.dataset.openPlayDetailsUrl
+                : detailsOverlay.dataset.detailsUrl;
+            if (!detailsTemplate) throw new Error('Booking details URL is unavailable.');
+            const url = detailsTemplate.replace(':id', encodeURIComponent(id));
             const details = await fetchJsonWithTimeout(url, {
                 method: 'GET',
                 credentials: 'same-origin',
@@ -375,8 +391,13 @@
                 abortError.name = 'AbortError';
                 throw abortError;
             }
-            fillDetails({ ...details, id });
-            loadedBookingId = id;
+            fillDetails({
+                ...details,
+                id,
+                kind: detailsKind,
+                ...(detailsKind === 'open_play' ? { registration_id: id } : {}),
+            });
+            loadedDetailsKey = key;
             setDetailsState('content');
         } catch (error) {
             if (detailsRequest !== request) return;
@@ -442,6 +463,38 @@
     const renderDetailsActions = (details) => {
         if (!detailsActions) return;
         detailsActions.replaceChildren();
+        if (details.kind === 'open_play') {
+            const controls = make('div', 'booking-action-controls');
+            const cancelUrl = safeSameOriginHttpUrl(details.cancel_url);
+            if (details.can_cancel === true && cancelUrl) {
+                const button = make('button', 'booking-action-button booking-action-button-danger', 'Cancel');
+                button.type = 'button';
+                button.disabled = interactionBusy || (actionModal && !actionModal.hidden);
+                button.addEventListener('click', () => startCancellation(details));
+                controls.append(button);
+            }
+
+            const joinUrl = safeSameOriginHttpUrl(details.join_url);
+            if (joinUrl) {
+                const link = make('a', 'booking-action-button', 'View open play');
+                link.href = joinUrl;
+                link.setAttribute('aria-disabled', String(interactionBusy || Boolean(actionModal && !actionModal.hidden)));
+                link.addEventListener('click', (event) => {
+                    if (interactionBusy || (actionModal && !actionModal.hidden)) {
+                        event.preventDefault();
+                    }
+                });
+                controls.append(link);
+            }
+
+            if (interactionBusy) {
+                const loading = make('p', 'booking-action-hint', interactionLabel || 'Please wait…');
+                loading.setAttribute('aria-live', 'polite');
+                detailsActions.append(loading);
+            }
+            if (controls.childElementCount) detailsActions.append(controls);
+            return;
+        }
         if (!isUpcomingBooking(details)) return;
 
         const controls = make('div', 'booking-action-controls');
@@ -661,9 +714,9 @@
         modalOpener = null;
     };
 
-    const postJson = async (dataKey, bookingId, payload, signal = null, useTimeout = false) => {
-        const template = detailsOverlay.dataset[dataKey];
-        const url = template.replace(':id', encodeURIComponent(String(bookingId)));
+    const postJsonToUrl = async (url, payload, signal = null, useTimeout = false) => {
+        const safeUrl = safeSameOriginHttpUrl(url);
+        if (!safeUrl) throw new Error('The action URL is invalid.');
         const csrfToken = detailsOverlay.dataset.csrfToken
             || document.querySelector('meta[name="csrf-token"]')?.content
             || '';
@@ -683,10 +736,17 @@
         }
 
         if (useTimeout) {
-            return fetchJsonWithTimeout(url, options, 'The server response was not valid JSON.', signal);
+            return fetchJsonWithTimeout(safeUrl, options, 'The server response was not valid JSON.', signal);
         }
-        const response = await fetch(url, options);
+        const response = await fetch(safeUrl, options);
         return readJsonResponse(response, 'The server response was not valid JSON.');
+    };
+
+    const postJson = async (dataKey, bookingId, payload, signal = null, useTimeout = false) => {
+        const template = detailsOverlay.dataset[dataKey];
+        if (!template) throw new Error('The action URL is unavailable.');
+        const url = template.replace(':id', encodeURIComponent(String(bookingId)));
+        return postJsonToUrl(url, payload, signal, useTimeout);
     };
 
     const updateCreditBalance = (data) => {
@@ -769,14 +829,14 @@
         if (actions) actions.replaceChildren(make('span', 'cell-muted', '—'));
     };
 
-    const refreshBookingViews = async (bookingId) => {
+    const refreshBookingViews = async (bookingId, reopenDetails = true) => {
         const controller = new AbortController();
         const timeout = window.setTimeout(() => controller.abort(), 10000);
         invalidateCalendarCaches();
         try {
             await loadCalendarRange(controller.signal, true);
-            if (!controller.signal.aborted && !detailsOverlay.hidden) {
-                loadedBookingId = null;
+            if (reopenDetails && !controller.signal.aborted && !detailsOverlay.hidden) {
+                loadedDetailsKey = null;
                 await openDetails(bookingId, detailsOpener, true, controller.signal);
             }
         } finally {
@@ -814,6 +874,7 @@
         lock: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg>',
         people: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
         wrench: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 6.5a5 5 0 0 0-6.6 6.6L3 18l3 3 4.9-4.9a5 5 0 0 0 6.6-6.6L14 13l-3-3 3.5-3.5Z"/></svg>',
+        check: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7"/></svg>',
     };
 
     const renderCalendar = () => {
@@ -958,6 +1019,8 @@
                 const height = Math.max(16, bottom - top);
                 const busyBar = make('div', `court-month-busy-bar ${config.className}`);
                 busyBar.classList.toggle('is-compact', height <= (isOpenPlay ? rowHeight : rowHeight / 2));
+                const isJoined = isOpenPlay && range.joined === true;
+                busyBar.classList.toggle('is-joined', isJoined);
                 busyBar.style.cssText = `position:absolute;top:${top}px;left:calc(${lane * 100 / laneCount}% + 2px);width:calc(${100 / laneCount}% - 4px);height:${height}px;`;
                 busyBar.insertAdjacentHTML('afterbegin', busyIconMarkup[config.icon]);
                 if (isOpenPlay) {
@@ -979,33 +1042,58 @@
                         });
                     const joinUrl = safeSameOriginHttpUrl(range.join_url);
                     const label = `${config.label} ${timeRange}`;
-                    busyBar.setAttribute('role', 'link');
+                    const registrationId = String(range.registration_id || '');
+                    const hasRegistrationId = /^\d+$/.test(registrationId);
+                    busyBar.setAttribute('role', isJoined ? 'button' : 'link');
                     busyBar.setAttribute('tabindex', '0');
-                    busyBar.setAttribute(
-                        'aria-label',
-                        `Open play, ${dateLabel}, ${formatClock(startTime)} to ${formatClock(endTime)}, ${slotsLabel}`
-                    );
-                    if (!joinUrl) busyBar.setAttribute('aria-disabled', 'true');
+                    busyBar.setAttribute('aria-label', isJoined
+                        ? `Joined open play, ${dateLabel}, ${formatClock(startTime)} to ${formatClock(endTime)}`
+                        : `Open play, ${dateLabel}, ${formatClock(startTime)} to ${formatClock(endTime)}, ${slotsLabel}`);
+                    if ((isJoined && !hasRegistrationId) || (!isJoined && !joinUrl)) {
+                        busyBar.setAttribute('aria-disabled', 'true');
+                    }
                     busyBar.classList.toggle('is-full', slotsLeft === 0);
-                    busyBar.title = `Open play · ${dateLabel} · ${timeRange} · ${slotsLabel}`;
-                    busyBar.append(
-                        make('span', 'court-month-busy-label', label),
-                        make('span', 'court-month-busy-slots', slotsLabel)
-                    );
+                    busyBar.title = `${isJoined ? 'Joined open play' : 'Open play'} · ${dateLabel} · ${timeRange} · ${slotsLabel}`;
+                    const labelNode = make('span', 'court-month-busy-label');
+                    labelNode.append(document.createTextNode(label));
+                    let compactMeta = null;
+                    if (isJoined) {
+                        const joinedLabel = make('span', 'court-month-busy-joined');
+                        joinedLabel.insertAdjacentHTML('afterbegin', busyIconMarkup.check);
+                        joinedLabel.append(document.createTextNode('Joined'));
+                        labelNode.append(document.createTextNode(' · '), joinedLabel);
+
+                        compactMeta = make('span', 'court-month-busy-compact-meta');
+                        compactMeta.insertAdjacentHTML('afterbegin', busyIconMarkup.check);
+                        compactMeta.append(
+                            make('span', '', 'Joined'),
+                            make('span', 'court-month-busy-compact-slots', slotsLabel)
+                        );
+                    }
+                    const slotsNode = make('span', 'court-month-busy-slots', slotsLabel);
+                    busyBar.append(labelNode);
+                    if (compactMeta) busyBar.append(compactMeta);
+                    busyBar.append(slotsNode);
                     const activateOpenPlay = (event) => {
                         event.preventDefault();
-                        if (event.type === 'click') event.stopPropagation();
+                        event.stopPropagation();
                         if (calendarView.classList.contains('is-dragging')
                             || document.body.classList.contains('booking-calendar-dragging')
-                            || suppressedDragClickId !== null
-                            || !joinUrl) {
+                            || suppressedDragClickId !== null) {
                             return;
                         }
+                        if (isJoined) {
+                            if (hasRegistrationId) {
+                                openDetails(registrationId, busyBar, false, null, 'open_play');
+                            }
+                            return;
+                        }
+                        if (!joinUrl) return;
                         window.location.assign(joinUrl);
                     };
                     busyBar.addEventListener('click', activateOpenPlay);
                     busyBar.addEventListener('keydown', (event) => {
-                        if (event.key === 'Enter') activateOpenPlay(event);
+                        if (event.key === 'Enter' || event.key === ' ') activateOpenPlay(event);
                     });
                 } else {
                     busyBar.setAttribute('aria-hidden', 'true');
@@ -2241,17 +2329,34 @@
     const startCancellation = async (details) => {
         if (interactionBusy) return;
         const bookingId = String(details.id);
+        const isOpenPlay = details.kind === 'open_play';
         setInteractionBusy(true, 'Checking refund…');
         try {
-            const preview = await postJson('cancelPreviewUrl', bookingId, null);
-            const given = Number(preview.refunded_credit) || 0;
-            const reserved = Number(preview.refunded_reserved_credit) || 0;
+            const cancelUrl = isOpenPlay ? safeSameOriginHttpUrl(details.cancel_url) : null;
+            if (isOpenPlay && !cancelUrl) throw new Error('The cancellation URL is unavailable.');
+            const previewUrl = isOpenPlay
+                ? safeSameOriginHttpUrl(details.cancel_preview_url)
+                : null;
+            if (isOpenPlay && details.cancel_preview_url && !previewUrl) {
+                throw new Error('The cancellation preview URL is invalid.');
+            }
+            const preview = isOpenPlay
+                ? (previewUrl ? await postJsonToUrl(previewUrl, null) : null)
+                : await postJson('cancelPreviewUrl', bookingId, null);
+            const given = Number(preview?.refunded_credit) || 0;
+            const reserved = Number(preview?.refunded_reserved_credit) || 0;
             setInteractionBusy(false);
             showActionModal({
-                kind: 'cancel',
+                kind: isOpenPlay ? 'cancel_open_play' : 'cancel',
                 bookingId,
-                title: 'Cancel this booking?',
-                message: `This will free the slot. ${formatCurrency(given)} will be returned as given credit and ${formatCurrency(reserved)} as reserved credit.`,
+                cancelUrl,
+                openPlayDetails: isOpenPlay ? details : null,
+                title: isOpenPlay ? 'Cancel this open play registration?' : 'Cancel this booking?',
+                message: isOpenPlay
+                    ? `This will cancel your open play registration.${preview
+                        ? ` ${formatCurrency(given)} will be returned as given credit and ${formatCurrency(reserved)} as reserved credit.`
+                        : ''}`
+                    : `This will free the slot. ${formatCurrency(given)} will be returned as given credit and ${formatCurrency(reserved)} as reserved credit.`,
                 confirmText: 'Confirm cancellation',
                 busyText: 'Cancelling…',
             });
@@ -2265,7 +2370,28 @@
         }
     };
 
-    const finishCancellation = async (bookingId, responseData) => {
+    const updateJoinedOpenPlayAfterCancel = (registrationId) => {
+        const joinedRange = busyRanges.find((range) => (
+            range.type === 'open_play'
+            && String(range.registration_id || '') === String(registrationId)
+        ));
+        if (!joinedRange) return;
+
+        const nextSlotsLeft = Math.min(
+            Number(joinedRange.capacity) || Number.MAX_SAFE_INTEGER,
+            Math.max(0, Number(joinedRange.slots_left) || 0) + 1
+        );
+        busyRanges.forEach((range) => {
+            if (range.type !== 'open_play'
+                || String(range.open_play_id) !== String(joinedRange.open_play_id)
+                || String(range.court) !== String(joinedRange.court)) return;
+            range.joined = false;
+            range.registration_id = null;
+            range.slots_left = nextSlotsLeft;
+        });
+    };
+
+    const finishCancellation = async (bookingId, responseData, openPlayDetails = null) => {
         const given = Number(responseData.refunded_credit) || 0;
         const reserved = Number(responseData.refunded_reserved_credit) || 0;
         const bookingIndex = bookings.findIndex((booking) => String(booking.id) === String(bookingId));
@@ -2273,9 +2399,12 @@
             bookings[bookingIndex] = { ...bookings[bookingIndex], status: 'cancelled' };
             confirmedBookings.set(String(bookingId), { ...bookings[bookingIndex] });
         }
+        if (openPlayDetails) updateJoinedOpenPlayAfterCancel(openPlayDetails.registration_id || bookingId);
         setInteractionBusy(false);
         closeActionModal();
+        if (openPlayDetails) closeDetails();
         renderCalendar();
+        if (openPlayDetails) calendarScroll.focus({ preventScroll: true });
         updateListRowCancelled(bookingId);
         updateCreditBalance(responseData);
         showToast(
@@ -2285,7 +2414,7 @@
             'success'
         );
 
-        void refreshBookingViews(bookingId);
+        void refreshBookingViews(bookingId, !openPlayDetails);
     };
 
     const confirmActionModal = async () => {
@@ -2327,14 +2456,16 @@
                 return;
             }
 
-            if (state.kind === 'cancel') {
+            if (state.kind === 'cancel' || state.kind === 'cancel_open_play') {
                 if (inFlightBookings.has(actionBookingId)) {
                     throw new Error('This booking is already being updated.');
                 }
                 inFlightBookings.add(actionBookingId);
                 ownsInFlightLock = true;
-                const responseData = await postJson('cancelUrl', state.bookingId, null);
-                await finishCancellation(state.bookingId, responseData);
+                const responseData = state.kind === 'cancel_open_play'
+                    ? await postJsonToUrl(state.cancelUrl, null)
+                    : await postJson('cancelUrl', state.bookingId, null);
+                await finishCancellation(state.bookingId, responseData, state.openPlayDetails);
             }
         } catch (error) {
             setInteractionBusy(false);
@@ -2353,7 +2484,9 @@
             }
             actionModalError.textContent = error.status === 429
                 ? rateLimitMessage(error)
-                : 'Could not cancel this booking. Please try again.';
+                : state.kind === 'cancel_open_play'
+                    ? 'Could not cancel this open play registration. Please try again.'
+                    : 'Could not cancel this booking. Please try again.';
             actionModalError.hidden = false;
         } finally {
             if (rescheduleId && operationToken && moveState?.operationToken === operationToken) {

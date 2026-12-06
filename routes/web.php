@@ -508,6 +508,9 @@ Route::middleware(['auth', 'admin.mfa', 'customer.only', 'customer.mfa', 'thrott
     Route::get('/my-bookings/busy-feed', [User_UserController::class, 'bookingsBusyFeed'])
         ->middleware('throttle:bookings-read')
         ->name('user.bookings.busy-feed');
+    Route::get('/my-bookings/open-play/{registration}/details', [User_UserController::class, 'openPlayRegistrationDetails'])
+        ->middleware('throttle:bookings-read')
+        ->name('user.bookings.open-play.details');
     Route::get('/my-bookings/{booking}/move-options', [User_UserController::class, 'bookingMoveOptions'])
         ->middleware('throttle:bookings-read')
         ->name('user.bookings.move-options');

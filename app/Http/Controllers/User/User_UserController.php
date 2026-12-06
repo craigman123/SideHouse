@@ -13,6 +13,7 @@ use App\Models\CustomerCoupon;
 use App\Models\CreditWallet;
 use App\Models\Equipment;
 use App\Models\Membership;
+use App\Models\OpenPlayResultPlayer;
 use App\Models\PaymentReference as PaymentReferenceModel;
 use App\Models\SpecificDateTimeClosure;
 use App\Services\CreditService;
@@ -310,9 +311,32 @@ class User_UserController extends Controller
         $rangeEnd = $range['end'];
         $timezone = 'Asia/Manila';
         $userId = (int) auth()->id();
+        $slotDateStart = $rangeStart->copy()->subDay()->toDateString();
+        $slotDateEnd = $rangeEnd->toDateString();
         $courts = Court::query()->orderBy('id')->get(['id', 'name']);
         $busyRanges = [];
         $openPlayAvailability = app(OpenPlayAvailability::class);
+        $openPlayRegistrations = Booking::query()
+            ->where('user_id', $userId)
+            ->whereNotIn('status', ['cancelled', 'expired'])
+            ->whereHas('courtBlock', fn ($query) => $query
+                ->where('type', 'open_play')
+                ->whereDate('block_date', '>=', $slotDateStart)
+                ->whereDate('block_date', '<=', $slotDateEnd))
+            ->get(['id', 'court_id', 'court_block_id']);
+        $removedRegistrationIds = OpenPlayResultPlayer::query()
+            ->whereIn('booking_id', $openPlayRegistrations->pluck('id'))
+            ->where('is_active', false)
+            ->pluck('booking_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+        $openPlayRegistrationsByBlockAndCourt = $openPlayRegistrations
+            ->reject(fn (Booking $registration) => in_array(
+                (int) $registration->id,
+                $removedRegistrationIds,
+                true
+            ))
+            ->keyBy(fn (Booking $registration) => $registration->court_block_id . '|' . $registration->court_id);
 
         $appendRange = function (
             ?int $courtId,
@@ -325,7 +349,8 @@ class User_UserController extends Controller
             $courts,
             $rangeStart,
             $rangeEnd,
-            $openPlayAvailability
+            $openPlayAvailability,
+            $openPlayRegistrationsByBlockAndCourt
         ): void {
             if (! ($start->lessThan($rangeEnd) && $end->greaterThan($rangeStart))) {
                 return;
@@ -360,6 +385,12 @@ class User_UserController extends Controller
                             'court' => (int) $court->id,
                             'court_block_id' => (int) $openPlayBlock->getKey(),
                         ]),
+                        'joined' => $openPlayRegistrationsByBlockAndCourt->has(
+                            $openPlayBlock->getKey() . '|' . $court->id
+                        ),
+                        'registration_id' => $openPlayRegistrationsByBlockAndCourt->get(
+                            $openPlayBlock->getKey() . '|' . $court->id
+                        )?->id,
                     ];
                 }
                 $key = implode('|', [$entry['court'], $entry['start'], $entry['end'], $entry['type']]);
@@ -367,8 +398,6 @@ class User_UserController extends Controller
             }
         };
 
-        $slotDateStart = $rangeStart->copy()->subDay()->toDateString();
-        $slotDateEnd = $rangeEnd->toDateString();
         $slotBookings = Booking::query()
             ->whereNotIn('status', ['cancelled', 'expired'])
             ->whereNull('court_block_id')
@@ -635,6 +664,61 @@ class User_UserController extends Controller
             'payment_reference' => $paymentReference?->payment_reference ?? $paymentReference?->id,
             'created_at' => $booking->created_at?->toIso8601String(),
             'qr_image_data' => $qrImageData,
+        ]);
+    }
+
+    public function openPlayRegistrationDetails(Booking $registration): JsonResponse
+    {
+        abort_unless((int) $registration->user_id === (int) auth()->id(), 404);
+
+        $registration->loadMissing(['court', 'courtBlock', 'paymentReference.receipt']);
+        $openPlayBlock = $registration->courtBlock;
+        abort_unless($openPlayBlock !== null && $openPlayBlock->type === 'open_play', 404);
+
+        $paymentReference = $registration->paymentReference;
+        $receipt = $paymentReference?->receipt;
+        $date = $openPlayBlock->block_date->toDateString();
+        $start = Carbon::parse($date . ' ' . $openPlayBlock->start_time, 'Asia/Manila');
+        $end = Carbon::parse($date . ' ' . $openPlayBlock->end_time, 'Asia/Manila');
+        if ($end->lessThanOrEqualTo($start)) {
+            $end->addDay();
+        }
+
+        $givenUsed = (int) $registration->given_used;
+        $reservedUsed = (int) $registration->reserved_used;
+        $cashPaid = (int) $registration->cash_paid;
+        $qrImageData = $receipt?->receipt_token
+            ? 'data:image/svg+xml;base64,' . base64_encode(\App\Support\QrCodeGenerator::svg($receipt->receipt_token))
+            : $paymentReference?->qr_image_url;
+        $canCancel = in_array($registration->status, ['pending', 'paid'], true)
+            && $start->isFuture();
+
+        return response()->json([
+            'booking_code' => $receipt?->receipt_number ?? 'Booking #' . $registration->id,
+            'court' => $registration->court?->name ?? 'Court ' . $registration->court_id,
+            'session_title' => $openPlayBlock->title ?: 'Open play',
+            'date' => $date,
+            'start_time' => $start->format('H:i:s'),
+            'end_time' => $end->format('H:i:s'),
+            'duration_minutes' => $start->diffInMinutes($end),
+            'status' => $registration->status,
+            'amount' => (float) $registration->amount,
+            'given_used' => $givenUsed,
+            'reserved_used' => $reservedUsed,
+            'cash_paid' => $cashPaid,
+            'total_paid' => $givenUsed + $reservedUsed + $cashPaid,
+            'payment_method' => $paymentReference?->payment_method ?? $registration->payment_method,
+            'payment_reference' => $paymentReference?->payment_reference ?? $paymentReference?->id,
+            'qr_image_data' => $qrImageData,
+            'join_url' => route('book.index', [
+                'date' => $date,
+                'time' => $start->format('H:i'),
+                'court' => (int) $registration->court_id,
+                'court_block_id' => (int) $openPlayBlock->getKey(),
+            ]),
+            'cancel_url' => route('user.bookings.cancel', ['booking' => $registration->id]),
+            'cancel_preview_url' => route('user.bookings.cancel.preview', ['booking' => $registration->id]),
+            'can_cancel' => $canCancel,
         ]);
     }
 

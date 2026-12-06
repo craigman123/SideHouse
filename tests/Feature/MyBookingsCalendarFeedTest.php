@@ -83,6 +83,8 @@ class MyBookingsCalendarFeedTest extends TestCase
         ]);
         $fullSession = $this->openPlayBlock($owner, $court, '20:00:00', 2);
         $partialSession = $this->openPlayBlock($owner, $court, '21:00:00', 4);
+        $cancelledSession = $this->openPlayBlock($owner, $court, '22:00:00', 4);
+        $removedSession = $this->openPlayBlock($owner, $court, '23:00:00', 4);
 
         foreach (range(1, 2) as $index) {
             $player = User::factory()->create(['role' => 'user']);
@@ -96,6 +98,12 @@ class MyBookingsCalendarFeedTest extends TestCase
         $cancelledPlayer = User::factory()->create(['role' => 'user']);
         $this->booking($cancelledPlayer, $court, '2026-12-16', 'cancelled')
             ->update(['court_block_id' => $partialSession->id]);
+        $ownRegistration = $this->booking($owner, $court, '2026-12-16', 'paid');
+        $ownRegistration->update(['court_block_id' => $partialSession->id]);
+        $cancelledRegistration = $this->booking($owner, $court, '2026-12-16', 'cancelled');
+        $cancelledRegistration->update(['court_block_id' => $cancelledSession->id]);
+        $removedRegistration = $this->booking($owner, $court, '2026-12-16', 'paid');
+        $removedRegistration->update(['court_block_id' => $removedSession->id]);
 
         $result = OpenPlayResult::query()->create([
             'court_block_id' => $partialSession->id,
@@ -115,6 +123,29 @@ class MyBookingsCalendarFeedTest extends TestCase
             'display_name' => 'Removed player private name',
             'is_active' => false,
         ]);
+        $removedResult = OpenPlayResult::query()->create([
+            'court_block_id' => $removedSession->id,
+            'open_play_title' => 'Removed registration result',
+            'open_play_date' => '2026-12-16',
+            'start_time' => '23:00:00',
+            'end_time' => '00:00:00',
+            'court_label' => $court->name,
+            'tokens_per_win' => 1,
+            'podiums_per_level' => 1,
+            'minimum_tokens_for_placement' => 0,
+            'status' => 'draft',
+        ]);
+        OpenPlayResultPlayer::query()->create([
+            'open_play_result_id' => $removedResult->id,
+            'booking_id' => $removedRegistration->id,
+            'user_id' => $owner->user_id,
+            'player_type' => 'account',
+            'display_name' => $owner->name,
+            'is_member_at_entry' => false,
+            'wins' => 0,
+            'losses' => 0,
+            'is_active' => false,
+        ]);
 
         $response = $this->actingAs($owner, config('auth.multi_guard') ? 'customer' : null)
             ->getJson(route('user.bookings.busy-feed', [
@@ -126,10 +157,14 @@ class MyBookingsCalendarFeedTest extends TestCase
             ->keyBy('open_play_id');
         $fullEntry = $entries->get($fullSession->id);
         $partialEntry = $entries->get($partialSession->id);
+        $cancelledEntry = $entries->get($cancelledSession->id);
+        $removedEntry = $entries->get($removedSession->id);
 
         $this->assertNotNull($fullEntry);
         $this->assertSame(0, $fullEntry['slots_left']);
         $this->assertSame(2, $fullEntry['capacity']);
+        $this->assertFalse($fullEntry['joined']);
+        $this->assertNull($fullEntry['registration_id']);
         $this->assertSame(
             route('book.index', [
                 'date' => '2026-12-16',
@@ -141,16 +176,27 @@ class MyBookingsCalendarFeedTest extends TestCase
         );
 
         $this->assertNotNull($partialEntry);
-        $this->assertSame(3, $partialEntry['slots_left']);
+        $this->assertSame(2, $partialEntry['slots_left']);
         $this->assertSame(4, $partialEntry['capacity']);
+        $this->assertTrue($partialEntry['joined']);
+        $this->assertSame($ownRegistration->id, $partialEntry['registration_id']);
         $this->assertSame(
-            ['court', 'start', 'end', 'type', 'open_play_id', 'slots_left', 'capacity', 'join_url'],
+            [
+                'court', 'start', 'end', 'type', 'open_play_id', 'slots_left',
+                'capacity', 'join_url', 'joined', 'registration_id',
+            ],
             array_keys($partialEntry)
         );
+        $this->assertFalse($cancelledEntry['joined']);
+        $this->assertNull($cancelledEntry['registration_id']);
+        $this->assertFalse($removedEntry['joined']);
+        $this->assertNull($removedEntry['registration_id']);
         $this->assertArrayNotHasKey('user_id', $partialEntry);
         $this->assertArrayNotHasKey('name', $partialEntry);
         $this->assertArrayNotHasKey('email', $partialEntry);
         $this->assertArrayNotHasKey('payment_reference_id', $partialEntry);
+        $this->assertStringNotContainsString($activePlayer->name, json_encode($response->json('busy_ranges')));
+        $this->assertStringNotContainsString($activePlayer->email, json_encode($response->json('busy_ranges')));
         $this->assertStringNotContainsString(
             'Removed player private name',
             json_encode($response->json('busy_ranges'))
@@ -159,7 +205,7 @@ class MyBookingsCalendarFeedTest extends TestCase
 
     private function openPlayBlock(User $owner, Court $court, string $start, int $capacity): CourtBlock
     {
-        $end = sprintf('%02d:00:00', (int) substr($start, 0, 2) + 1);
+        $end = sprintf('%02d:00:00', ((int) substr($start, 0, 2) + 1) % 24);
 
         return CourtBlock::query()->create([
             'court_id' => $court->id,

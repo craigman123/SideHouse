@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Booking;
 use App\Models\Court;
+use App\Models\CourtBlock;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -35,6 +36,61 @@ class MyBookingsDetailsSmokeTest extends TestCase
         $this->actingAs($otherUser, $guard)
             ->getJson(route('user.bookings.details', ['booking' => $booking->id]))
             ->assertNotFound();
+    }
+
+    public function test_open_play_registration_details_are_owner_only_and_use_safe_receipt_fields(): void
+    {
+        [$owner, , $registration] = $this->openPlayRegistrationFixture();
+        $guard = config('auth.multi_guard') ? 'customer' : null;
+
+        $this->actingAs($owner, $guard)
+            ->getJson(route('user.bookings.open-play.details', ['registration' => $registration->id]))
+            ->assertOk()
+            ->assertJsonPath('booking_code', 'Booking #'.$registration->id)
+            ->assertJsonPath('session_title', 'Details Open Play')
+            ->assertJsonPath('date', '2035-05-16')
+            ->assertJsonPath('start_time', '18:00:00')
+            ->assertJsonPath('end_time', '20:00:00')
+            ->assertJsonPath('amount', 200)
+            ->assertJsonPath('qr_image_data', null)
+            ->assertJsonPath('can_cancel', true)
+            ->assertJsonPath('cancel_url', route('user.bookings.cancel', ['booking' => $registration->id]))
+            ->assertJsonMissingPath('email')
+            ->assertJsonMissingPath('customer_name');
+    }
+
+    public function test_another_user_is_blocked_from_open_play_registration_details(): void
+    {
+        [, $otherUser, $registration] = $this->openPlayRegistrationFixture();
+        $guard = config('auth.multi_guard') ? 'customer' : null;
+
+        $this->actingAs($otherUser, $guard)
+            ->getJson(route('user.bookings.open-play.details', ['registration' => $registration->id]))
+            ->assertNotFound();
+    }
+
+    private function openPlayRegistrationFixture(): array
+    {
+        [$owner, $otherUser, $registration] = $this->bookingFixture();
+        $block = CourtBlock::query()->create([
+            'court_id' => $registration->court_id,
+            'type' => 'open_play',
+            'title' => 'Details Open Play',
+            'block_date' => '2035-05-16',
+            'start_time' => '18:00:00',
+            'end_time' => '20:00:00',
+            'max_players' => 8,
+            'price_per_player' => 100,
+            'created_by' => $owner->user_id,
+        ]);
+        $registration->update([
+            'court_block_id' => $block->id,
+            'date' => '2035-05-16',
+            'start_time' => '18:00:00',
+            'end_time' => '20:00:00',
+        ]);
+
+        return [$owner, $otherUser, $registration];
     }
 
     private function bookingFixture(): array
