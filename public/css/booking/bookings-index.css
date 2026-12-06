@@ -1588,3 +1588,37 @@ body.booking-details-open {
         background: var(--surface-2);
     }
 }
+.my-bookings-calendar .court-month-bar.is-open-play-booking {
+    background: #f2b705 !important;
+    border: 2px solid #16a34a !important;
+    color: #1a1300 !important;
+    cursor: pointer;
+    box-shadow: none;
+}
+.my-bookings-calendar .court-month-bar.is-open-play-booking .court-month-bar-copy,
+.my-bookings-calendar .court-month-bar.is-open-play-booking .court-month-bar-time {
+    color: #1a1300 !important;
+}
+.court-month-bar-joined {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 2px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #14532d;
+}
+.court-month-bar-joined svg {
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.my-bookings-calendar-legend-icon.busy-open-play-joined {
+    background: #f2b705 !important;
+    border: 2px solid #16a34a !important;
+    color: #1a1300 !important;
+}

@@ -438,6 +438,17 @@
         return { range: busyRange, start, end };
     };
 
+    const isOpenPlayBooking = (booking) => {
+        if (!booking || String(booking.status || '').toLowerCase() === 'cancelled') return false;
+        if (booking.is_open_play === true) return true;
+        const start = String(booking.start || '').slice(0, 5);
+        const end = String(booking.end || '').slice(0, 5);
+        return busyRanges.some((range) => range.type === 'open_play'
+            && String(range.start || '').slice(0, 10) === String(booking.date || '')
+            && String(range.start || '').slice(11, 16) === start
+            && String(range.end || '').slice(11, 16) === end);
+    };
+
     const currentDate = today || toDateValue(new Date());
     monthInput.value = currentDate.slice(0, 7);
     weekInput.value = currentDate;
@@ -1029,6 +1040,10 @@
             dateBusy.forEach(({ range, start, end, lane, laneCount }) => {
                 const config = getBusyTypeConfig(range.type);
                 const isOpenPlay = range.type === 'open_play';
+                if (isOpenPlay && displayedBookings.some((item) => isOpenPlayBooking(item)
+                    && item.date === dateValue
+                    && toMinutes(item.start) === start
+                    && (toMinutes(item.end) || 1440) === end)) return;
                 const top = ((start - (startHour * 60)) / 60) * rowHeight;
                 const bottom = Math.min(chartHeight, ((end - (startHour * 60)) / 60) * rowHeight);
                 if (top < 0 || top >= chartHeight || bottom <= top) return;
@@ -1134,13 +1149,19 @@
                 bar.setAttribute('aria-label', label);
                 bar.setAttribute('tabindex', '0');
                 bar.dataset.bookingId = String(booking.id || '');
+                const joinedOpenPlay = isOpenPlayBooking(booking);
+                if (joinedOpenPlay) {
+                    bar.classList.add('is-open-play-booking');
+                    bar.title = `Joined open play · ${eventTime}`;
+                    bar.setAttribute('aria-label', `Joined open play, ${booking.court}, ${eventTime}`);
+                }
                 bar.classList.add('is-clickable');
                 if (booking._movePending) bar.classList.add('is-move-pending');
                 if (booking._moveSaving) bar.classList.add('is-move-saving');
                 const bookingId = String(booking.id);
                 const dragGuards = {
                     inputSupported: pointerDraggingSupported || touchDraggingSupported,
-                    notOpenPlay: !booking.is_open_play,
+                    notOpenPlay: !isOpenPlayBooking(booking),
                     notStacked: !isStacked,
                     upcoming: isUpcomingCalendarBooking(booking),
                     notLocked: !moveLocks.has(bookingId),
@@ -1157,6 +1178,12 @@
                     make('span', 'court-month-bar-copy', booking.court),
                     make('span', 'court-month-bar-time', eventTime)
                 );
+                if (joinedOpenPlay) {
+                    const joinedLabel = make('span', 'court-month-bar-joined');
+                    joinedLabel.insertAdjacentHTML('afterbegin', busyIconMarkup.check);
+                    joinedLabel.append(document.createTextNode('Joined'));
+                    bar.append(joinedLabel);
+                }
                 bar.addEventListener('click', (event) => {
                     if (suppressedDragClickId === String(booking.id)) {
                         event.preventDefault();
@@ -1511,7 +1538,7 @@
             || event.button !== 0
             || event.isPrimary === false
             || event.pointerType === 'touch'
-            || booking.is_open_play
+            || isOpenPlayBooking(booking)
             || !bar.classList.contains('is-draggable')
             || interactionBusy
             || dragDropPending
@@ -1566,7 +1593,7 @@
 
     const startTouchBookingDrag = (event, booking, bar) => {
         if (!touchDraggingSupported
-            || booking.is_open_play
+            || isOpenPlayBooking(booking)
             || !bar.classList.contains('is-draggable')
             || interactionBusy
             || dragDropPending
