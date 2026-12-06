@@ -899,6 +899,12 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
     user-select: none;
 }
 
+.my-bookings-page .my-bookings-calendar .court-month-busy-bar *,
+.my-bookings-page .my-bookings-calendar-legend,
+.my-bookings-page .my-bookings-calendar-legend * {
+    pointer-events: none;
+}
+
 .my-bookings-page .my-bookings-calendar .court-month-busy-bar .court-month-busy-label {
     display: block;
     min-width: 0;
@@ -1074,7 +1080,7 @@ body.booking-calendar-dragging {
 
 .my-bookings-page .court-week-grid .court-month-busy-bar {
     padding: 2px 1px;
-    font-size: .5625rem;
+    font-size: .7625rem;
 }
 
 .my-bookings-page .booking-action-controls,

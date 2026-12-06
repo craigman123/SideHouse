@@ -637,6 +637,11 @@
         closed: { className: 'busy-closed', label: 'Closed', icon: 'lock' },
         maintenance: { className: 'busy-maintenance', label: 'Maintenance', icon: 'wrench' },
     };
+    const getBusyTypeConfig = (type) => (
+        Object.prototype.hasOwnProperty.call(busyTypeConfig, type)
+            ? busyTypeConfig[type]
+            : busyTypeConfig.blocked
+    );
     const busyIconMarkup = {
         book: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4.5h12a2 2 0 0 1 2 2v13H8a3 3 0 0 1-3-3v-12Z"/><path d="M8 19.5a3 3 0 0 1-3-3M9 8h7M9 12h7"/></svg>',
         lock: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg>',
@@ -778,7 +783,7 @@
             });
 
             dateBusy.forEach(({ range, start, end, lane, laneCount }) => {
-                const config = busyTypeConfig[range.type] || busyTypeConfig.blocked;
+                const config = getBusyTypeConfig(range.type);
                 const top = ((start - (startHour * 60)) / 60) * rowHeight;
                 const bottom = Math.min(chartHeight, ((end - (startHour * 60)) / 60) * rowHeight);
                 if (top < 0 || top >= chartHeight || bottom <= top) return;
@@ -923,6 +928,10 @@
             clearMoveOptionOverlays();
             return;
         }
+        if (state.moveOptionsStatus === 'loaded' && !state.moveOptions?.length) {
+            clearMoveOptionOverlays();
+            return;
+        }
         grid.classList.add('has-move-options');
         grid.querySelectorAll('.is-move-option-dimmed, .is-move-option-allowed, .is-move-option-extra')
             .forEach((cell) => {
@@ -1008,7 +1017,10 @@
             return targetStart < otherEnd && targetEnd > otherStart;
         });
         const optionRangeMatches = state.moveOptionsRangeKey === visibleRangeKey();
-        const optionsLoaded = state.moveOptionsStatus === 'loaded' && optionRangeMatches;
+        const optionsLoaded = state.moveOptionsStatus === 'loaded'
+            && optionRangeMatches
+            && Array.isArray(state.moveOptions)
+            && state.moveOptions.length > 0;
         const moveOption = optionsLoaded ? getMoveOption(state, date, startTime) : null;
         const isInvalid = isPast || isConflict || (optionsLoaded && !moveOption);
 
@@ -1349,13 +1361,12 @@
                 throw invalidMove;
             }
 
-            let optionsUnavailable = false;
+            let optionsUnavailable = !Array.isArray(state.moveOptions) || state.moveOptions.length === 0;
             if (state.moveOptionsStatus === 'loading') {
                 cancelMoveOptionsRequest(state);
                 optionsUnavailable = true;
             } else if (state.moveOptionsStatus === 'error') {
-                if (state.moveOptionsRateLimited) throw state.moveOptionsError;
-                throw state.moveOptionsError || new Error('Could not check available move times.');
+                optionsUnavailable = true;
             } else if (state.moveOptionsStatus !== 'loaded') {
                 optionsUnavailable = true;
             }
@@ -1620,13 +1631,14 @@
                 clearMoveOptionOverlays();
                 if (bookingDrag === state) {
                     if (error.status === 429) {
-                        cancelBookingDrag();
                         setMoveHint(rateLimitMessage(error), false, false, true);
                     } else {
-                        cancelBookingDrag();
-                        shakeBooking(state.booking.id);
-                        setMoveHint('');
-                        showToast('Could not reschedule this booking. Please try again.', 'error');
+                        setMoveHint(
+                            "Couldn't check available times. The selected time will be checked before saving.",
+                            false,
+                            false,
+                            true
+                        );
                     }
                 }
             }
