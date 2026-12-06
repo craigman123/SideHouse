@@ -280,7 +280,7 @@
         if (detailsOpener?.isConnected) detailsOpener.focus();
         detailsOpener = null;
     };
-    const openDetails = async (bookingId, opener, allowWhileBusy = false) => {
+    const openDetails = async (bookingId, opener, allowWhileBusy = false, signal = null) => {
         if (!detailsOverlay || !detailsPanel || !bookingId
             || (interactionBusy && !allowWhileBusy)
             || (actionModal && !actionModal.hidden)) return;
@@ -297,6 +297,9 @@
         detailsClose?.focus();
 
         const controller = new AbortController();
+        const abortRequest = () => controller.abort();
+        if (signal?.aborted) controller.abort();
+        else signal?.addEventListener('abort', abortRequest, { once: true });
         const request = { id, controller };
         detailsRequest = request;
         try {
@@ -321,6 +324,7 @@
                 : 'Could not load booking details. Please try again.';
             setDetailsState('error');
         } finally {
+            signal?.removeEventListener('abort', abortRequest);
             if (detailsRequest === request) detailsRequest = null;
         }
     };
@@ -593,11 +597,17 @@
     };
 
     const refreshBookingViews = async (bookingId) => {
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 10000);
         invalidateCalendarCaches();
-        await loadCalendarRange();
-        if (!detailsOverlay.hidden) {
-            loadedBookingId = null;
-            await openDetails(bookingId, detailsOpener, true);
+        try {
+            await loadCalendarRange(controller.signal);
+            if (!controller.signal.aborted && !detailsOverlay.hidden) {
+                loadedBookingId = null;
+                await openDetails(bookingId, detailsOpener, true, controller.signal);
+            }
+        } finally {
+            window.clearTimeout(timeout);
         }
     };
 
@@ -793,15 +803,7 @@
                     && !interactionBusy
                     && !dragDropPending
                     && grid.getAttribute('aria-busy') !== 'true';
-                if (canDrag) {
-                    bar.classList.add('is-draggable');
-                    if (pointerDraggingSupported) {
-                        bar.addEventListener('pointerdown', (event) => startBookingDrag(event, booking, bar));
-                    }
-                    if (touchDraggingSupported) {
-                        bar.addEventListener('touchstart', (event) => startTouchBookingDrag(event, booking, bar), { passive: true });
-                    }
-                }
+                if (canDrag) bar.classList.add('is-draggable');
                 bar.append(
                     make('span', 'court-month-bar-copy', booking.court),
                     make('span', 'court-month-bar-time', eventTime)
@@ -841,15 +843,27 @@
             .forEach((cell) => cell.classList.remove('is-drag-target', 'is-drag-target-invalid'));
     };
 
-    const clearDragVisuals = (state, { keepClone = false, keepGhost = false } = {}) => {
+    const clearDragVisuals = (state) => {
         clearDragHighlights();
-        if (!keepGhost) state.ghost?.remove();
-        if (!keepClone) state.clone?.remove();
+        state.ghost?.remove();
+        state.clone?.remove();
+        document.querySelectorAll('.booking-calendar-drag-clone, .booking-calendar-drag-ghost')
+            .forEach((overlay) => overlay.remove());
         if (state.animationFrame) cancelAnimationFrame(state.animationFrame);
         state.animationFrame = 0;
+        state.ghost = null;
+        state.clone = null;
+        state.started = false;
+        state.dragMoved = false;
+        if (bookingDrag === state) bookingDrag = null;
         state.bar.classList.remove('is-dragging');
+        state.bar.classList.remove('is-move-pending');
         calendarView.classList.remove('is-dragging');
         document.body.classList.remove('booking-calendar-dragging');
+        console.assert(
+            !document.querySelector('.booking-calendar-drag-clone, .booking-calendar-drag-ghost'),
+            'Calendar drag overlays were not fully removed.'
+        );
     };
 
     const clearDragTarget = (state) => {
@@ -1080,6 +1094,7 @@
             || event.button !== 0
             || event.isPrimary === false
             || event.pointerType === 'touch'
+            || !bar.classList.contains('is-draggable')
             || interactionBusy
             || dragDropPending
             || grid.getAttribute('aria-busy') === 'true'
@@ -1132,6 +1147,7 @@
 
     const startTouchBookingDrag = (event, booking, bar) => {
         if (!touchDraggingSupported
+            || !bar.classList.contains('is-draggable')
             || interactionBusy
             || dragDropPending
             || grid.getAttribute('aria-busy') === 'true'
@@ -1185,6 +1201,20 @@
             state.started = true;
             startDragVisuals(state);
         }, 450);
+    };
+
+    const handleCalendarPointerDown = (event) => {
+        const bar = event.target.closest?.('.court-month-bar[data-booking-id]');
+        if (!bar || !grid.contains(bar) || !bar.classList.contains('is-draggable')) return;
+        const booking = bookings.find((item) => String(item.id) === bar.dataset.bookingId);
+        if (booking) startBookingDrag(event, booking, bar);
+    };
+
+    const handleCalendarTouchStart = (event) => {
+        const bar = event.target.closest?.('.court-month-bar[data-booking-id]');
+        if (!bar || !grid.contains(bar) || !bar.classList.contains('is-draggable')) return;
+        const booking = bookings.find((item) => String(item.id) === bar.dataset.bookingId);
+        if (booking) startTouchBookingDrag(event, booking, bar);
     };
 
     const handleDragPointerMove = (event) => {
@@ -1353,7 +1383,7 @@
             }
             if (changedBookingCodes.has(error.code)) {
                 setMoveHint('');
-                await refreshBookingViews(bookingId);
+                void refreshBookingViews(bookingId);
                 return;
             }
 
@@ -1365,15 +1395,16 @@
             if (pendingDropState === state) pendingDropState = null;
             clearMoveOptionOverlays();
             clearDragVisuals(state);
-            state.started = false;
-            if (bookingDrag === state) bookingDrag = null;
             if (ownsDropState) dragDropPending = false;
-            if (ownsInFlightLock) inFlightBookings.delete(bookingId);
+            if (ownsInFlightLock) {
+                inFlightBookings.delete(bookingId);
+            }
             if (ownsBusyState && interactionBusy) setInteractionBusy(false);
             if (calendarMoveHint?.textContent === 'Checking available move times…'
                 || calendarMoveHint?.textContent === 'Checking selected time…') {
                 setMoveHint('');
             }
+            if (ownsInFlightLock) renderCalendar();
         }
     };
 
@@ -1403,8 +1434,9 @@
         }
 
         markDragClickHandled(state.booking.id);
-        if (state.target) clearDragVisuals(state, { keepClone: true, keepGhost: true });
-        else clearDragVisuals(state);
+        const hasTarget = Boolean(state.target);
+        clearDragVisuals(state);
+        if (hasTarget) state.bar.classList.add('is-move-pending');
         submitDragDrop(state);
     };
 
@@ -1423,8 +1455,9 @@
             return;
         }
         markDragClickHandled(state.booking.id);
-        if (state.target) clearDragVisuals(state, { keepClone: true, keepGhost: true });
-        else clearDragVisuals(state);
+        const hasTarget = Boolean(state.target);
+        clearDragVisuals(state);
+        if (hasTarget) state.bar.classList.add('is-move-pending');
         submitDragDrop(state);
     };
 
@@ -1451,12 +1484,14 @@
     };
 
     if (pointerDraggingSupported) {
+        grid.addEventListener('pointerdown', handleCalendarPointerDown);
         window.addEventListener('pointermove', handleDragPointerMove, { passive: false });
         window.addEventListener('pointerup', handleDragPointerUp);
         window.addEventListener('pointercancel', cancelActiveCalendarDrag);
     }
 
     if (touchDraggingSupported) {
+        grid.addEventListener('touchstart', handleCalendarTouchStart, { passive: true });
         document.addEventListener('touchmove', handleTouchDragMove, { passive: false });
         document.addEventListener('touchend', handleTouchDragEnd);
         document.addEventListener('touchcancel', cancelActiveCalendarDrag);
@@ -1579,7 +1614,7 @@
         return promise;
     };
 
-    const fetchCalendarRange = (start, end, cacheKey) => {
+    const fetchCalendarRange = (start, end, cacheKey, signal = null) => {
         if (calendarFeedCache.has(cacheKey)) {
             return Promise.resolve(calendarFeedCache.get(cacheKey));
         }
@@ -1600,11 +1635,13 @@
                     method: 'GET',
                     credentials: 'same-origin',
                     headers: { Accept: 'application/json' },
+                    signal,
                 }),
                 fetch(busyUrl.toString(), {
                     method: 'GET',
                     credentials: 'same-origin',
                     headers: { Accept: 'application/json' },
+                    signal,
                 }),
             ]);
             const [payload, busyPayload] = await Promise.all([
@@ -1644,7 +1681,7 @@
         }
     };
 
-    const loadCalendarRange = async () => {
+    const loadCalendarRange = async (signal = null) => {
         const range = visibleRange();
         const start = toDateValue(range.start);
         const end = toDateValue(addDays(range.start, range.count - 1));
@@ -1666,10 +1703,14 @@
         summary.textContent = 'Loading bookings...';
         grid.setAttribute('aria-busy', 'true');
         try {
-            const data = await fetchCalendarRange(start, end, rangeKey);
+            const data = await fetchCalendarRange(start, end, rangeKey, signal);
             applyCalendarRange(data, rangeKey, requestSequence);
         } catch (error) {
             if (requestSequence !== calendarRequestSequence || visibleRangeKey() !== rangeKey) return;
+            if (signal?.aborted || error.name === 'AbortError') {
+                grid.setAttribute('aria-busy', 'false');
+                return;
+            }
             bookings = [];
             busyRanges = [];
             grid.replaceChildren();
@@ -1733,7 +1774,7 @@
         renderCalendar();
     };
 
-    const handleMoveError = async (error, bookingId, fromModal) => {
+    const handleMoveError = (error, bookingId, fromModal) => {
         if (error.name === 'AbortError') return;
         const isInvalidMove = invalidMoveCodes.has(error.code);
         const shouldShake = error.status !== 429
@@ -1753,7 +1794,7 @@
 
         if (changedBookingCodes.has(error.code)) {
             setMoveHint('');
-            await refreshBookingViews(bookingId);
+            void refreshBookingViews(bookingId);
             return;
         }
 
@@ -1783,9 +1824,12 @@
                 updatedBooking.end_time || updatedBooking.end,
                 preview.new_end_time || `${pad(Math.floor(((toMinutes(start) + (moveState?.durationMinutes || 0)) % 1440) / 60))}:${pad((toMinutes(start) + (moveState?.durationMinutes || 0)) % 60)}`
             );
-            const price = Number(responseData.new_price ?? updatedBooking.amount);
+            const price = Number(responseData.new_price ?? updatedBooking.amount ?? updatedBooking.price);
             bookings[bookingIndex] = {
                 ...confirmed,
+                ...updatedBooking,
+                id: confirmed.id,
+                status: confirmed.status,
                 date,
                 start,
                 end,
@@ -1793,6 +1837,7 @@
             };
         }
         moveLocks.delete(id);
+        inFlightBookings.delete(id);
         moveBooking = null;
         setMoveHint('');
         renderCalendar();
@@ -1811,10 +1856,7 @@
             'success'
         );
 
-        setInteractionBusy(true, 'Updating booking…');
-        await refreshBookingViews(bookingId);
-        setInteractionBusy(false);
-        renderCalendar();
+        void refreshBookingViews(bookingId);
     };
 
     const requestMovePreview = async (date, startTime, operationToken) => {
@@ -1902,8 +1944,13 @@
     const finishCancellation = async (bookingId, responseData) => {
         const given = Number(responseData.refunded_credit) || 0;
         const reserved = Number(responseData.refunded_reserved_credit) || 0;
+        const bookingIndex = bookings.findIndex((booking) => String(booking.id) === String(bookingId));
+        if (bookingIndex >= 0) {
+            bookings[bookingIndex] = { ...bookings[bookingIndex], status: 'cancelled' };
+        }
         setInteractionBusy(false);
         closeActionModal();
+        renderCalendar();
         updateListRowCancelled(bookingId);
         updateCreditBalance(responseData);
         showToast(
@@ -1913,17 +1960,17 @@
             'success'
         );
 
-        setInteractionBusy(true, 'Updating booking…');
-        await refreshBookingViews(bookingId);
-        setInteractionBusy(false);
+        void refreshBookingViews(bookingId);
     };
 
     const confirmActionModal = async () => {
         if (!actionModalState || interactionBusy) return;
         const state = actionModalState;
         const rescheduleId = state.kind === 'reschedule' ? String(state.bookingId) : null;
+        const actionBookingId = String(state.bookingId);
         let moveState = null;
         let operationToken = null;
+        let ownsInFlightLock = false;
         actionModalError.hidden = true;
         actionModalError.textContent = '';
         setInteractionBusy(true, state.busyText);
@@ -1937,6 +1984,7 @@
                 operationToken = Symbol(rescheduleId);
                 moveState.operationToken = operationToken;
                 inFlightBookings.add(rescheduleId);
+                ownsInFlightLock = true;
                 const controller = new AbortController();
                 moveState.actionController = controller;
                 const responseData = await postJson(
@@ -1955,16 +2003,26 @@
             }
 
             if (state.kind === 'cancel') {
+                if (inFlightBookings.has(actionBookingId)) {
+                    throw new Error('This booking is already being updated.');
+                }
+                inFlightBookings.add(actionBookingId);
+                ownsInFlightLock = true;
                 const responseData = await postJson('cancelUrl', state.bookingId, null);
                 await finishCancellation(state.bookingId, responseData);
             }
         } catch (error) {
             setInteractionBusy(false);
             if (state.kind === 'reschedule') {
-                if (error.name !== 'AbortError' && moveState
+                if (moveState
                     && moveLocks.get(rescheduleId) === moveState
                     && moveState.operationToken === operationToken) {
-                    await handleMoveError(error, state.bookingId, true);
+                    if (error.name === 'AbortError') {
+                        rollbackMove(rescheduleId);
+                        closeActionModal();
+                    } else {
+                        handleMoveError(error, state.bookingId, true);
+                    }
                 }
                 return;
             }
@@ -1975,9 +2033,10 @@
         } finally {
             if (rescheduleId && operationToken && moveState?.operationToken === operationToken) {
                 moveState.actionController = null;
-                inFlightBookings.delete(rescheduleId);
             }
+            if (ownsInFlightLock) inFlightBookings.delete(actionBookingId);
             if (interactionBusy) setInteractionBusy(false);
+            if (ownsInFlightLock) renderCalendar();
         }
     };
 
