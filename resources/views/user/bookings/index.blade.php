@@ -277,7 +277,40 @@
                 <button type="button" class="booking-details-close" id="bookingDetailsClose" aria-label="Close booking details">&times;</button>
             </header>
 
-            <p class="booking-details-loading" id="bookingDetailsLoading" aria-live="polite" hidden>Loading booking details&hellip;</p>
+            <div class="booking-details-skeleton" id="bookingDetailsLoading" hidden>
+                <span class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">Loading booking details...</span>
+                <div class="booking-details-skeleton-receipt" aria-hidden="true">
+                    <div class="booking-details-skeleton-heading">
+                        <div class="booking-details-skeleton-code">
+                            <span class="booking-details-skeleton-bar is-label"></span>
+                            <span class="booking-details-skeleton-bar is-code"></span>
+                        </div>
+                        <span class="booking-details-skeleton-bar is-status"></span>
+                    </div>
+
+                    <div class="booking-details-skeleton-rows">
+                        <div class="booking-details-skeleton-row"><span class="booking-details-skeleton-bar is-short"></span><span class="booking-details-skeleton-bar is-long"></span></div>
+                        <div class="booking-details-skeleton-row"><span class="booking-details-skeleton-bar is-medium"></span><span class="booking-details-skeleton-bar is-long"></span></div>
+                        <div class="booking-details-skeleton-row"><span class="booking-details-skeleton-bar is-short"></span><span class="booking-details-skeleton-bar is-medium"></span></div>
+                        <div class="booking-details-skeleton-row"><span class="booking-details-skeleton-bar is-medium"></span><span class="booking-details-skeleton-bar is-long"></span></div>
+                        <div class="booking-details-skeleton-row"><span class="booking-details-skeleton-bar is-medium"></span><span class="booking-details-skeleton-bar is-medium"></span></div>
+                        <div class="booking-details-skeleton-row"><span class="booking-details-skeleton-bar is-medium"></span><span class="booking-details-skeleton-bar is-medium"></span></div>
+                        <div class="booking-details-skeleton-row"><span class="booking-details-skeleton-bar is-short"></span><span class="booking-details-skeleton-bar is-medium"></span></div>
+                        <div class="booking-details-skeleton-row is-total"><span class="booking-details-skeleton-bar is-medium"></span><span class="booking-details-skeleton-bar is-long"></span></div>
+                        <div class="booking-details-skeleton-row"><span class="booking-details-skeleton-bar is-medium"></span><span class="booking-details-skeleton-bar is-medium"></span></div>
+                        <div class="booking-details-skeleton-row"><span class="booking-details-skeleton-bar is-long"></span><span class="booking-details-skeleton-bar is-long"></span></div>
+                        <div class="booking-details-skeleton-row"><span class="booking-details-skeleton-bar is-short"></span><span class="booking-details-skeleton-bar is-medium"></span></div>
+                    </div>
+
+                    <div class="booking-details-skeleton-qr">
+                        <span class="booking-details-skeleton-bar is-qr"></span>
+                    </div>
+                </div>
+                <div class="booking-details-skeleton-actions" aria-hidden="true">
+                    <span class="booking-details-skeleton-bar is-button"></span>
+                    <span class="booking-details-skeleton-bar is-button"></span>
+                </div>
+            </div>
             <p class="booking-details-error" id="bookingDetailsError" role="alert" hidden>Could not load booking details. Please try again.</p>
 
             <div class="booking-details-content" id="bookingDetailsContent" hidden>
