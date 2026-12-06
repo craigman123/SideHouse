@@ -629,6 +629,21 @@
         scheduleCalendarRangeLoad();
     };
 
+    const busyTypeConfig = {
+        booked: { className: 'busy-booked', label: 'Booking', icon: 'book' },
+        walk_in: { className: 'busy-booked', label: 'Booking', icon: 'book' },
+        open_play: { className: 'busy-open-play', label: 'Open play', icon: 'people' },
+        blocked: { className: 'busy-closed', label: 'Closed', icon: 'lock' },
+        closed: { className: 'busy-closed', label: 'Closed', icon: 'lock' },
+        maintenance: { className: 'busy-maintenance', label: 'Maintenance', icon: 'wrench' },
+    };
+    const busyIconMarkup = {
+        book: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4.5h12a2 2 0 0 1 2 2v13H8a3 3 0 0 1-3-3v-12Z"/><path d="M8 19.5a3 3 0 0 1-3-3M9 8h7M9 12h7"/></svg>',
+        lock: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg>',
+        people: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+        wrench: '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 6.5a5 5 0 0 0-6.6 6.6L3 18l3 3 4.9-4.9a5 5 0 0 0 6.6-6.6L14 13l-3-3 3.5-3.5Z"/></svg>',
+    };
+
     const renderCalendar = () => {
         const range = visibleRange();
         const dates = Array.from({ length: range.count }, (_, index) => addDays(range.start, index));
@@ -762,23 +777,19 @@
                 column.append(cell);
             });
 
-            const busyTypes = {
-                booked: ['busy-booked', 'Booked'],
-                walk_in: ['busy-booked', 'Booked'],
-                open_play: ['busy-open-play', 'Open play'],
-                blocked: ['busy-closed', 'Closed'],
-                closed: ['busy-closed', 'Closed'],
-                maintenance: ['busy-closed', 'Closed'],
-            };
             dateBusy.forEach(({ range, start, end, lane, laneCount }) => {
-                const config = busyTypes[range.type] || busyTypes.blocked;
+                const config = busyTypeConfig[range.type] || busyTypeConfig.blocked;
                 const top = ((start - (startHour * 60)) / 60) * rowHeight;
                 const bottom = Math.min(chartHeight, ((end - (startHour * 60)) / 60) * rowHeight);
                 if (top < 0 || top >= chartHeight || bottom <= top) return;
-                const busyBar = make('div', `court-month-busy-bar ${config[0]}`, config[1]);
+                const height = Math.max(16, bottom - top);
+                const busyBar = make('div', `court-month-busy-bar ${config.className}`);
                 busyBar.setAttribute('aria-hidden', 'true');
-                busyBar.dataset.court = String(range.court || '');
-                busyBar.style.cssText = `position:absolute;top:${top}px;left:calc(${lane * 100 / laneCount}% + 2px);width:calc(${100 / laneCount}% - 4px);height:${Math.max(16, bottom - top)}px;`;
+                busyBar.title = config.label;
+                busyBar.classList.toggle('is-compact', height <= rowHeight / 2);
+                busyBar.style.cssText = `position:absolute;top:${top}px;left:calc(${lane * 100 / laneCount}% + 2px);width:calc(${100 / laneCount}% - 4px);height:${height}px;`;
+                busyBar.insertAdjacentHTML('afterbegin', busyIconMarkup[config.icon]);
+                busyBar.append(make('span', 'court-month-busy-label', config.label));
                 column.append(busyBar);
             });
 

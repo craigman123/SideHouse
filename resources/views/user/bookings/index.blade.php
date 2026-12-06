@@ -188,9 +188,22 @@
                     <div id="myBookingsCalendarSummary" class="court-board-summary" aria-live="polite"></div>
                     <p id="myBookingsCalendarMoveHint" class="booking-action-hint my-bookings-calendar-move-hint" role="status" aria-live="polite" hidden></p>
                     <div class="my-bookings-calendar-legend" aria-label="Calendar legend">
-                        <span class="my-bookings-calendar-legend-item"><span class="my-bookings-calendar-swatch busy-booked" aria-hidden="true"></span>Booked</span>
-                        <span class="my-bookings-calendar-legend-item"><span class="my-bookings-calendar-swatch busy-open-play" aria-hidden="true"></span>Open play</span>
-                        <span class="my-bookings-calendar-legend-item"><span class="my-bookings-calendar-swatch busy-closed" aria-hidden="true"></span>Closed</span>
+                        <span class="my-bookings-calendar-legend-item">
+                            <span class="my-bookings-calendar-legend-icon busy-booked" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 4.5h12a2 2 0 0 1 2 2v13H8a3 3 0 0 1-3-3v-12Z"/><path d="M8 19.5a3 3 0 0 1-3-3M9 8h7M9 12h7"/></svg></span>
+                            Booked
+                        </span>
+                        <span class="my-bookings-calendar-legend-item">
+                            <span class="my-bookings-calendar-legend-icon busy-open-play" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+                            Open play
+                        </span>
+                        <span class="my-bookings-calendar-legend-item">
+                            <span class="my-bookings-calendar-legend-icon busy-closed" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg></span>
+                            Closed
+                        </span>
+                        <span class="my-bookings-calendar-legend-item">
+                            <span class="my-bookings-calendar-legend-icon busy-maintenance" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M14.5 6.5a5 5 0 0 0-6.6 6.6L3 18l3 3 4.9-4.9a5 5 0 0 0 6.6-6.6L14 13l-3-3 3.5-3.5Z"/></svg></span>
+                            Maintenance
+                        </span>
                         <span id="myBookingsMoveLegend" class="my-bookings-calendar-move-legend" hidden>
                             <span class="my-bookings-calendar-legend-item"><span class="my-bookings-calendar-swatch move-allowed" aria-hidden="true"></span>Allowed</span>
                             <span class="my-bookings-calendar-legend-item"><span class="my-bookings-calendar-swatch move-extra" aria-hidden="true"></span>Extra credit needed</span>
