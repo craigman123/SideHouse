@@ -103,20 +103,83 @@ class UserBookingRescheduleTest extends TestCase
         $newPrice = $this->price($court, '11:00');
         $extra = $newPrice - $oldPrice;
 
-        $this->postAs($user, $booking, ['date' => '2030-05-17', 'start_time' => '11:00'], true)
+        $previewResponse = $this->postAs($user, $booking, ['date' => '2030-05-17', 'start_time' => '11:00'], true)
             ->assertOk()
             ->assertJsonPath('preview', true)
             ->assertJsonPath('extra', $extra)
-            ->assertJsonPath('reason', 'peak time');
+            ->assertJsonPath('reason', 'peak time')
+            ->assertJsonPath('old_date', '2030-05-16')
+            ->assertJsonPath('old_start_time', '11:00')
+            ->assertJsonPath('old_end_time', '12:00')
+            ->assertJsonPath('old_price', $oldPrice)
+            ->assertJsonPath('debit_credit', min(50, $extra))
+            ->assertJsonPath('debit_reserved_credit', max(0, $extra - 50))
+            ->assertJsonPath('given_balance_after', 0)
+            ->assertJsonPath('reserved_balance_after', 200 - max(0, $extra - 50));
+
+        $this->assertSame(50, (int) $wallet->fresh()->given_balance);
+        $this->assertSame(200, (int) $wallet->fresh()->reserved_balance);
+        $this->assertSame('2030-05-16', $booking->fresh()->date->toDateString());
 
         $this->postAs($user, $booking, ['date' => '2030-05-17', 'start_time' => '11:00'])
             ->assertOk()
-            ->assertJsonPath('debited_credit', min(50, $extra))
-            ->assertJsonPath('debited_reserved_credit', max(0, $extra - 50));
+            ->assertJsonPath('debited_credit', $previewResponse->json('debit_credit'))
+            ->assertJsonPath('debited_reserved_credit', $previewResponse->json('debit_reserved_credit'));
 
         $this->assertSame(0, (int) $wallet->fresh()->given_balance);
         $this->assertSame(200 - max(0, $extra - 50), (int) $wallet->fresh()->reserved_balance);
         $this->assertSame($newPrice, (int) $booking->fresh()->given_used + (int) $booking->fresh()->reserved_used);
+    }
+
+    public function test_preview_debit_split_matches_confirm_for_multiple_credit_balances(): void
+    {
+        $cases = [
+            ['hourly_rate' => 150, 'given' => 80, 'reserved' => 100],
+            ['hourly_rate' => 200, 'given' => 30, 'reserved' => 200],
+            ['hourly_rate' => 300, 'given' => 0, 'reserved' => 400],
+        ];
+
+        foreach ($cases as $case) {
+            $user = $this->user();
+            $court = $this->court(100);
+            $oldPrice = $this->price($court, '11:00');
+            $booking = $this->booking($user, $court, [
+                'amount' => $oldPrice,
+                'reserved_used' => $oldPrice,
+            ]);
+            $wallet = CreditWallet::query()->create([
+                'user_id' => $user->user_id,
+                'given_balance' => $case['given'],
+                'reserved_balance' => $case['reserved'],
+            ]);
+
+            $court->update(['hourly_rate' => $case['hourly_rate']]);
+            $newPrice = $this->price($court, '11:00');
+            $extra = $newPrice - $oldPrice;
+            $expectedGivenDebit = min($extra, $case['given']);
+            $expectedReservedDebit = $extra - $expectedGivenDebit;
+
+            $preview = $this->postAs(
+                $user,
+                $booking,
+                ['date' => '2030-05-17', 'start_time' => '11:00'],
+                true
+            )
+                ->assertOk()
+                ->assertJsonPath('extra', $extra)
+                ->assertJsonPath('debit_credit', $expectedGivenDebit)
+                ->assertJsonPath('debit_reserved_credit', $expectedReservedDebit);
+
+            $this->assertSame($extra, (int) $preview->json('debit_credit') + (int) $preview->json('debit_reserved_credit'));
+            $this->assertSame($case['given'], (int) $wallet->fresh()->given_balance);
+            $this->assertSame($case['reserved'], (int) $wallet->fresh()->reserved_balance);
+            $this->assertSame('2030-05-16', $booking->fresh()->date->toDateString());
+
+            $this->postAs($user, $booking, ['date' => '2030-05-17', 'start_time' => '11:00'])
+                ->assertOk()
+                ->assertJsonPath('debited_credit', $preview->json('debit_credit'))
+                ->assertJsonPath('debited_reserved_credit', $preview->json('debit_reserved_credit'));
+        }
     }
 
     public function test_pricier_reschedule_without_enough_credit_is_rejected_without_moving(): void

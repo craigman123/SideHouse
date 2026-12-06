@@ -730,8 +730,7 @@ class User_UserController extends Controller
         }
 
         $extra = (int) $quote['extra'];
-
-        return response()->json([
+        $response = [
             'preview' => $extra > 0,
             'unchanged' => $quote['unchanged'],
             'extra' => $extra,
@@ -744,7 +743,22 @@ class User_UserController extends Controller
             'refunded_reserved_credit' => $quote['refund_reserved'],
             'given_balance' => $quote['given_balance'],
             'reserved_balance' => $quote['reserved_balance'],
-        ]);
+        ];
+        if ($extra > 0) {
+            $debitSplit = $this->splitRescheduleDebit($extra, (int) $quote['given_balance']);
+            $response += [
+                'old_date' => $quote['old_start']->toDateString(),
+                'old_start_time' => $quote['old_start']->format('H:i'),
+                'old_end_time' => $quote['old_end']->format('H:i'),
+                'old_price' => (int) $quote['amount_paid'],
+                'debit_credit' => $debitSplit['given'],
+                'debit_reserved_credit' => $debitSplit['reserved'],
+                'given_balance_after' => (int) $quote['given_balance'] - $debitSplit['given'],
+                'reserved_balance_after' => (int) $quote['reserved_balance'] - $debitSplit['reserved'],
+            ];
+        }
+
+        return response()->json($response);
     }
 
     public function rescheduleBooking(Request $request, Booking $booking): JsonResponse
@@ -784,8 +798,12 @@ class User_UserController extends Controller
             $debitReserved = 0;
 
             if ($quote['extra'] > 0) {
-                $debitGiven = min((int) $quote['extra'], (int) $quote['given_balance']);
-                $debitReserved = (int) $quote['extra'] - $debitGiven;
+                $debitSplit = $this->splitRescheduleDebit(
+                    (int) $quote['extra'],
+                    (int) $quote['given_balance']
+                );
+                $debitGiven = $debitSplit['given'];
+                $debitReserved = $debitSplit['reserved'];
                 $givenUsed += $debitGiven;
                 $reservedUsed += $debitReserved;
             } elseif ($refundGiven + $refundReserved > 0) {
@@ -1084,6 +1102,19 @@ class User_UserController extends Controller
             'given_balance' => $balances['given'],
             'reserved_balance' => $balances['reserved'],
             'windows' => $windows,
+        ];
+    }
+
+    /**
+     * @return array{given: int, reserved: int}
+     */
+    private function splitRescheduleDebit(int $extra, int $givenBalance): array
+    {
+        $given = min($extra, $givenBalance);
+
+        return [
+            'given' => $given,
+            'reserved' => $extra - $given,
         ];
     }
 

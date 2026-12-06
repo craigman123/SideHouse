@@ -227,6 +227,17 @@
             ? String(value || '')
             : date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
     };
+    const formatFullWeekdayDate = (value) => {
+        const date = parseDate(String(value || '').slice(0, 10));
+        return Number.isNaN(date.getTime())
+            ? String(value || '')
+            : date.toLocaleDateString('en-US', {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+            });
+    };
     const isUpcomingBooking = (details) => {
         const status = String(details.status || '').toLowerCase();
         if (!['pending', 'paid', 'confirmed'].includes(status)) return false;
@@ -448,6 +459,7 @@
                 ? (actionModalState?.busyText || 'Please wait…')
                 : (actionModalState?.confirmText || 'Confirm');
         }
+        if (busy && actionModal && !actionModal.hidden) actionDialog?.focus();
     };
 
     const setMoveHint = (message, isError = false, isLoading = false, isWarning = false) => {
@@ -489,12 +501,120 @@
         if (shake) shakeBooking(id);
     };
 
+    const renderRescheduleModalMessage = (state) => {
+        const preview = state.preview || {};
+        const requiredFields = [
+            'old_date',
+            'old_start_time',
+            'old_end_time',
+            'old_price',
+            'new_date',
+            'new_start_time',
+            'new_end_time',
+            'new_price',
+            'extra',
+            'debit_credit',
+            'debit_reserved_credit',
+            'given_balance',
+            'reserved_balance',
+            'given_balance_after',
+            'reserved_balance_after',
+            'reason',
+        ];
+        const numericFields = requiredFields.filter((field) => field !== 'reason'
+            && !field.endsWith('_date')
+            && !field.endsWith('_time'));
+        const hasAllFields = requiredFields.every((field) =>
+            Object.prototype.hasOwnProperty.call(preview, field)
+            && preview[field] !== null
+            && preview[field] !== undefined
+            && String(preview[field]).trim() !== ''
+        ) && numericFields.every((field) => Number.isFinite(Number(preview[field])));
+        if (!hasAllFields) {
+            actionModalMessage.textContent = state.message
+                || `Moving this booking costs an additional ${formatCurrency(preview.extra)}.`;
+            return;
+        }
+
+        const id = String(state.bookingId);
+        const booking = moveLocks.get(id)?.confirmed
+            || confirmedBookings.get(id)
+            || bookings.find((item) => String(item.id) === id);
+        const court = String(booking?.court || 'Court');
+        const content = make('div', 'booking-reschedule-summary');
+        const routes = make('div', 'booking-reschedule-routes');
+        const appendRoute = (label, date, start, end, emphasize = false) => {
+            const route = make(
+                'div',
+                `booking-reschedule-route${emphasize ? ' is-target' : ''}`
+            );
+            const details = make('div', 'booking-reschedule-route-details');
+            route.append(make('strong', 'booking-reschedule-route-label', label));
+            details.append(
+                make('strong', 'booking-reschedule-court', court),
+                make('span', 'booking-reschedule-date', formatFullWeekdayDate(date)),
+                make('span', 'booking-reschedule-time', `${formatClock(start)}–${formatClock(end)}`)
+            );
+            route.append(details);
+            routes.append(route);
+        };
+        const appendAmount = (container, label, amount, extra = false) => {
+            const row = make(
+                'div',
+                `booking-reschedule-detail-row${extra ? ' is-extra' : ''}`
+            );
+            const rowLabel = make('span', 'booking-reschedule-detail-label', label);
+            if (extra) rowLabel.append(make('span', 'booking-reschedule-due', 'Due now'));
+            row.append(rowLabel, make('strong', 'booking-reschedule-detail-value', formatCurrency(amount)));
+            container.append(row);
+        };
+
+        appendRoute('From', preview.old_date, preview.old_start_time, preview.old_end_time);
+        appendRoute('To', preview.new_date, preview.new_start_time, preview.new_end_time, true);
+        content.append(routes);
+
+        const prices = make('section', 'booking-reschedule-section');
+        prices.append(make('h3', 'booking-reschedule-section-title', 'Price breakdown'));
+        appendAmount(prices, 'Amount paid', preview.old_price);
+        appendAmount(prices, 'New price', preview.new_price);
+        appendAmount(prices, 'Additional cost', preview.extra, true);
+        content.append(prices);
+
+        const credit = make('section', 'booking-reschedule-section');
+        credit.append(make('h3', 'booking-reschedule-section-title', 'Credit'));
+        const givenDebit = Number(preview.debit_credit);
+        const reservedDebit = Number(preview.debit_reserved_credit);
+        if (givenDebit > 0) appendAmount(credit, 'Paid from given credit', givenDebit);
+        if (reservedDebit > 0) appendAmount(credit, 'Paid from reserved credit', reservedDebit);
+        const balanceBefore = Number(preview.given_balance) + Number(preview.reserved_balance);
+        const balanceAfter = Number(preview.given_balance_after) + Number(preview.reserved_balance_after);
+        credit.append(make(
+            'p',
+            'booking-reschedule-balance',
+            `Your balance: ${formatCurrency(balanceBefore)} → ${formatCurrency(balanceAfter)}`
+        ));
+        content.append(credit);
+
+        const reason = String(preview.reason).trim();
+        const reasonText = reason.toLowerCase() === 'peak time'
+            ? 'Peak time pricing applies to the new slot.'
+            : `Reason: ${reason}.`;
+        content.append(make('p', 'booking-reschedule-reason', reasonText));
+        content.append(make(
+            'p',
+            'booking-reschedule-note',
+            'The extra is deducted from your credit when you confirm. You can drag the booking back to a cheaper slot later to get credit back.'
+        ));
+        actionModalMessage.replaceChildren(content);
+    };
+
     const showActionModal = (state) => {
         if (!actionModal) return;
         actionModalState = state;
         modalOpener = document.activeElement;
         actionModalTitle.textContent = state.title;
-        actionModalMessage.textContent = state.message;
+        if (state.kind === 'reschedule') renderRescheduleModalMessage(state);
+        else actionModalMessage.textContent = state.message;
         actionModalError.hidden = true;
         actionModalError.textContent = '';
         actionModalConfirm.textContent = state.confirmText;
@@ -2074,7 +2194,7 @@
                 preview,
                 title: 'Confirm reschedule',
                 message: `Moving this booking costs an additional ${formatCurrency(preview.extra)} because it is a peak time and your paid amount does not cover it. The extra will be taken from your credit.`,
-                confirmText: 'Confirm move',
+                confirmText: `Confirm move for ${formatCurrency(preview.extra)}`,
                 busyText: 'Moving…',
             });
             return;
@@ -2267,6 +2387,29 @@
     actionModalConfirm?.addEventListener('click', confirmActionModal);
     actionModal?.addEventListener('click', (event) => {
         if (event.target === actionModal) closeActionModal();
+    });
+    actionModal?.addEventListener('keydown', (event) => {
+        if (event.key !== 'Tab') return;
+        const focusable = Array.from(actionModal.querySelectorAll(
+            'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+        )).filter((element) => !element.hidden && element.getAttribute('aria-hidden') !== 'true');
+        if (focusable.length === 0) {
+            event.preventDefault();
+            actionDialog?.focus();
+            return;
+        }
+
+        const activeIndex = focusable.indexOf(document.activeElement);
+        if (activeIndex === -1) {
+            event.preventDefault();
+            (event.shiftKey ? focusable[focusable.length - 1] : focusable[0]).focus();
+        } else if (event.shiftKey && activeIndex === 0) {
+            event.preventDefault();
+            focusable[focusable.length - 1].focus();
+        } else if (!event.shiftKey && activeIndex === focusable.length - 1) {
+            event.preventDefault();
+            focusable[0].focus();
+        }
     });
     detailsClose?.addEventListener('click', closeDetails);
     detailsOverlay?.addEventListener('click', (event) => {
