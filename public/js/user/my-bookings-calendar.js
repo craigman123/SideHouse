@@ -11,6 +11,7 @@
     if (!root || !listView || !calendarView || !grid) return;
 
     let bookings = [];
+    const confirmedBookings = new Map();
     let busyRanges = [];
     let calendarRequestSequence = 0;
     let calendarCacheVersion = 0;
@@ -452,6 +453,7 @@
         moveLocks.delete(id);
         const bookingIndex = bookings.findIndex((booking) => String(booking.id) === id);
         if (bookingIndex >= 0) bookings[bookingIndex] = { ...moveState.confirmed };
+        confirmedBookings.set(id, { ...moveState.confirmed });
         if (String(moveBooking?.id) === id) moveBooking = null;
         renderCalendar();
 
@@ -601,7 +603,7 @@
         const timeout = window.setTimeout(() => controller.abort(), 10000);
         invalidateCalendarCaches();
         try {
-            await loadCalendarRange(controller.signal);
+            await loadCalendarRange(controller.signal, true);
             if (!controller.signal.aborted && !detailsOverlay.hidden) {
                 loadedBookingId = null;
                 await openDetails(bookingId, detailsOpener, true, controller.signal);
@@ -1346,7 +1348,8 @@
                 throw invalidMove;
             }
 
-            const confirmed = bookings.find((booking) => String(booking.id) === bookingId);
+            const confirmed = confirmedBookings.get(bookingId)
+                || bookings.find((booking) => String(booking.id) === bookingId);
             if (!confirmed) throw new Error('The booking is no longer available.');
             moveState = {
                 confirmed: { ...confirmed },
@@ -1670,6 +1673,7 @@
     const applyCalendarRange = (data, rangeKey, requestSequence) => {
         if (requestSequence !== calendarRequestSequence || visibleRangeKey() !== rangeKey) return;
         bookings = data.bookings;
+        bookings.forEach((booking) => confirmedBookings.set(String(booking.id), { ...booking }));
         busyRanges = data.busyRanges;
         grid.setAttribute('aria-busy', 'false');
         renderCalendar();
@@ -1681,7 +1685,7 @@
         }
     };
 
-    const loadCalendarRange = async (signal = null) => {
+    const loadCalendarRange = async (signal = null, isBackgroundRefresh = false) => {
         const range = visibleRange();
         const start = toDateValue(range.start);
         const end = toDateValue(addDays(range.start, range.count - 1));
@@ -1689,9 +1693,9 @@
         const summary = document.getElementById('myBookingsCalendarSummary');
         const requestSequence = ++calendarRequestSequence;
         invalidateMoveOptionsForNavigation(rangeKey);
-        setMoveHint('');
+        if (!isBackgroundRefresh) setMoveHint('');
 
-        if (bookingDrag?.started && bookingDrag.moveOptionsRangeKey !== rangeKey) {
+        if (!isBackgroundRefresh && bookingDrag?.started && bookingDrag.moveOptionsRangeKey !== rangeKey) {
             void loadMoveOptionsForDrag(bookingDrag);
         }
         const cached = calendarFeedCache.get(rangeKey);
@@ -1700,15 +1704,21 @@
             return;
         }
 
-        summary.textContent = 'Loading bookings...';
-        grid.setAttribute('aria-busy', 'true');
+        if (!isBackgroundRefresh) {
+            summary.textContent = 'Loading bookings...';
+            grid.setAttribute('aria-busy', 'true');
+        }
         try {
             const data = await fetchCalendarRange(start, end, rangeKey, signal);
             applyCalendarRange(data, rangeKey, requestSequence);
         } catch (error) {
             if (requestSequence !== calendarRequestSequence || visibleRangeKey() !== rangeKey) return;
             if (signal?.aborted || error.name === 'AbortError') {
-                grid.setAttribute('aria-busy', 'false');
+                if (!isBackgroundRefresh) grid.setAttribute('aria-busy', 'false');
+                return;
+            }
+            if (isBackgroundRefresh) {
+                showToast('Could not refresh bookings. Please try again.', 'error');
                 return;
             }
             bookings = [];
@@ -1809,12 +1819,13 @@
         const id = String(bookingId);
         const moveState = moveLocks.get(id);
         const confirmed = moveState?.confirmed
+            || confirmedBookings.get(id)
             || bookings.find((booking) => String(booking.id) === id);
         const updatedBooking = responseData.booking && typeof responseData.booking === 'object'
             ? responseData.booking
             : {};
         const bookingIndex = bookings.findIndex((booking) => String(booking.id) === id);
-        if (bookingIndex >= 0 && confirmed) {
+        if (confirmed) {
             const date = String(updatedBooking.date || target.date).slice(0, 10);
             const start = normalizeClock(
                 updatedBooking.start_time || updatedBooking.start,
@@ -1825,7 +1836,7 @@
                 preview.new_end_time || `${pad(Math.floor(((toMinutes(start) + (moveState?.durationMinutes || 0)) % 1440) / 60))}:${pad((toMinutes(start) + (moveState?.durationMinutes || 0)) % 60)}`
             );
             const price = Number(responseData.new_price ?? updatedBooking.amount ?? updatedBooking.price);
-            bookings[bookingIndex] = {
+            const serverConfirmedBooking = {
                 ...confirmed,
                 ...updatedBooking,
                 id: confirmed.id,
@@ -1835,6 +1846,9 @@
                 end,
                 ...(Number.isFinite(price) ? { amount: price } : {}),
             };
+            if (bookingIndex >= 0) bookings[bookingIndex] = serverConfirmedBooking;
+            else bookings.push(serverConfirmedBooking);
+            confirmedBookings.set(id, { ...serverConfirmedBooking });
         }
         moveLocks.delete(id);
         inFlightBookings.delete(id);
@@ -1947,6 +1961,7 @@
         const bookingIndex = bookings.findIndex((booking) => String(booking.id) === String(bookingId));
         if (bookingIndex >= 0) {
             bookings[bookingIndex] = { ...bookings[bookingIndex], status: 'cancelled' };
+            confirmedBookings.set(String(bookingId), { ...bookings[bookingIndex] });
         }
         setInteractionBusy(false);
         closeActionModal();
