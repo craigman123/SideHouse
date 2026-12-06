@@ -1321,6 +1321,7 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn
     border: 1px solid var(--brand);
     background: var(--brand);
     color: var(--text);
+    max-height: 44px;
 }
 
 #timePickerModal .modal-box.modal-box-lg.modal-box-timepicker .modal-actions .btn-secondary {
