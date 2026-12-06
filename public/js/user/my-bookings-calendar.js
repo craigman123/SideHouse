@@ -167,8 +167,10 @@
         calendarFeedRequests.clear();
         moveOptionsCache.clear();
         moveOptionsRequests.clear();
-        moveOptionsControllers.forEach((controller) => controller.abort());
-        moveOptionsControllers.clear();
+        if (!bookingDrag?.started) {
+            moveOptionsControllers.forEach((controller) => controller.abort());
+            moveOptionsControllers.clear();
+        }
     };
     const invalidateMoveOptionsForNavigation = (rangeKey) => {
         if (moveOptionsVisibleRangeKey && moveOptionsVisibleRangeKey !== rangeKey) {
@@ -538,13 +540,26 @@
         if (busy && actionModal && !actionModal.hidden) actionDialog?.focus();
     };
 
+    const MOVE_CHECKING_TEXT = 'Checking available move times…';
+    let moveHintTimer = null;
     const setMoveHint = (message, isError = false, isLoading = false, isWarning = false) => {
         if (!calendarMoveHint) return;
+        window.clearTimeout(moveHintTimer);
         calendarMoveHint.textContent = message;
         calendarMoveHint.hidden = !message;
         calendarMoveHint.classList.toggle('is-error', Boolean(message && isError));
         calendarMoveHint.classList.toggle('is-loading', Boolean(message && isLoading));
         calendarMoveHint.classList.toggle('is-warning', Boolean(message && isWarning));
+        if (message && isLoading) {
+            moveHintTimer = window.setTimeout(() => {
+                if (!bookingDrag?.started && calendarMoveHint.classList.contains('is-loading')) {
+                    setMoveHint('');
+                }
+            }, 12000);
+        }
+    };
+    const clearCheckingHint = () => {
+        if (calendarMoveHint?.textContent === MOVE_CHECKING_TEXT) setMoveHint('');
     };
 
     const shakeBooking = (bookingId) => {
@@ -1603,7 +1618,7 @@
         };
         bookingDrag = state;
         state.longPressTimer = window.setTimeout(() => {
-            if (bookingDrag !== state) return;
+            if (bookingDrag !== state || !state.touchActive) return;
             state.started = true;
             startDragVisuals(state);
         }, 450);
@@ -1677,6 +1692,17 @@
         resetMoveState(bookingId);
         markDragClickHandled(bookingId);
         return true;
+    };
+
+    const cancelPendingDrag = () => {
+        const state = bookingDrag;
+        if (!state) return false;
+        if (state.longPressTimer) window.clearTimeout(state.longPressTimer);
+        state.touchActive = false;
+        if (state.started) return cancelActiveCalendarDrag();
+        bookingDrag = null;
+        clearCheckingHint();
+        return false;
     };
 
     const beginMoveAfterDrag = async (state, target) => {
@@ -1835,6 +1861,7 @@
         if (!state || state.inputType !== 'touch') return;
         const touch = Array.from(event.changedTouches).find((item) => item.identifier === state.touchId);
         if (!touch) return;
+        state.touchActive = false;
         state.pointerX = touch.clientX;
         state.pointerY = touch.clientY;
         if (state.longPressTimer) window.clearTimeout(state.longPressTimer);
@@ -1877,7 +1904,8 @@
         grid.addEventListener('pointerdown', handleCalendarPointerDown);
         window.addEventListener('pointermove', handleDragPointerMove, { passive: false });
         window.addEventListener('pointerup', handleDragPointerUp);
-        window.addEventListener('pointercancel', cancelActiveCalendarDrag);
+        window.addEventListener('pointercancel', cancelPendingDrag);
+        document.addEventListener('touchcancel', cancelPendingDrag);
     }
 
     if (touchDraggingSupported) {
@@ -1965,12 +1993,7 @@
         const promise = (async () => {
             try {
                 const bookingId = String(state.booking.id);
-                const options = await fetchMoveOptions(
-                    bookingId,
-                    start,
-                    end,
-                    `${bookingId}:${rangeKey}`
-                );
+                const options = await fetchMoveOptions(bookingId, start, end, `${bookingId}:${rangeKey}`);
                 if (state.moveOptionsSequence !== sequence || state.moveOptionsRangeKey !== rangeKey) return;
 
                 state.moveOptions = options;
@@ -1979,14 +2002,20 @@
                     setMoveHint('');
                     applyMoveOptionOverlays(state);
                     updateDragTarget(state, dragHitPoint(state));
+                } else {
+                    clearCheckingHint();
                 }
             } catch (error) {
-                if (error.name === 'AbortError' || state.moveOptionsSequence !== sequence) return;
+                console.warn('[move-options]', error.name, error.status, error.code, error.message);
+                if (state.moveOptionsSequence !== sequence) return;
                 state.moveOptions = [];
                 state.moveOptionsStatus = 'error';
                 state.moveOptionsRateLimited = error.status === 429;
                 state.moveOptionsError = error;
-                if (bookingDrag !== state) return;
+                if (bookingDrag !== state) {
+                    clearCheckingHint();
+                    return;
+                }
                 if (error.code === 'open_play_fixed_time') {
                     resetMoveState(state.booking.id);
                     showToast("Open play sessions have a fixed time and can't be moved.", 'error');
