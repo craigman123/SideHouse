@@ -1880,6 +1880,7 @@
         markDragClickHandled(state.booking.id);
         const hasTarget = Boolean(state.target);
         clearDragVisuals(state);
+        setMoveHint('');
         if (hasTarget) state.bar.classList.add('is-move-pending');
         submitDragDrop(state);
     };
