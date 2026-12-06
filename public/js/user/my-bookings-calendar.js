@@ -1609,6 +1609,7 @@
             clone: null,
             animationFrame: 0,
             longPressTimer: null,
+            touchActive: true,
             moveOptions: [],
             moveOptionsStatus: 'idle',
             moveOptionsRangeKey: '',
@@ -1905,14 +1906,13 @@
         window.addEventListener('pointermove', handleDragPointerMove, { passive: false });
         window.addEventListener('pointerup', handleDragPointerUp);
         window.addEventListener('pointercancel', cancelPendingDrag);
-        document.addEventListener('touchcancel', cancelPendingDrag);
     }
 
     if (touchDraggingSupported) {
         grid.addEventListener('touchstart', handleCalendarTouchStart, { passive: true });
         document.addEventListener('touchmove', handleTouchDragMove, { passive: false });
         document.addEventListener('touchend', handleTouchDragEnd);
-        document.addEventListener('touchcancel', cancelActiveCalendarDrag);
+        document.addEventListener('touchcancel', cancelPendingDrag);
     }
     window.addEventListener('blur', cancelActiveCalendarDrag);
 
