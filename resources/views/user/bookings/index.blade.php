@@ -323,12 +323,13 @@
             aria-labelledby="bookingActionModalTitle"
             aria-describedby="bookingActionModalMessage"
             aria-busy="false"
+            tabindex="-1"
         >
             <header class="booking-action-modal-header">
                 <h2 id="bookingActionModalTitle">Confirm booking action</h2>
                 <button type="button" class="booking-action-modal-close" id="bookingActionModalClose" aria-label="Close">&times;</button>
             </header>
-            <p id="bookingActionModalMessage"></p>
+            <div class="booking-action-modal-message" id="bookingActionModalMessage"></div>
             <p class="booking-action-modal-error" id="bookingActionModalError" role="alert" hidden></p>
             <div class="booking-action-modal-buttons">
                 <button type="button" class="booking-action-button booking-action-button-secondary" id="bookingActionModalCancel">Cancel</button>

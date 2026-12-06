@@ -1169,6 +1169,10 @@ body.booking-calendar-dragging {
 .my-bookings-page .booking-action-modal {
     box-sizing: border-box;
     width: min(480px, 100%);
+    max-height: 90vh;
+    max-height: 90dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: var(--s5);
     border: 1px solid var(--brand);
     border-radius: var(--r-lg);
@@ -1189,10 +1193,124 @@ body.booking-calendar-dragging {
     font-size: var(--font-size-h3);
 }
 
-.my-bookings-page .booking-action-modal > p {
+.my-bookings-page .booking-action-modal > p,
+.my-bookings-page .booking-action-modal > .booking-action-modal-message {
     margin: var(--s4) 0 0;
     color: var(--text);
     line-height: 1.5;
+}
+
+.my-bookings-page .booking-reschedule-summary {
+    display: grid;
+    gap: var(--s3);
+}
+
+.my-bookings-page .booking-reschedule-routes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s2);
+}
+
+.my-bookings-page .booking-reschedule-route {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--s2);
+    padding: var(--s3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+}
+
+.my-bookings-page .booking-reschedule-route.is-target {
+    border-color: var(--brand);
+    border-left-width: 3px;
+}
+
+.my-bookings-page .booking-reschedule-route-label {
+    color: var(--text-muted);
+}
+
+.my-bookings-page .booking-reschedule-route-details {
+    min-width: 0;
+    display: grid;
+    gap: var(--s1);
+}
+
+.my-bookings-page .booking-reschedule-court,
+.my-bookings-page .booking-reschedule-date,
+.my-bookings-page .booking-reschedule-time {
+    overflow-wrap: anywhere;
+}
+
+.my-bookings-page .booking-reschedule-section {
+    display: grid;
+    gap: var(--s1);
+    padding: var(--s3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+}
+
+.my-bookings-page .booking-reschedule-section-title {
+    margin: 0 0 var(--s1);
+    color: var(--text);
+    font-size: var(--font-size-small);
+}
+
+.my-bookings-page .booking-reschedule-detail-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s2);
+}
+
+.my-bookings-page .booking-reschedule-detail-label {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--s2);
+}
+
+.my-bookings-page .booking-reschedule-detail-value {
+    white-space: nowrap;
+}
+
+.my-bookings-page .booking-reschedule-detail-row.is-extra {
+    margin: var(--s1) 0 0;
+    padding: var(--s2) var(--s3);
+    border-top: 1px solid var(--warning);
+    border-left: 3px solid var(--warning);
+    background: color-mix(in srgb, var(--warning) 12%, var(--surface-2));
+    font-weight: 700;
+}
+
+.my-bookings-page .booking-reschedule-due {
+    padding: 0 var(--s1);
+    border: 1px solid var(--warning);
+    border-radius: var(--r-pill);
+    color: var(--text);
+    font-size: .75em;
+    font-weight: 700;
+}
+
+.my-bookings-page .booking-reschedule-balance {
+    margin: var(--s2) 0 0;
+    padding-top: var(--s2);
+    border-top: 1px solid var(--border);
+    font-weight: 700;
+}
+
+.my-bookings-page .booking-reschedule-reason {
+    margin: 0 !important;
+    font-weight: 600;
+}
+
+.my-bookings-page .booking-reschedule-note {
+    margin: 0 !important;
+    color: var(--text-muted) !important;
+    font-size: var(--font-size-small);
 }
 
 .my-bookings-page .booking-action-modal .booking-action-modal-error {
@@ -1253,6 +1371,10 @@ body.booking-details-open {
 
     .my-bookings-page .booking-action-modal {
         padding: var(--s4);
+    }
+
+    .my-bookings-page .booking-reschedule-routes {
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .my-bookings-page .booking-action-modal-buttons .booking-action-button {
