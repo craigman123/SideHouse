@@ -196,7 +196,35 @@
                             <span class="my-bookings-calendar-legend-item"><span class="my-bookings-calendar-swatch move-extra" aria-hidden="true"></span>Extra credit needed</span>
                         </span>
                     </div>
-                    <div class="court-month-scroll" id="myBookingsCalendarScroll" tabindex="0" aria-label="Scrollable booking calendar">
+                    <div class="court-month-scroll my-bookings-calendar-scroll" id="myBookingsCalendarScroll" tabindex="0" aria-label="Scrollable booking calendar" aria-busy="false">
+                        <div id="myBookingsCalendarSkeleton" class="my-bookings-calendar-skeleton my-bookings-calendar-skeleton--month" hidden aria-hidden="true">
+                            <div class="my-bookings-calendar-skeleton-month">
+                                <div class="my-bookings-calendar-skeleton-header my-bookings-calendar-skeleton-month-header">
+                                    <span class="my-bookings-calendar-skeleton-corner"></span>
+                                    <span class="my-bookings-calendar-skeleton-month-days"></span>
+                                </div>
+                                <div class="my-bookings-calendar-skeleton-body my-bookings-calendar-skeleton-month-body">
+                                    <span class="my-bookings-calendar-skeleton-time"></span>
+                                    <div class="my-bookings-calendar-skeleton-grid my-bookings-calendar-skeleton-month-grid">
+                                        <span></span><span></span><span></span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="my-bookings-calendar-skeleton-week">
+                                <div class="my-bookings-calendar-skeleton-header my-bookings-calendar-skeleton-week-header">
+                                    <span class="my-bookings-calendar-skeleton-corner"></span>
+                                    <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                                </div>
+                                <div class="my-bookings-calendar-skeleton-body my-bookings-calendar-skeleton-week-body">
+                                    <span class="my-bookings-calendar-skeleton-time"></span>
+                                    <div class="my-bookings-calendar-skeleton-grid my-bookings-calendar-skeleton-week-grid">
+                                        <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                                        <span></span><span></span><span></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <span id="myBookingsCalendarLoadingStatus" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></span>
                         <div class="court-month-grid" id="myBookingsCalendarGrid" aria-live="polite"></div>
                     </div>
                 </div>

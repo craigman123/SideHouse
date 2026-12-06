@@ -7,13 +7,17 @@
     const monthInput = document.getElementById('myBookingsMonthInput');
     const weekInput = document.getElementById('myBookingsWeekInput');
     const grid = document.getElementById('myBookingsCalendarGrid');
+    const calendarScroll = document.getElementById('myBookingsCalendarScroll');
+    const calendarSkeleton = document.getElementById('myBookingsCalendarSkeleton');
+    const calendarLoadingStatus = document.getElementById('myBookingsCalendarLoadingStatus');
 
-    if (!root || !listView || !calendarView || !grid) return;
+    if (!root || !listView || !calendarView || !grid || !calendarScroll || !calendarSkeleton) return;
 
     let bookings = [];
     const confirmedBookings = new Map();
     let busyRanges = [];
     let calendarRequestSequence = 0;
+    let calendarLoadingSequence = 0;
     let calendarCacheVersion = 0;
     let moveOptionsCacheVersion = 0;
     let moveOptionsVisibleRangeKey = '';
@@ -804,6 +808,7 @@
                     && !moveBooking
                     && !interactionBusy
                     && !dragDropPending
+                    && calendarScroll.getAttribute('aria-busy') !== 'true'
                     && grid.getAttribute('aria-busy') !== 'true';
                 if (canDrag) bar.classList.add('is-draggable');
                 bar.append(
@@ -1099,6 +1104,7 @@
             || !bar.classList.contains('is-draggable')
             || interactionBusy
             || dragDropPending
+            || calendarScroll.getAttribute('aria-busy') === 'true'
             || grid.getAttribute('aria-busy') === 'true'
             || (actionModal && !actionModal.hidden)
             || moveLocks.has(String(booking.id))
@@ -1152,6 +1158,7 @@
             || !bar.classList.contains('is-draggable')
             || interactionBusy
             || dragDropPending
+            || calendarScroll.getAttribute('aria-busy') === 'true'
             || grid.getAttribute('aria-busy') === 'true'
             || (actionModal && !actionModal.hidden)
             || moveLocks.has(String(booking.id))
@@ -1633,23 +1640,19 @@
             url.searchParams.set('end', end);
         });
         const request = (async () => {
-            const [bookingsResponse, busyResponse] = await Promise.all([
-                fetch(bookingsUrl.toString(), {
-                    method: 'GET',
-                    credentials: 'same-origin',
-                    headers: { Accept: 'application/json' },
-                    signal,
-                }),
-                fetch(busyUrl.toString(), {
-                    method: 'GET',
-                    credentials: 'same-origin',
-                    headers: { Accept: 'application/json' },
-                    signal,
-                }),
-            ]);
             const [payload, busyPayload] = await Promise.all([
-                readJsonResponse(bookingsResponse, 'Calendar response was not valid JSON.'),
-                readJsonResponse(busyResponse, 'Calendar response was not valid JSON.'),
+                fetchJsonWithTimeout(bookingsUrl.toString(), {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json' },
+                    signal,
+                }, 'Calendar response was not valid JSON.', signal),
+                fetchJsonWithTimeout(busyUrl.toString(), {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json' },
+                    signal,
+                }, 'Busy calendar response was not valid JSON.', signal),
             ]);
             if (!Array.isArray(payload.bookings) || !Array.isArray(busyPayload.busy_ranges)) {
                 throw new Error('Calendar feed response was invalid.');
@@ -1685,6 +1688,64 @@
         }
     };
 
+    const configureCalendarSkeleton = () => {
+        const range = visibleRange();
+        const dates = Array.from({ length: range.count }, (_, index) => toDateValue(addDays(range.start, index)));
+        const calendarBookings = bookings.map((booking) => {
+            const moveState = moveLocks.get(String(booking.id));
+            return moveState?.optimisticBooking || booking;
+        });
+        const visibleBusyRanges = dates.flatMap((date) =>
+            busyRanges.map((busyRange) => {
+                const segment = busySegmentForDate(busyRange, date);
+                return segment ? { ...segment, date } : null;
+            }).filter(Boolean)
+        );
+        const startHour = Math.min(
+            6,
+            ...calendarBookings.map((booking) => Math.floor(toMinutes(booking.start) / 60)),
+            ...visibleBusyRanges.map((item) => Math.floor(item.start / 60))
+        );
+        const endHour = Math.max(
+            24,
+            ...calendarBookings.map((booking) => Math.ceil((toMinutes(booking.end) || 1440) / 60)),
+            ...visibleBusyRanges.map((item) => Math.ceil(item.end / 60))
+        );
+        const isWeek = range.label === 'week';
+        calendarSkeleton.classList.toggle('my-bookings-calendar-skeleton--week', isWeek);
+        calendarSkeleton.classList.toggle('my-bookings-calendar-skeleton--month', !isWeek);
+        calendarSkeleton.style.setProperty('--my-bookings-calendar-grid-width', `${64 + (range.count * 90)}px`);
+        calendarSkeleton.style.setProperty('--my-bookings-calendar-body-height', `${(endHour - startHour) * 64}px`);
+    };
+
+    const showCalendarLoading = () => {
+        const token = {
+            sequence: ++calendarLoadingSequence,
+            shownAt: performance.now(),
+        };
+        configureCalendarSkeleton();
+        calendarScroll.setAttribute('aria-busy', 'true');
+        grid.setAttribute('aria-busy', 'true');
+        calendarScroll.classList.add('is-calendar-loading');
+        calendarSkeleton.hidden = false;
+        if (calendarLoadingStatus) calendarLoadingStatus.textContent = 'Loading bookings...';
+        return token;
+    };
+
+    const hideCalendarLoading = async (token) => {
+        if (token.sequence !== calendarLoadingSequence) return;
+        const remaining = Math.max(0, 120 - (performance.now() - token.shownAt));
+        if (remaining) await new Promise((resolve) => window.setTimeout(resolve, remaining));
+        if (token.sequence !== calendarLoadingSequence) return;
+        calendarSkeleton.hidden = true;
+        calendarScroll.classList.remove('is-calendar-loading');
+        calendarScroll.setAttribute('aria-busy', 'false');
+        grid.setAttribute('aria-busy', 'false');
+        calendarSkeleton.style.removeProperty('--my-bookings-calendar-grid-width');
+        calendarSkeleton.style.removeProperty('--my-bookings-calendar-body-height');
+        if (calendarLoadingStatus) calendarLoadingStatus.textContent = '';
+    };
+
     const loadCalendarRange = async (signal = null, isBackgroundRefresh = false) => {
         const range = visibleRange();
         const start = toDateValue(range.start);
@@ -1698,23 +1759,18 @@
         if (!isBackgroundRefresh && bookingDrag?.started && bookingDrag.moveOptionsRangeKey !== rangeKey) {
             void loadMoveOptionsForDrag(bookingDrag);
         }
-        const cached = calendarFeedCache.get(rangeKey);
-        if (cached) {
-            applyCalendarRange(cached, rangeKey, requestSequence);
-            return;
-        }
-
-        if (!isBackgroundRefresh) {
-            summary.textContent = 'Loading bookings...';
-            grid.setAttribute('aria-busy', 'true');
-        }
+        const loadingToken = isBackgroundRefresh ? null : showCalendarLoading();
         try {
+            const cached = calendarFeedCache.get(rangeKey);
+            if (cached) {
+                applyCalendarRange(cached, rangeKey, requestSequence);
+                return;
+            }
             const data = await fetchCalendarRange(start, end, rangeKey, signal);
             applyCalendarRange(data, rangeKey, requestSequence);
         } catch (error) {
             if (requestSequence !== calendarRequestSequence || visibleRangeKey() !== rangeKey) return;
             if (signal?.aborted || error.name === 'AbortError') {
-                if (!isBackgroundRefresh) grid.setAttribute('aria-busy', 'false');
                 return;
             }
             if (isBackgroundRefresh) {
@@ -1737,6 +1793,8 @@
                 bookingDrag.moveOptionsStatus = 'error';
                 setMoveHint("Couldn't check available times.", false, false, true);
             }
+        } finally {
+            if (loadingToken) await hideCalendarLoading(loadingToken);
         }
     };
 
