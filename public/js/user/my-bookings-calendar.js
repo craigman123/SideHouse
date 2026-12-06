@@ -30,14 +30,18 @@
     const viewButtons = root.querySelectorAll('[data-bookings-view]');
     const calendarViews = root.querySelector('.my-bookings-calendar-views');
     const today = calendarView.dataset.calendarToday || '';
-    const venueTime = (new Intl.DateTimeFormat('en-GB', {
+    const venueNowParts = new Intl.DateTimeFormat('en-GB', {
         timeZone: 'Asia/Manila',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
         hour: '2-digit',
         minute: '2-digit',
         hourCycle: 'h23',
-    })).formatToParts(new Date());
-    const venueNowMinutes = Number(venueTime.find((part) => part.type === 'hour')?.value || 0) * 60
-        + Number(venueTime.find((part) => part.type === 'minute')?.value || 0);
+    }).formatToParts(new Date());
+    const venuePart = (type) => venueNowParts.find((part) => part.type === type)?.value || '';
+    const venueToday = `${venuePart('year')}-${venuePart('month')}-${venuePart('day')}`;
+    const venueNowMinutes = Number(venuePart('hour') || 0) * 60 + Number(venuePart('minute') || 0);
     const detailsOverlay = document.getElementById('bookingDetailsOverlay');
     const detailsPanel = detailsOverlay?.querySelector('.booking-details-panel');
     const detailsClose = document.getElementById('bookingDetailsClose');
@@ -207,7 +211,7 @@
         if (!['pending', 'paid', 'confirmed'].includes(status)) return false;
         const date = String(details.date || '').slice(0, 10);
         const start = toMinutes(details.start_time);
-        return date > today || (date === today && start > venueNowMinutes);
+        return date > venueToday || (date === venueToday && start > venueNowMinutes);
     };
     const isUpcomingCalendarBooking = (booking) => isUpcomingBooking({
         date: booking.date,
@@ -816,16 +820,21 @@
                 bar.classList.add('is-clickable');
                 if (booking._movePending) bar.classList.add('is-move-pending');
                 if (booking._moveSaving) bar.classList.add('is-move-saving');
-                const canDrag = (pointerDraggingSupported || touchDraggingSupported)
-                    && !isStacked
-                    && isUpcomingCalendarBooking(booking)
-                    && !moveLocks.has(String(booking.id))
-                    && !inFlightBookings.has(String(booking.id))
-                    && !moveBooking
-                    && !interactionBusy
-                    && !dragDropPending
-                    && calendarScroll.getAttribute('aria-busy') !== 'true'
-                    && grid.getAttribute('aria-busy') !== 'true';
+                const bookingId = String(booking.id);
+                const dragGuards = {
+                    inputSupported: pointerDraggingSupported || touchDraggingSupported,
+                    notStacked: !isStacked,
+                    upcoming: isUpcomingCalendarBooking(booking),
+                    notLocked: !moveLocks.has(bookingId),
+                    notInFlight: !inFlightBookings.has(bookingId),
+                    noMoveInProgress: !moveBooking,
+                    interactionIdle: !interactionBusy,
+                    noDropPending: !dragDropPending,
+                    calendarReady: calendarScroll.getAttribute('aria-busy') !== 'true',
+                    gridReady: grid.getAttribute('aria-busy') !== 'true',
+                };
+                const canDrag = Object.values(dragGuards).every(Boolean);
+                console.log('[drag] draggable', booking.id, booking.status, booking.start, dragGuards);
                 if (canDrag) bar.classList.add('is-draggable');
                 bar.append(
                     make('span', 'court-month-bar-copy', booking.court),
@@ -1767,6 +1776,7 @@
         calendarSkeleton.style.removeProperty('--my-bookings-calendar-grid-width');
         calendarSkeleton.style.removeProperty('--my-bookings-calendar-body-height');
         if (calendarLoadingStatus) calendarLoadingStatus.textContent = '';
+        renderCalendar();
     };
 
     const loadCalendarRange = async (signal = null, isBackgroundRefresh = false) => {
