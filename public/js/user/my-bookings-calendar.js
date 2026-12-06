@@ -458,7 +458,7 @@
             loading.setAttribute('aria-live', 'polite');
             detailsActions.append(loading);
         }
-        addButton('Cancel', 'booking-action-button-danger', () => startCancellation(details));
+        addButton('Cancel Booking', 'booking-action-button-danger', () => startCancellation(details));
         detailsActions.append(controls);
     };
 

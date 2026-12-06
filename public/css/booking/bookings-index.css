@@ -415,12 +415,13 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
     font: inherit;
     font-size: var(--font-size-h3);
     cursor: pointer;
+    transition: color 0.3s, border-color 0.3s;
 }
 
 .my-bookings-page .booking-details-close:hover,
 .my-bookings-page .booking-details-close:focus-visible {
-    border-color: var(--brand);
-    color: var(--brand);
+    border-color: transparent;
+    color: var(--danger);
 }
 
 .my-bookings-page .booking-details-error {
@@ -1259,7 +1260,12 @@ body.booking-calendar-dragging {
 }
 
 .my-bookings-page .booking-action-button-danger {
-    border-color: var(--danger);
+    border-color: transparent;
+    color: var(--text-muted);
+}
+
+.my-bookings-page .booking-action-button-danger :hover:not(:disabled) {
+    border-color: var(--danger);    
     color: var(--danger);
 }
 
