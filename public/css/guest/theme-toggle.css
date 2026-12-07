@@ -51,7 +51,8 @@ html[data-theme="light"] body.guest-landing-page > .landing-wrapper > .bg-partic
     transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease;
 }
 .guest-theme-toggle:hover { border-color: var(--brand); color: var(--brand); }
-.guest-theme-toggle:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.guest-theme-toggle:focus-visible { color: var(--brand); outline: 2px solid var(--brand); outline-offset: 3px; }
+.guest-theme-toggle:active:not(:disabled) { color: var(--brand); }
 html[data-theme="dark"] .guest-theme-toggle [data-theme-icon="moon"],
 html[data-theme="light"] .guest-theme-toggle [data-theme-icon="sun"],
 .guest-theme-toggle [data-theme-icon][hidden] { display: none; }

@@ -113,6 +113,7 @@ Signature touch: one key word in each H1 or H2 is colored `--brand` (for example
 - The "Cancel booking" or "Delete" confirmation action in a modal remains visibly destructive: use the dismiss/destructive-undo text and hover behavior with a 1px `--danger` border.
 - Modal OK actions use the affirm hover colors. Cancel and Back keep their existing destructive/red hover colors and are not part of the OK rule.
 - X-only close buttons keep a transparent hover background; only the icon color may change. Do not apply this to text buttons such as Cancel or Back.
+- Icon-only buttons keep a visible icon color on hover in both themes.
 - Put hover rules inside `@media (hover: hover)` and mirror the same state with `:active:not(:disabled)`. Keep keyboard focus on the standard focus ring, never the hover colors. Disabled buttons use 50% opacity and do not change on hover.
 - Transition color, background color, and border color over 150ms; disable transitions under `prefers-reduced-motion: reduce`.
 - Contrast note: white on `#009D57` is about 3.5:1, fine for 16px/600 buttons but not for small body text. Never put small white text on green.
