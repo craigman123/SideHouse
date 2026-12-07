@@ -606,11 +606,26 @@
     justify-content: center;
     width: 44px;
     height: 44px;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: var(--r-pill);
-    background: var(--surface-2);
-    color: var(--text);
+    background: transparent;
+    color: var(--text-muted);
     cursor: pointer;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.user-membership-page .membership-modal-close:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    .user-membership-page .membership-modal-close:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 .user-membership-page .membership-modal-close svg {
@@ -866,10 +881,21 @@
     color: var(--text-muted);
     font: var(--font-weight-button) var(--font-size-small)/var(--line-height-body) var(--font-family);
     cursor: pointer;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-.user-membership-page .membership-perks-back:hover {
-    color: var(--brand-hover);
+.user-membership-page .membership-perks-back:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    .user-membership-page .membership-perks-back:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 .user-membership-page .membership-card-view-title {

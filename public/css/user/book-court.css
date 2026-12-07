@@ -242,7 +242,6 @@
     font-weight: var(--font-weight-h3);
 }
 
-.user-book-court-page .modal-close,
 .user-book-court-page .calendar-nav,
 .user-book-court-page .time-picker-day-nav {
     box-sizing: border-box;
@@ -264,7 +263,27 @@
     cursor: pointer;
 }
 
-.user-book-court-page .modal-close:hover,
+.user-book-court-page .modal-close {
+    border-color: transparent;
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--text-muted);
+}
+
+.user-book-court-page .modal-close:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    .user-book-court-page .modal-close:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
+}
+
 .user-book-court-page .calendar-nav:hover:not(:disabled),
 .user-book-court-page .time-picker-day-nav:hover:not(:disabled) {
     border-color: var(--brand);
@@ -288,17 +307,12 @@
     min-height: 44px;
     margin: 0 0 var(--s4);
     padding: var(--s2) var(--s3);
-    border: 1px solid var(--brand);
+    border: 1px solid transparent;
     border-radius: var(--r-pill);
     background: transparent;
-    color: var(--text);
+    color: var(--text-muted);
     font: inherit;
     cursor: pointer;
-}
-
-.user-book-court-page .modal-back:hover {
-    background: color-mix(in srgb, var(--brand) 12%, var(--surface));
-    color: var(--text);
 }
 
 .user-book-court-page .court-modal-graphic {
@@ -1155,15 +1169,35 @@
 }
 
 .user-book-court-page .btn-primary {
-    border: 1px solid var(--brand);
-    background: var(--brand);
-    color: var(--bg);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--confirm-text);
 }
 
-.user-book-court-page .btn-primary:hover:not(:disabled) {
-    border-color: var(--brand-hover);
-    background: var(--brand-hover);
-    color: var(--bg);
+.user-book-court-page .btn-primary:active:not(:disabled) {
+    border-color: var(--confirm-hover-border);
+    background: var(--confirm-hover-bg);
+    color: var(--confirm-hover-text);
+}
+
+.user-book-court-page .modal-back:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    .user-book-court-page .btn-primary:hover:not(:disabled) {
+        border-color: var(--confirm-hover-border);
+        background: var(--confirm-hover-bg);
+        color: var(--confirm-hover-text);
+    }
+
+    .user-book-court-page .modal-back:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 .user-book-court-page .btn-secondary {
@@ -1249,22 +1283,33 @@
     color: var(--text-muted);
 }
 
-.user-book-court-page .toast-close:hover {
-    color: var(--text);
+.user-book-court-page .toast-close:active:not(:disabled) {
+    border-color: transparent;
+    color: var(--danger-text);
+    background: var(--hover-bg);
 }
 
 .user-book-court-page .toast-close.btn-ghost-danger {
     border: 1px solid transparent;
     background: transparent;
-    color: var(--text);
-    transition: color 0.3s, border-color 0.3s;
+    color: var(--text-muted);
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-.user-book-court-page .toast-close.btn-ghost-danger:hover:not(:disabled),
-.user-book-court-page .toast-close.btn-ghost-danger:focus-visible:not(:disabled) {
-    border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
+.user-book-court-page .toast-close.btn-ghost-danger:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    .user-book-court-page .modal-back:hover:not(:disabled),
+    .user-book-court-page .toast-close:hover:not(:disabled),
+    .user-book-court-page .toast-close.btn-ghost-danger:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 @media (min-width: 768px) {
@@ -1439,7 +1484,7 @@ html[data-theme="light"] .user-book-court-page :is(.panel-subtext,.court-dimensi
     color: var(--text-muted);
 }
 
-html[data-theme="light"] .user-book-court-page :is(.calendar-day,.time-slot-btn,.duration-btn,.qty-btn,.calendar-nav,.time-picker-day-nav,.modal-close) {
+html[data-theme="light"] .user-book-court-page :is(.calendar-day,.time-slot-btn,.duration-btn,.qty-btn,.calendar-nav,.time-picker-day-nav) {
     border-color: var(--border);
     background-color: var(--surface-2);
     color: var(--text);
@@ -1460,7 +1505,7 @@ html[data-theme="light"] .user-book-court-page :is(.time-slot-btn.booked,.time-s
 html[data-theme="light"] .user-book-court-page .booking-summary-total strong,
 html[data-theme="light"] .user-book-court-page .court-price { color: var(--brand); }
 
-html[data-theme="light"] .user-book-court-page .btn-primary { color: var(--on-brand); }
+html[data-theme="light"] .user-book-court-page .btn-primary { color: var(--confirm-text); }
 
 html[data-theme="light"] .user-book-court-page :is(.booking-summary,.modal-box,.court-modal-details,.payment-btn,.equipment-card,.calendar-day,.time-slot-btn,.duration-btn,.qty-btn,.guest-info-item input):focus-visible {
     outline-color: var(--brand);

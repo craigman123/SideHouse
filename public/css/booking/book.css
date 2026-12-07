@@ -185,9 +185,11 @@
 .modal-back {
     display: flex;
     align-items: center;
-    background: none;
-    border: none;
-    color: #8b949e;
+    min-height: 44px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--r-pill);
+    color: var(--text-muted);
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
@@ -200,8 +202,18 @@
     margin-bottom: 0;
 }
 
-.modal-back:hover {
-    color: #3fb950;
+.modal-back:active:not(:disabled) {
+    background: var(--hover-bg);
+    border-color: transparent;
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    .modal-back:hover:not(:disabled) {
+        background: var(--hover-bg);
+        border-color: transparent;
+        color: var(--danger-text);
+    }
 }
 
 /* ---------- Step 1: court info ---------- */

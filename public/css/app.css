@@ -212,21 +212,17 @@ html:not(.admin-layout-shell) body .content {
 .btn-primary {
     width: 100%;
     padding: 13px;
-    background-color: #238636;
-    color: #fff;
-    border: 1px solid rgba(240, 246, 252, 0.1);
-    border-radius: 8px;
+    background: transparent;
+    color: var(--confirm-text);
+    border: 1px solid transparent;
+    border-radius: var(--r-pill);
     font-size: 15px;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: 0.3px;
     cursor: pointer;
     margin-top: 8px;
     text-decoration: none;
     text-align: center;
-}
-
-.btn-primary:hover {
-    background-color: #2ea043;
 }
 
 .btn-secondary {
@@ -254,29 +250,11 @@ html:not(.admin-layout-shell) body .content {
     border: 1px solid transparent;
     background: transparent;
     color: var(--text-muted);
-    transition: color 150ms ease-out, border-color 150ms ease-out;
 }
 
 .btn-ghost-danger {
     border: 1px solid transparent;
     background: transparent;
-    color: var(--text);
-    transition: color 0.3s, border-color 0.3s;
-}
-
-.btn-ghost-danger:hover:not(:disabled),
-.btn-ghost-danger:focus-visible:not(:disabled) {
-    border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
-}
-
-.btn-ghost-danger:disabled {
-    border-color: transparent;
-    background: transparent;
-    color: var(--text);
-    opacity: 0.5;
-    cursor: not-allowed;
 }
 
 .btn-ghost-danger :is(svg, i) {
@@ -289,35 +267,6 @@ html:not(.admin-layout-shell) body .content {
 .tc-btn-danger:not(.btn-ghost-danger),
 .closure-btn--danger:not(.btn-ghost-danger) {
     transition: color 0.3s, border-color 0.3s, background-color 0.3s;
-}
-
-.btn-ghost-cancel:active:not(:disabled) {
-    border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
-}
-
-.btn-ghost-cancel:disabled {
-    border-color: transparent;
-    background: transparent;
-    color: var(--text-muted);
-    opacity: .5;
-    cursor: not-allowed;
-}
-
-@media (hover: hover) {
-    .btn-ghost-cancel:hover:not(:disabled),
-    .btn-ghost-cancel:focus-visible:not(:disabled) {
-        border-color: var(--danger);
-        background: transparent;
-        color: var(--danger);
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .btn-ghost-cancel {
-        transition: none;
-    }
 }
 
 .auth-footer {
@@ -596,24 +545,6 @@ html[data-theme="light"] .toast.toast-danger {
     padding: 0;
 }
 
-.toast-close:hover {
-    color: #f0f6fc;
-}
-
-.toast-close.btn-ghost-danger {
-    border: 1px solid transparent;
-    background: transparent;
-    color: var(--text);
-    transition: color 0.3s, border-color 0.3s;
-}
-
-.toast-close.btn-ghost-danger:hover:not(:disabled),
-.toast-close.btn-ghost-danger:focus-visible:not(:disabled) {
-    border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
-}
-
 @keyframes toastIn {
     from {
         transform: translateX(40px);
@@ -848,5 +779,284 @@ html[data-theme="light"] .toast.toast-danger {
 @media (max-width: 360px) {
     .auth-box {
         max-width: 290px;
+    }
+}
+
+.btn-quiet,
+.btn-ghost-cancel,
+.btn-secondary.btn-ghost-cancel,
+.btn-icon.btn-delete,
+.btn-ghost-danger,
+.modal-close,
+.equip-modal-close,
+.booking-details-close,
+.membership-modal-close,
+.staff-profile-modal-close,
+.user-lumi-popover-close,
+.booking-action-button-secondary,
+.booking-action-button-danger,
+.booking-action-modal-close,
+.btn-clear,
+.modal-back,
+.modal-back-time,
+.membership-perks-back,
+.wt-back,
+.wt-btn-cancel,
+.wt-btn-cancel-all,
+.payment-page-exit,
+.btn-cancel,
+#mfa-recovery-close,
+.mfa-modal-close,
+.toast-close,
+.schedule-toast-close,
+.wt-toast-close,
+.closure-toast-close,
+.wt-confirm-stay,
+.wt-confirm-accept-leave,
+.wt-confirm-accept-cancel,
+.wt-confirm-modal-cancel,
+.wt-confirm-modal-confirm.btn-ghost-danger {
+    min-height: 44px;
+    border: 1px solid transparent;
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--text-muted);
+    font-weight: 600;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.btn-primary,
+.booking-action-button-primary,
+a.booking-action-button:not(.booking-action-button-primary):not(.booking-action-button-secondary):not(.booking-action-button-danger),
+.booking-pay-action,
+.wt-confirm-modal-confirm:not(.btn-ghost-danger) {
+    min-height: 44px;
+    border: 1px solid transparent;
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--confirm-text);
+    font-weight: 600;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.btn-danger.btn-ghost-danger {
+    border-color: var(--danger);
+}
+
+.wt-confirm-accept-cancel,
+.wt-confirm-modal-confirm.btn-ghost-danger {
+    border-color: var(--danger);
+}
+
+.btn-quiet:disabled,
+.btn-ghost-cancel:disabled,
+.btn-secondary.btn-ghost-cancel:disabled,
+.btn-icon.btn-delete:disabled,
+.btn-ghost-danger:disabled,
+.modal-close:disabled,
+.equip-modal-close:disabled,
+.booking-details-close:disabled,
+.membership-modal-close:disabled,
+.staff-profile-modal-close:disabled,
+.user-lumi-popover-close:disabled,
+.booking-action-button-secondary:disabled,
+.booking-action-button-danger:disabled,
+.booking-action-modal-close:disabled,
+.btn-clear:disabled,
+.modal-back:disabled,
+.modal-back-time:disabled,
+.membership-perks-back:disabled,
+.wt-back:disabled,
+.wt-btn-cancel:disabled,
+.wt-btn-cancel-all:disabled,
+.payment-page-exit:disabled,
+.btn-cancel:disabled,
+#mfa-recovery-close:disabled,
+.mfa-modal-close:disabled,
+.toast-close:disabled,
+.schedule-toast-close:disabled,
+.wt-toast-close:disabled,
+.closure-toast-close:disabled,
+.wt-confirm-stay:disabled,
+.wt-confirm-accept-leave:disabled,
+.wt-confirm-accept-cancel:disabled,
+.wt-confirm-modal-cancel:disabled,
+.btn-primary:disabled,
+.booking-action-button-primary:disabled,
+.booking-pay-action:disabled,
+.wt-confirm-modal-confirm:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.btn-danger.btn-ghost-danger:disabled {
+    border-color: var(--danger);
+}
+
+.btn-quiet:active:not(:disabled),
+.btn-ghost-cancel:active:not(:disabled),
+.btn-secondary.btn-ghost-cancel:active:not(:disabled),
+.btn-icon.btn-delete:active:not(:disabled),
+.btn-ghost-danger:active:not(:disabled),
+.modal-close:active:not(:disabled),
+.equip-modal-close:active:not(:disabled),
+.booking-details-close:active:not(:disabled),
+.membership-modal-close:active:not(:disabled),
+.staff-profile-modal-close:active:not(:disabled),
+.user-lumi-popover-close:active:not(:disabled),
+.booking-action-button-secondary:active:not(:disabled),
+.booking-action-button-danger:active:not(:disabled),
+.booking-action-modal-close:active:not(:disabled),
+.btn-clear:active:not(:disabled),
+.modal-back:active:not(:disabled),
+.modal-back-time:active:not(:disabled),
+.membership-perks-back:active:not(:disabled),
+.wt-back:active:not(:disabled),
+.wt-btn-cancel:active:not(:disabled),
+.wt-btn-cancel-all:active:not(:disabled),
+.payment-page-exit:active:not(:disabled),
+.btn-cancel:active:not(:disabled),
+#mfa-recovery-close:active:not(:disabled),
+.mfa-modal-close:active:not(:disabled),
+.toast-close:active:not(:disabled),
+.schedule-toast-close:active:not(:disabled),
+.wt-toast-close:active:not(:disabled),
+.closure-toast-close:active:not(:disabled),
+.wt-confirm-stay:active:not(:disabled),
+.wt-confirm-accept-leave:active:not(:disabled),
+.wt-confirm-accept-cancel:active:not(:disabled),
+.wt-confirm-modal-cancel:active:not(:disabled),
+.wt-confirm-modal-confirm.btn-ghost-danger:active:not(:disabled) {
+    color: var(--danger-text);
+    background: var(--hover-bg);
+    border-color: transparent;
+}
+
+.btn-danger.btn-ghost-danger:active:not(:disabled) {
+    border-color: var(--danger);
+}
+
+.wt-confirm-accept-cancel:active:not(:disabled) {
+    border-color: var(--danger);
+}
+
+.wt-confirm-modal-confirm.btn-ghost-danger:active:not(:disabled) {
+    border-color: var(--danger);
+}
+
+.btn-primary:active:not(:disabled),
+.booking-action-button-primary:active:not(:disabled),
+a.booking-action-button:not(.booking-action-button-primary):not(.booking-action-button-secondary):not(.booking-action-button-danger):active:not(:disabled),
+.booking-pay-action:active:not(:disabled),
+.wt-confirm-modal-confirm:active:not(:disabled) {
+    color: var(--confirm-hover-text);
+    background: var(--confirm-hover-bg);
+    border-color: var(--confirm-hover-border);
+}
+
+@media (hover: hover) {
+    .btn-quiet:hover:not(:disabled),
+    .btn-ghost-cancel:hover:not(:disabled),
+    .btn-secondary.btn-ghost-cancel:hover:not(:disabled),
+    .btn-icon.btn-delete:hover:not(:disabled),
+    .btn-ghost-danger:hover:not(:disabled),
+    .modal-close:hover:not(:disabled),
+    .equip-modal-close:hover:not(:disabled),
+    .booking-details-close:hover:not(:disabled),
+    .membership-modal-close:hover:not(:disabled),
+    .staff-profile-modal-close:hover:not(:disabled),
+    .user-lumi-popover-close:hover:not(:disabled),
+    .booking-action-button-secondary:hover:not(:disabled),
+    .booking-action-button-danger:hover:not(:disabled),
+    .booking-action-modal-close:hover:not(:disabled),
+    .btn-clear:hover:not(:disabled),
+    .modal-back:hover:not(:disabled),
+    .modal-back-time:hover:not(:disabled),
+    .membership-perks-back:hover:not(:disabled),
+    .wt-back:hover:not(:disabled),
+    .wt-btn-cancel:hover:not(:disabled),
+    .wt-btn-cancel-all:hover:not(:disabled),
+    .payment-page-exit:hover:not(:disabled),
+    .btn-cancel:hover:not(:disabled),
+    #mfa-recovery-close:hover:not(:disabled),
+    .mfa-modal-close:hover:not(:disabled),
+    .toast-close:hover:not(:disabled),
+    .schedule-toast-close:hover:not(:disabled),
+    .wt-toast-close:hover:not(:disabled),
+    .closure-toast-close:hover:not(:disabled),
+    .wt-confirm-stay:hover:not(:disabled),
+    .wt-confirm-accept-leave:hover:not(:disabled),
+    .wt-confirm-accept-cancel:hover:not(:disabled),
+    .wt-confirm-modal-cancel:hover:not(:disabled),
+    .wt-confirm-modal-confirm.btn-ghost-danger:hover:not(:disabled) {
+        color: var(--danger-text);
+        background: var(--hover-bg);
+        border-color: transparent;
+    }
+
+    .btn-danger.btn-ghost-danger:hover:not(:disabled) {
+        border-color: var(--danger);
+    }
+
+    .wt-confirm-accept-cancel:hover:not(:disabled) {
+        border-color: var(--danger);
+    }
+
+    .wt-confirm-modal-confirm.btn-ghost-danger:hover:not(:disabled) {
+        border-color: var(--danger);
+    }
+
+    .btn-primary:hover:not(:disabled),
+    .booking-action-button-primary:hover:not(:disabled),
+    a.booking-action-button:not(.booking-action-button-primary):not(.booking-action-button-secondary):not(.booking-action-button-danger):hover:not(:disabled),
+    .booking-pay-action:hover:not(:disabled),
+    .wt-confirm-modal-confirm:hover:not(:disabled) {
+        color: var(--confirm-hover-text);
+        background: var(--confirm-hover-bg);
+        border-color: var(--confirm-hover-border);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .btn-quiet,
+    .btn-ghost-cancel,
+    .btn-secondary.btn-ghost-cancel,
+    .btn-icon.btn-delete,
+    .btn-ghost-danger,
+    .modal-close,
+    .equip-modal-close,
+    .booking-details-close,
+    .membership-modal-close,
+    .staff-profile-modal-close,
+    .user-lumi-popover-close,
+    .booking-action-button-secondary,
+    .booking-action-button-danger,
+    .booking-action-modal-close,
+    .btn-clear,
+    .modal-back,
+    .modal-back-time,
+    .membership-perks-back,
+    .wt-back,
+    .wt-btn-cancel,
+    .wt-btn-cancel-all,
+    .payment-page-exit,
+    .btn-cancel,
+    #mfa-recovery-close,
+    .mfa-modal-close,
+    .toast-close,
+    .schedule-toast-close,
+    .wt-toast-close,
+    .closure-toast-close,
+    .wt-confirm-stay,
+    .wt-confirm-accept-leave,
+    .wt-confirm-accept-cancel,
+    .wt-confirm-modal-cancel,
+    .wt-confirm-modal-confirm.btn-ghost-danger,
+    .btn-primary,
+    .booking-action-button-primary,
+    a.booking-action-button:not(.booking-action-button-primary):not(.booking-action-button-secondary):not(.booking-action-button-danger),
+    .booking-pay-action,
+    .wt-confirm-modal-confirm {
+        transition: none !important;
     }
 }

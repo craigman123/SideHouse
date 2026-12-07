@@ -145,14 +145,32 @@ html.admin-layout-shell .admin-configuration-page .btn-sm {
     cursor: pointer;
 }
 
-html.admin-layout-shell .admin-configuration-page .btn-primary,
+html.admin-layout-shell .admin-configuration-page .btn-primary {
+    border-color: transparent;
+    background: transparent;
+    color: var(--confirm-text);
+}
+
+html.admin-layout-shell .admin-configuration-page .btn-primary:active:not(:disabled) {
+    border-color: var(--confirm-hover-border);
+    background: var(--confirm-hover-bg);
+    color: var(--confirm-hover-text);
+}
+
+@media (hover: hover) {
+    html.admin-layout-shell .admin-configuration-page .btn-primary:hover:not(:disabled) {
+        border-color: var(--confirm-hover-border);
+        background: var(--confirm-hover-bg);
+        color: var(--confirm-hover-text);
+    }
+}
+
 html.admin-layout-shell .admin-configuration-page .tc-btn-primary {
     border-color: var(--brand);
     background: var(--brand);
     color: var(--text);
 }
 
-html.admin-layout-shell .admin-configuration-page .btn-primary:hover,
 html.admin-layout-shell .admin-configuration-page .tc-btn-primary:hover {
     border-color: var(--brand-hover);
     background: var(--brand-hover);
@@ -192,25 +210,31 @@ html.admin-layout-shell .admin-configuration-page :is(button, input, select):dis
 }
 
 html.admin-layout-shell .admin-configuration-page :is(button, a).btn-ghost-danger,
-html.admin-layout-shell .admin-configuration-page :is(button, a).btn-ghost-danger:hover,
-html.admin-layout-shell .admin-configuration-page :is(button, a).btn-ghost-danger:focus-visible {
+html.admin-layout-shell .admin-configuration-page :is(button, a).btn-ghost-danger {
     border: 1px solid transparent;
     background: transparent;
-    color: var(--text);
-    transition: color 0.3s, border-color 0.3s;
+    color: var(--text-muted);
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-html.admin-layout-shell .admin-configuration-page :is(button, a).btn-ghost-danger:hover:not(:disabled),
-html.admin-layout-shell .admin-configuration-page :is(button, a).btn-ghost-danger:focus-visible:not(:disabled) {
-    border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
+html.admin-layout-shell .admin-configuration-page :is(button, a).btn-ghost-danger:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    html.admin-layout-shell .admin-configuration-page :is(button, a).btn-ghost-danger:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 html.admin-layout-shell .admin-configuration-page :is(button, a).btn-ghost-danger:disabled {
     border-color: transparent;
     background: transparent;
-    color: var(--text);
+    color: var(--text-muted);
     opacity: .5;
     cursor: not-allowed;
 }
@@ -534,15 +558,22 @@ html.admin-layout-shell .admin-configuration-page .schedule-toast-close {
 html.admin-layout-shell .admin-configuration-page .schedule-toast-close.btn-ghost-danger {
     border: 1px solid transparent;
     background: transparent;
-    color: var(--text);
-    transition: color 0.3s, border-color 0.3s;
+    color: var(--text-muted);
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-html.admin-layout-shell .admin-configuration-page .schedule-toast-close.btn-ghost-danger:hover:not(:disabled),
-html.admin-layout-shell .admin-configuration-page .schedule-toast-close.btn-ghost-danger:focus-visible:not(:disabled) {
-    border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
+html.admin-layout-shell .admin-configuration-page .schedule-toast-close.btn-ghost-danger:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    html.admin-layout-shell .admin-configuration-page .schedule-toast-close.btn-ghost-danger:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 html.admin-layout-shell .admin-configuration-page .mb-slot-list {

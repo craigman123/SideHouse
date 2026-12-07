@@ -12,6 +12,12 @@
   --shadow-card: 0 12px 32px color-mix(in srgb, var(--bg) 50%, transparent);
   --info: #27A5FF;
   --danger: #F85149;
+  --hover-bg: #787878;
+  --danger-text: var(--danger);
+  --confirm-text: var(--brand);
+  --confirm-hover-text: var(--text);
+  --confirm-hover-bg: var(--brand-hover);
+  --confirm-hover-border: var(--brand);
   --warning: #D29922;
   --font-family: 'Montserrat', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-size-h1: clamp(2.25rem, 5vw, 3.5rem);
@@ -40,4 +46,13 @@
   --s7: 48px;
   --s8: 64px;
   --s9: 96px;
+}
+
+html[data-theme="light"] {
+  --hover-bg: #E5E5E5;
+  --danger-text: #B42318;
+  --confirm-text: #007A43;
+  --confirm-hover-text: #FFFFFF;
+  --confirm-hover-bg: #007A43;
+  --confirm-hover-border: #007A43;
 }

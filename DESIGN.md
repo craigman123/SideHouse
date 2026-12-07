@@ -24,6 +24,12 @@ Put these in `public/css/tokens.css`, loaded by `layouts/app.blade.php` and `lay
   --brand-grad: linear-gradient(135deg, #00B274, #27A5FF);
   --info: #27A5FF;
   --danger: #F85149;        /* errors, blocked slots, destructive actions */
+  --hover-bg: #787878;
+  --danger-text: var(--danger);
+  --confirm-text: var(--brand);
+  --confirm-hover-text: var(--text);
+  --confirm-hover-bg: var(--brand-hover);
+  --confirm-hover-border: var(--brand);
   --warning: #D29922;       /* pending payment, expiring bookings */
 
   /* Type */
@@ -35,6 +41,18 @@ Put these in `public/css/tokens.css`, loaded by `layouts/app.blade.php` and `lay
   /* Spacing (4px base) */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px;
   --s6: 32px; --s7: 48px; --s8: 64px; --s9: 96px;
+}
+```
+
+Light-mode button tokens:
+```css
+html[data-theme="light"] {
+  --hover-bg: #E5E5E5;
+  --danger-text: #B42318;
+  --confirm-text: #007A43;
+  --confirm-hover-text: #FFFFFF;
+  --confirm-hover-bg: #007A43;
+  --confirm-hover-border: #007A43;
 }
 ```
 
@@ -89,49 +107,14 @@ Signature touch: one key word in each H1 or H2 is colored `--brand` (for example
 }
 ```
 
-**Buttons** (always pill-shaped, minimum 44px tall for touch)
-- Primary: `--brand` background, white text, 600 weight. Hover: `--brand-hover`.
-- Secondary: transparent, 1px `--brand` border, white text. Hover: `rgba(0,157,82,.12)` background.
-- Destructive: transparent with `--danger` border and text.
-- Quiet (Back, Previous, Cancel, Delete, Erase, Clear): transparent background, `--text-muted` text, no visible border, `--r-pill`, 44px minimum height, 600 weight. On hover (and while pressed on touch screens): transparent background, `--danger` text and a 1px `--danger` border. Keyboard focus keeps the standard focus ring, not the red state. Disabled: 50% opacity, no hover change.
-- Use Quiet for low-emphasis actions that leave or undo something. A final confirm such as "Delete booking" inside a modal still uses Destructive, so the dangerous choice is visibly dangerous before the user hovers it.
-- Disabled: `--surface-2` background, `--text-muted` text, no hover.
+**Buttons** (pill-shaped, minimum 44px tall, 600 weight)
+- Dismiss and destructive-undo actions default to transparent background, `--text-muted` text, and a 1px transparent border. Hover (mouse) and active (touch): `--danger-text` text, `--hover-bg` background, transparent border.
+- Affirm actions default to transparent background, `--confirm-text` text, and a 1px transparent border. Hover (mouse) and active (touch): `--confirm-hover-text` text, `--confirm-hover-bg` background, `--confirm-hover-border` border.
+- The "Cancel booking" or "Delete" confirmation action in a modal remains visibly destructive: use the dismiss/destructive-undo text and hover behavior with a 1px `--danger` border.
+- Put hover rules inside `@media (hover: hover)` and mirror the same state with `:active:not(:disabled)`. Keep keyboard focus on the standard focus ring, never the hover colors. Disabled buttons use 50% opacity and do not change on hover.
+- Transition color, background color, and border color over 150ms; disable transitions under `prefers-reduced-motion: reduce`.
 - Contrast note: white on `#009D57` is about 3.5:1, fine for 16px/600 buttons but not for small body text. Never put small white text on green.
-
-```css
-.btn-quiet {
-  min-height: 44px;
-  padding: 0 var(--s5);
-  background: transparent;
-  color: var(--text-muted);
-  border: 1px solid transparent;
-  border-radius: var(--r-pill);
-  font-family: var(--font);
-  font-size: 1rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: color 150ms ease, border-color 150ms ease;
-}
-
-.btn-quiet:active:not(:disabled) {
-  background: transparent;
-  color: var(--danger);
-  border-color: var(--danger);
-}
-
-@media (hover: hover) {
-  .btn-quiet:hover:not(:disabled) {
-    background: transparent;
-    color: var(--danger);
-    border-color: var(--danger);
-  }
-}
-
-.btn-quiet:disabled {
-  opacity: .5;
-  cursor: not-allowed;
-}
-```
+- Use the shared action groups in `public/css/app.css`. The focused state must retain the page's standard keyboard ring; do not treat `:focus-visible` as hover.
 
 **Inputs**: `--surface-2` background, 1px `--border`, `--r-md` radius, 48px tall. Focus: 2px `--brand` outline. Error: `--danger` border plus a message under the field.
 

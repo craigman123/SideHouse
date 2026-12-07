@@ -169,19 +169,27 @@
     margin-top: 0.75rem;
     padding: 0.85rem;
     background-color: transparent;
-    color: var(--text);
-    border: 1px solid var(--brand);
+    color: var(--text-muted);
+    border: 1px solid transparent;
     border-radius: var(--r-pill);
     font-weight: 600;
     font-size: 15px;
     cursor: pointer;
-    transition: background-color 0.2s, border-color 0.2s, color 0.2s;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-#mfa-recovery-close:hover {
-    background-color: color-mix(in srgb, var(--brand) 12%, transparent);
-    border-color: var(--brand);
-    color: var(--text);
+#mfa-recovery-close:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    #mfa-recovery-close:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 .mfa-qr-wrapper img {

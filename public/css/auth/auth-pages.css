@@ -229,7 +229,6 @@ html[data-theme="light"] .auth-page .auth-bubble-layer > .bg-particle {
 .auth-page input[aria-invalid="true"],
 .auth-page input.field-invalid { border-color: var(--danger); }
 
-.auth-page .btn-primary,
 .auth-page .mfa-btn,
 .auth-page #mfa-recovery-continue,
 .auth-page #mfa-recovery-close,
@@ -240,7 +239,6 @@ html[data-theme="light"] .auth-page .auth-bubble-layer > .bg-particle {
     font-family: var(--font-family);
 }
 
-.auth-page .btn-primary,
 .auth-page .mfa-btn,
 .auth-page #mfa-recovery-continue {
     width: 100%;
@@ -255,11 +253,30 @@ html[data-theme="light"] .auth-page .auth-bubble-layer > .bg-particle {
     cursor: pointer;
 }
 
-.auth-page .btn-primary:hover:not(:disabled),
 .auth-page .mfa-btn:hover:not(:disabled),
 .auth-page #mfa-recovery-continue:hover:not(:disabled) {
     border-color: var(--brand-hover);
     background: var(--brand-hover);
+}
+
+.auth-page .btn-primary {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--confirm-text);
+}
+
+.auth-page .btn-primary:active:not(:disabled) {
+    border-color: var(--confirm-hover-border);
+    background: var(--confirm-hover-bg);
+    color: var(--confirm-hover-text);
+}
+
+@media (hover: hover) {
+    .auth-page .btn-primary:hover:not(:disabled) {
+        border-color: var(--confirm-hover-border);
+        background: var(--confirm-hover-bg);
+        color: var(--confirm-hover-text);
+    }
 }
 
 .auth-page button:disabled {
@@ -347,28 +364,46 @@ html[data-theme="light"] .auth-page .auth-bubble-layer > .bg-particle {
     width: 100%;
     margin-top: var(--s3);
     padding: var(--s3) var(--s4);
-    border: 1px solid var(--brand);
+    border: 1px solid transparent;
     border-radius: var(--r-pill);
     background: transparent;
-    color: var(--text);
+    color: var(--text-muted);
     cursor: pointer;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
-.auth-page #mfa-recovery-close:hover { background: color-mix(in srgb, var(--brand) 12%, transparent); }
-.auth-page .mfa-modal-close { color: var(--text); }
+.auth-page #mfa-recovery-close:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+@media (hover: hover) {
+    .auth-page #mfa-recovery-close:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
+}
+.auth-page .mfa-modal-close { color: var(--text-muted); }
 .auth-page .mfa-modal-close.btn-ghost-danger,
 .auth-page #mfa-recovery-close.btn-ghost-danger {
     border: 1px solid transparent;
     background: transparent;
-    color: var(--text);
-    transition: color 0.3s, border-color 0.3s;
+    color: var(--text-muted);
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
-.auth-page .mfa-modal-close.btn-ghost-danger:hover:not(:disabled),
-.auth-page .mfa-modal-close.btn-ghost-danger:focus-visible:not(:disabled),
-.auth-page #mfa-recovery-close.btn-ghost-danger:hover:not(:disabled),
-.auth-page #mfa-recovery-close.btn-ghost-danger:focus-visible:not(:disabled) {
-    border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
+.auth-page .mfa-modal-close.btn-ghost-danger:active:not(:disabled),
+.auth-page #mfa-recovery-close.btn-ghost-danger:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+@media (hover: hover) {
+    .auth-page .mfa-modal-close.btn-ghost-danger:hover:not(:disabled),
+    .auth-page #mfa-recovery-close.btn-ghost-danger:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 .auth-page .toast { border-color: var(--border); border-left-color: var(--brand); background: var(--surface); color: var(--text); }
 .auth-page .toast.toast-error { border-left-color: var(--danger); }
@@ -376,18 +411,27 @@ html[data-theme="light"] .auth-page .auth-bubble-layer > .bg-particle {
 .auth-page .toast.toast-success .toast-icon { color: var(--brand); }
 .auth-page .toast.toast-error .toast-icon { color: var(--danger); }
 .auth-page .toast-close { color: var(--text-muted); }
-.auth-page .toast-close:hover { color: var(--text); }
+.auth-page .toast-close:active:not(:disabled) { color: var(--danger-text); background: var(--hover-bg); }
+@media (hover: hover) {
+    .auth-page .toast-close:hover:not(:disabled) { color: var(--danger-text); background: var(--hover-bg); }
+}
 .auth-page .toast-close.btn-ghost-danger {
     border: 1px solid transparent;
     background: transparent;
-    color: var(--text);
-    transition: color 0.3s, border-color 0.3s;
+    color: var(--text-muted);
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
-.auth-page .toast-close.btn-ghost-danger:hover:not(:disabled),
-.auth-page .toast-close.btn-ghost-danger:focus-visible:not(:disabled) {
-    border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
+.auth-page .toast-close.btn-ghost-danger:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+@media (hover: hover) {
+    .auth-page .toast-close.btn-ghost-danger:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 .auth-page .guest-theme-toggle--corner { z-index: 10000; }
 

@@ -47,14 +47,23 @@ html.admin-layout-shell .admin-courts-page .status {
 }
 
 html.admin-layout-shell .admin-courts-page .btn-icon.btn-delete:not(.btn-ghost-danger) {
-    border-color: var(--danger);
-    color: var(--danger);
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-muted);
 }
 
-html.admin-layout-shell .admin-courts-page .btn-icon.btn-delete:not(.btn-ghost-danger):hover {
-    border-color: var(--danger);
-    background: var(--danger);
-    color: var(--on-brand, var(--text));
+html.admin-layout-shell .admin-courts-page .btn-icon.btn-delete:not(.btn-ghost-danger):active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    html.admin-layout-shell .admin-courts-page .btn-icon.btn-delete:not(.btn-ghost-danger):hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 html.admin-layout-shell .admin-courts-page .status-active {

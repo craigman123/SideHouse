@@ -51,26 +51,37 @@ body {
 #paymentPage .payment-page-exit {
     width: 40px;
     height: 40px;
+    min-height: 44px;
     flex: 0 0 40px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: var(--text);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
     border-radius: var(--r-pill);
     font-size: var(--font-size-h3);
     line-height: 1;
     text-decoration: none;
 }
 
-#paymentPage .payment-page-exit:hover {
-    border-color: var(--danger);
-    background: color-mix(in srgb, var(--danger) 12%, var(--surface));
-    color: var(--danger);
+#paymentPage .payment-page-exit:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
 }
 
 #paymentPage .payment-page-exit:focus-visible {
-    outline: 2px solid var(--danger);
+    outline: 2px solid var(--brand);
     outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    #paymentPage .payment-page-exit:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 #paymentPage .booking-flow-progress {
@@ -118,21 +129,29 @@ body {
 #paymentPage .modal-back {
     margin: var(--s3) var(--s5) 0;
     padding: var(--s2) var(--s4);
-    border: 1px solid var(--danger);
+    border: 1px solid transparent;
     border-radius: var(--r-pill);
     background: transparent;
-    color: var(--danger);
+    color: var(--text-muted);
 }
 
-#paymentPage .modal-back:hover {
-    border-color: var(--danger);
-    background: color-mix(in srgb, var(--danger) 12%, var(--surface));
-    color: var(--danger);
+#paymentPage .modal-back:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
 }
 
 #paymentPage .modal-back:focus-visible {
-    outline: 2px solid var(--danger);
+    outline: 2px solid var(--brand);
     outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    #paymentPage .modal-back:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 #paymentPage .modal-scroll-body {
@@ -551,9 +570,23 @@ html:has(#guestEmailSwitchDialog[open]) body {
 }
 
 #paymentPage .modal-actions .btn-primary {
-    border-color: var(--brand);
-    background: var(--brand);
-    color: var(--text);
+    border-color: transparent;
+    background: transparent;
+    color: var(--confirm-text);
+}
+
+#paymentPage .modal-actions .btn-primary:active:not(:disabled) {
+    border-color: var(--confirm-hover-border);
+    background: var(--confirm-hover-bg);
+    color: var(--confirm-hover-text);
+}
+
+@media (hover: hover) {
+    #paymentPage .modal-actions .btn-primary:hover:not(:disabled) {
+        border-color: var(--confirm-hover-border);
+        background: var(--confirm-hover-bg);
+        color: var(--confirm-hover-text);
+    }
 }
 
 #paymentPage .modal-actions .btn-secondary {
@@ -801,17 +834,36 @@ html:has(#guestEmailSwitchDialog[open]) body {
 #paymentPage .modal-actions .btn-ghost-danger {
     border: 1px solid transparent;
     background: transparent;
-    color: var(--text);
-    transition: color 0.3s, border-color 0.3s;
+    color: var(--text-muted);
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-#paymentPage .payment-page-exit.btn-ghost-danger:hover:not(:disabled),
-#paymentPage .payment-page-exit.btn-ghost-danger:focus-visible:not(:disabled),
-#paymentPage .modal-actions .btn-ghost-danger:hover:not(:disabled),
-#paymentPage .modal-actions .btn-ghost-danger:focus-visible:not(:disabled) {
+#paymentPage .payment-page-exit.btn-ghost-danger:active:not(:disabled),
+#paymentPage .modal-actions .btn-ghost-danger:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+#paymentPage .modal-actions .btn-danger.btn-ghost-danger {
     border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
+}
+
+#paymentPage .modal-actions .btn-danger.btn-ghost-danger:active:not(:disabled) {
+    border-color: var(--danger);
+}
+
+@media (hover: hover) {
+    #paymentPage .payment-page-exit.btn-ghost-danger:hover:not(:disabled),
+    #paymentPage .modal-actions .btn-ghost-danger:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
+
+    #paymentPage .modal-actions .btn-danger.btn-ghost-danger:hover:not(:disabled) {
+        border-color: var(--danger);
+    }
 }
 
 /* ---- Skeletons ---- */

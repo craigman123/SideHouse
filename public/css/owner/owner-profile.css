@@ -202,20 +202,28 @@ html.owner-layout-shell .profile-page .btn-primary {
     justify-content: center;
     min-height: 44px;
     padding: var(--s2) var(--s4);
-    border: 1px solid var(--brand);
+    border: 1px solid transparent;
     border-radius: var(--r-pill);
-    background: var(--brand);
-    color: var(--bg);
+    background: transparent;
+    color: var(--confirm-text);
     font-family: var(--font-family);
     font-size: var(--font-size-button);
     font-weight: var(--font-weight-button);
     cursor: pointer;
 }
 
-html.owner-layout-shell .profile-page .btn-primary:hover {
-    border-color: var(--brand-hover);
-    background: var(--brand-hover);
-    color: var(--bg);
+html.owner-layout-shell .profile-page .btn-primary:active:not(:disabled) {
+    border-color: var(--confirm-hover-border);
+    background: var(--confirm-hover-bg);
+    color: var(--confirm-hover-text);
+}
+
+@media (hover: hover) {
+    html.owner-layout-shell .profile-page .btn-primary:hover:not(:disabled) {
+        border-color: var(--confirm-hover-border);
+        background: var(--confirm-hover-bg);
+        color: var(--confirm-hover-text);
+    }
 }
 
 html.owner-layout-shell .profile-page .delete-confirm-input {

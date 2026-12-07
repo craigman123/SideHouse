@@ -523,27 +523,72 @@ body > .landing-wrapper {
 .landing-wrapper .btn-primary,
 .landing-wrapper .booking-search-submit {
     min-height: 44px;
-    border: 1px solid var(--brand);
     border-radius: var(--r-pill);
-    background: var(--brand);
-    color: var(--text);
     font-family: var(--font-family);
     font-weight: var(--font-weight-button);
 }
 
-.landing-wrapper .btn-primary:hover,
+.landing-wrapper .btn-primary {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--confirm-text);
+}
+
+.landing-wrapper .booking-search-submit {
+    border: 1px solid var(--brand);
+    background: var(--brand);
+    color: var(--text);
+}
+
 .landing-wrapper .booking-search-submit:hover {
     border-color: var(--brand-hover);
     background: var(--brand-hover);
 }
 
-.landing-wrapper .btn-secondary,
-.landing-wrapper .modal-back,
-.landing-wrapper .modal-close {
+.landing-wrapper .btn-primary:active:not(:disabled) {
+    border-color: var(--confirm-hover-border);
+    background: var(--confirm-hover-bg);
+    color: var(--confirm-hover-text);
+}
+
+@media (hover: hover) {
+    .landing-wrapper .btn-primary:hover:not(:disabled) {
+        border-color: var(--confirm-hover-border);
+        background: var(--confirm-hover-bg);
+        color: var(--confirm-hover-text);
+    }
+}
+
+.landing-wrapper .btn-secondary {
     min-height: 44px;
     border-color: var(--brand);
     border-radius: var(--r-pill);
     color: var(--text);
+}
+
+.landing-wrapper .modal-back,
+.landing-wrapper .modal-close {
+    min-height: 44px;
+    border-color: transparent;
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--text-muted);
+}
+
+.landing-wrapper .modal-back:active:not(:disabled),
+.landing-wrapper .modal-close:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    .landing-wrapper .modal-back:hover:not(:disabled),
+    .landing-wrapper .modal-close:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 .landing-wrapper .nav-search-results,
@@ -1051,9 +1096,25 @@ body > .landing-wrapper {
 
 #timePickerModal .modal-actions .btn-primary,
 #equipmentModal .modal-actions .btn-primary {
-    border: 1px solid var(--brand);
-    background: var(--brand);
-    color: var(--text);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--confirm-text);
+}
+
+#timePickerModal .modal-actions .btn-primary:active:not(:disabled),
+#equipmentModal .modal-actions .btn-primary:active:not(:disabled) {
+    border-color: var(--confirm-hover-border);
+    background: var(--confirm-hover-bg);
+    color: var(--confirm-hover-text);
+}
+
+@media (hover: hover) {
+    #timePickerModal .modal-actions .btn-primary:hover:not(:disabled),
+    #equipmentModal .modal-actions .btn-primary:hover:not(:disabled) {
+        border-color: var(--confirm-hover-border);
+        background: var(--confirm-hover-bg);
+        color: var(--confirm-hover-text);
+    }
 }
 
 #timePickerModal .modal-actions .btn-secondary,
@@ -1073,35 +1134,62 @@ body > .landing-wrapper {
 
 #timePickerModal .modal-back,
 #equipmentModal .modal-back,
-#timePickerModal .modal-actions .btn-secondary,
-#equipmentModal .modal-actions .btn-secondary,
 #timePickerModal .modal-close,
 #equipmentModal .modal-close {
+    border: 1px solid transparent;
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--text-muted);
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+#timePickerModal .modal-actions .btn-secondary,
+#equipmentModal .modal-actions .btn-secondary {
     border: transparent;
     background: transparent;
     color: var(--text);
     transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
-#timePickerModal .modal-back:hover,
-#equipmentModal .modal-back:hover,
 #timePickerModal .modal-actions .btn-secondary:hover:not(:disabled),
-#equipmentModal .modal-actions .btn-secondary:hover:not(:disabled),
-#timePickerModal .modal-close:hover,
-#equipmentModal .modal-close:hover {
+#equipmentModal .modal-actions .btn-secondary:hover:not(:disabled) {
     border-color: var(--danger);
     background: color-mix(in srgb, var(--danger) 12%, var(--surface));
     color: var(--danger);
 }
 
+#timePickerModal .modal-back:active:not(:disabled),
+#equipmentModal .modal-back:active:not(:disabled),
+#timePickerModal .modal-close:active:not(:disabled),
+#equipmentModal .modal-close:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
 #timePickerModal .modal-back:focus-visible,
 #equipmentModal .modal-back:focus-visible,
-#timePickerModal .modal-actions .btn-secondary:focus-visible,
-#equipmentModal .modal-actions .btn-secondary:focus-visible,
 #timePickerModal .modal-close:focus-visible,
 #equipmentModal .modal-close:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
+
+#timePickerModal .modal-actions .btn-secondary:focus-visible,
+#equipmentModal .modal-actions .btn-secondary:focus-visible {
     outline: 2px solid var(--danger);
     outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    #timePickerModal .modal-back:hover:not(:disabled),
+    #equipmentModal .modal-back:hover:not(:disabled),
+    #timePickerModal .modal-close:hover:not(:disabled),
+    #equipmentModal .modal-close:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 #equipmentModal .modal-box {
@@ -1190,11 +1278,6 @@ body > .landing-wrapper {
     background: transparent;
     color: var(--text);
     font-family: var(--font-family);
-}
-
-#equipmentModal .modal-back:hover,
-#timePickerModal .modal-back:hover {
-    background: var(--surface-2);
 }
 
 #equipmentModal .modal-scroll-body {
@@ -1650,21 +1733,28 @@ body > .landing-wrapper {
 #equipmentModal .modal-actions .btn-ghost-danger {
     border: 1px solid transparent;
     background: transparent;
-    color: var(--text);
-    transition: color 0.3s, border-color 0.3s;
+    color: var(--text-muted);
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-.landing-wrapper :is(.btn-secondary, .modal-back, .modal-close).btn-ghost-danger:hover:not(:disabled),
-.landing-wrapper :is(.btn-secondary, .modal-back, .modal-close).btn-ghost-danger:focus-visible:not(:disabled),
-#timePickerModal .modal-close.btn-ghost-danger:hover:not(:disabled),
-#timePickerModal .modal-close.btn-ghost-danger:focus-visible:not(:disabled),
-#equipmentModal .modal-close.btn-ghost-danger:hover:not(:disabled),
-#equipmentModal .modal-close.btn-ghost-danger:focus-visible:not(:disabled),
-#timePickerModal .modal-actions .btn-ghost-danger:hover:not(:disabled),
-#timePickerModal .modal-actions .btn-ghost-danger:focus-visible:not(:disabled),
-#equipmentModal .modal-actions .btn-ghost-danger:hover:not(:disabled),
-#equipmentModal .modal-actions .btn-ghost-danger:focus-visible:not(:disabled) {
-    border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
+.landing-wrapper :is(.btn-secondary, .modal-back, .modal-close).btn-ghost-danger:active:not(:disabled),
+#timePickerModal .modal-close.btn-ghost-danger:active:not(:disabled),
+#equipmentModal .modal-close.btn-ghost-danger:active:not(:disabled),
+#timePickerModal .modal-actions .btn-ghost-danger:active:not(:disabled),
+#equipmentModal .modal-actions .btn-ghost-danger:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    .landing-wrapper :is(.btn-secondary, .modal-back, .modal-close).btn-ghost-danger:hover:not(:disabled),
+    #timePickerModal .modal-close.btn-ghost-danger:hover:not(:disabled),
+    #equipmentModal .modal-close.btn-ghost-danger:hover:not(:disabled),
+    #timePickerModal .modal-actions .btn-ghost-danger:hover:not(:disabled),
+    #equipmentModal .modal-actions .btn-ghost-danger:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }

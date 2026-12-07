@@ -50,14 +50,17 @@
 
 .wt-back {
     display: inline-block;
-    color: var(--wt-text-muted);
+    color: var(--text-muted);
     text-decoration: none;
     font-size: 14px;
     font-weight: 600;
     margin-bottom: 20px;
-    transition: color .3s ease-in-out;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
-.wt-back:hover { color: var(--danger); }
+.wt-back:active:not(:disabled) { color: var(--danger-text); background: var(--hover-bg); border-color: transparent; }
+@media (hover: hover) {
+    .wt-back:hover:not(:disabled) { color: var(--danger-text); background: var(--hover-bg); border-color: transparent; }
+}
 
 .wt-hero h1 {
     font-size: 26px;
@@ -372,19 +375,31 @@
 .wt-btn-cancel,
 .wt-btn-cancel-all {
     background: none;
-    border: 1.5px solid var(--wt-border);
-    color: var(--wt-text-muted);
+    border: 1px solid transparent;
+    color: var(--text-muted);
     padding: 12px;
-    border-radius: var(--wt-radius-sm);
+    border-radius: var(--r-pill);
+    min-height: 44px;
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
-.wt-btn-cancel:hover,
-.wt-btn-cancel-all:hover {
-    border-color: var(--wt-danger);
-    color: var(--wt-danger);
-    background: var(--wt-danger-soft);
+
+.wt-btn-cancel:active:not(:disabled),
+.wt-btn-cancel-all:active:not(:disabled) {
+    border-color: transparent;
+    color: var(--danger-text);
+    background: var(--hover-bg);
+}
+
+@media (hover: hover) {
+    .wt-btn-cancel:hover:not(:disabled),
+    .wt-btn-cancel-all:hover:not(:disabled) {
+        border-color: transparent;
+        color: var(--danger-text);
+        background: var(--hover-bg);
+    }
 }
 
 /* ---------- Floating countdown ---------- */
@@ -458,14 +473,31 @@
 
 .wt-toast-close {
     background: none;
-    border: none;
-    color: var(--wt-text-faint);
+    border: 1px solid transparent;
+    border-radius: var(--r-pill);
+    min-height: 44px;
+    color: var(--text-muted);
     cursor: pointer;
     font-size: 15px;
     line-height: 1;
     padding: 0;
+    font-weight: 600;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
-.wt-toast-close:hover { color: var(--wt-text); }
+
+.wt-toast-close:active:not(:disabled) {
+    border-color: transparent;
+    color: var(--danger-text);
+    background: var(--hover-bg);
+}
+
+@media (hover: hover) {
+    .wt-toast-close:hover:not(:disabled) {
+        border-color: transparent;
+        color: var(--danger-text);
+        background: var(--hover-bg);
+    }
+}
 
 .wt-toast-out {
     opacity: 0;
@@ -517,13 +549,24 @@
 
 .wt-btn-cancel,
 .wt-btn-cancel-all {
-    border-color: var(--danger);
-    color: var(--danger);
+    border-color: transparent;
+    color: var(--text-muted);
 }
 
-.wt-btn-cancel:hover,
-.wt-btn-cancel-all:hover {
-    background: var(--surface-2);
+.wt-btn-cancel:active:not(:disabled),
+.wt-btn-cancel-all:active:not(:disabled) {
+    border-color: transparent;
+    color: var(--danger-text);
+    background: var(--hover-bg);
+}
+
+@media (hover: hover) {
+    .wt-btn-cancel:hover:not(:disabled),
+    .wt-btn-cancel-all:hover:not(:disabled) {
+        border-color: transparent;
+        color: var(--danger-text);
+        background: var(--hover-bg);
+    }
 }
 
 .wt-float-timer {
@@ -559,29 +602,43 @@
 #waitingPage .wt-btn-cancel.btn-ghost-danger {
     border: 1px solid transparent;
     background: transparent;
-    color: var(--text);
-    transition: color 0.3s, border-color 0.3s;
+    color: var(--text-muted);
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-#waitingPage .wt-back.btn-ghost-danger:hover:not(:disabled),
-#waitingPage .wt-back.btn-ghost-danger:focus-visible:not(:disabled),
-#waitingPage .wt-btn-cancel.btn-ghost-danger:hover:not(:disabled),
-#waitingPage .wt-btn-cancel.btn-ghost-danger:focus-visible:not(:disabled) {
-    border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
+#waitingPage .wt-back.btn-ghost-danger:active:not(:disabled),
+#waitingPage .wt-btn-cancel.btn-ghost-danger:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    #waitingPage .wt-back.btn-ghost-danger:hover:not(:disabled),
+    #waitingPage .wt-btn-cancel.btn-ghost-danger:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 .wt-toast-close.btn-ghost-danger {
     border: 1px solid transparent;
     background: transparent;
-    color: var(--text);
-    transition: color 0.3s, border-color 0.3s;
+    color: var(--text-muted);
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-.wt-toast-close.btn-ghost-danger:hover:not(:disabled),
-.wt-toast-close.btn-ghost-danger:focus-visible:not(:disabled) {
-    border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
+.wt-toast-close.btn-ghost-danger:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    .wt-toast-close.btn-ghost-danger:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }

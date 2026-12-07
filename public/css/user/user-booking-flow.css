@@ -178,8 +178,15 @@
 }
 
 .user-book-court-page .modal-back,
-.user-book-court-page .modal-actions .btn-secondary,
 .user-book-court-page .modal-close {
+    min-height: 44px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.user-book-court-page .modal-actions .btn-secondary {
     min-height: 44px;
     border: transparent;
     background: transparent;
@@ -187,27 +194,40 @@
     transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease;
 }
 
-.user-book-court-page .modal-back:hover:not(:disabled),
-.user-book-court-page .modal-actions .btn-secondary:hover:not(:disabled),
-.user-book-court-page .modal-close:hover:not(:disabled),
-.user-book-court-page .modal-back:focus-visible,
-.user-book-court-page .modal-actions .btn-secondary:focus-visible,
-.user-book-court-page .modal-close:focus-visible {
+.user-book-court-page .modal-actions .btn-secondary:not(.btn-ghost-cancel):hover:not(:disabled),
+.user-book-court-page .modal-actions .btn-secondary:not(.btn-ghost-cancel):focus-visible {
     border-color: var(--danger);
     background: transparent;
     color: var(--danger);
 }
 
+.user-book-court-page .modal-back:active:not(:disabled),
+.user-book-court-page .modal-close:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    .user-book-court-page .modal-back:hover:not(:disabled),
+    .user-book-court-page .modal-close:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
+}
+
 .user-book-court-page .modal-back:focus-visible,
-.user-book-court-page .modal-actions .btn-secondary:focus-visible,
 .user-book-court-page .modal-close:focus-visible {
-    outline: 2px solid var(--danger);
+    outline: 2px solid var(--brand);
     outline-offset: 2px;
 }
 
 .user-book-court-page .modal-close:disabled {
-    border-color: var(--text-muted);
+    border-color: transparent;
+    background: transparent;
     color: var(--text-muted);
+    opacity: .5;
     cursor: not-allowed;
 }
 
@@ -277,6 +297,7 @@ body.user-booking-waiting-page #waitingPage .wt-qr-status-line[hidden] { display
 .user-booking-waiting-page .wt-qr-retry { min-height: 44px; }
 
 .user-booking-waiting-page .wt-back,
+.user-booking-waiting-page .wt-back,
 .user-booking-waiting-page .wt-btn-cancel {
     box-sizing: border-box;
     display: inline-flex;
@@ -284,25 +305,33 @@ body.user-booking-waiting-page #waitingPage .wt-qr-status-line[hidden] { display
     justify-content: center;
     min-height: 44px;
     padding: var(--s2) var(--s4);
-    border: 1px solid var(--text-muted);
+    border: 1px solid transparent;
     border-radius: var(--r-pill);
     background: transparent;
-    color: var(--text);
+    color: var(--text-muted);
     text-decoration: none;
 }
 
-.user-booking-waiting-page .wt-back:hover,
-.user-booking-waiting-page .wt-btn-cancel:hover,
-.user-booking-waiting-page .wt-back:focus-visible,
-.user-booking-waiting-page .wt-btn-cancel:focus-visible {
-    border-color: var(--danger);
-    color: var(--danger);
+.user-booking-waiting-page .wt-back:active:not(:disabled),
+.user-booking-waiting-page .wt-btn-cancel:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
 }
 
 .user-booking-waiting-page .wt-back:focus-visible,
 .user-booking-waiting-page .wt-btn-cancel:focus-visible {
-    outline: 2px solid var(--danger);
+    outline: 2px solid var(--brand);
     outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    .user-booking-waiting-page .wt-back:hover:not(:disabled),
+    .user-booking-waiting-page .wt-btn-cancel:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 .user-booking-waiting-page .wt-confirm-overlay {
@@ -321,7 +350,7 @@ body.user-booking-waiting-page #waitingPage .wt-qr-status-line[hidden] { display
     overscroll-behavior: contain;
     border: 0;
     background: transparent;
-    color: var(--text);
+    color: var(--text-muted);
 }
 
 .user-booking-waiting-page .wt-confirm-overlay::backdrop {
@@ -350,7 +379,7 @@ html[data-theme="light"] .user-booking-waiting-page .wt-confirm-overlay::backdro
     background-image: linear-gradient(var(--surface), var(--surface)), var(--brand-grad);
     background-origin: border-box;
     background-clip: padding-box, border-box;
-    color: var(--text);
+    color: var(--text-muted);
 }
 
 .user-booking-waiting-page .wt-confirm-card h2 {
@@ -382,72 +411,73 @@ html[data-theme="light"] .user-booking-waiting-page .wt-confirm-overlay::backdro
     font: inherit;
     font-weight: var(--font-weight-button);
     cursor: pointer;
-    transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
 .user-booking-waiting-page .wt-confirm-stay {
-    border: 1px solid var(--brand);
-    background: var(--brand);
-    color: var(--bg);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
 }
 
-.user-booking-waiting-page .wt-confirm-stay:hover:not(:disabled) {
-    border-color: var(--brand-hover);
-    background: var(--brand-hover);
-    color: var(--bg);
-}
-
-html[data-theme="light"] .user-booking-waiting-page .wt-confirm-stay:hover:not(:disabled) {
-    border-color: var(--brand);
-    background: var(--brand);
-    color: var(--on-brand);
+.user-booking-waiting-page .wt-confirm-stay:active:not(:disabled),
+.user-booking-waiting-page .wt-confirm-accept-leave:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
 }
 
 .user-booking-waiting-page .wt-confirm-accept-leave {
-    border: 1px solid var(--text-muted);
+    border: 1px solid transparent;
     background: transparent;
-    color: var(--text);
+    color: var(--text-muted);
 }
 
-.user-booking-waiting-page .wt-confirm-accept-leave:hover:not(:disabled),
-.user-booking-waiting-page .wt-confirm-accept-leave:focus,
-.user-booking-waiting-page .wt-confirm-accept-leave:focus-visible {
-    border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
+@media (hover: hover) {
+    .user-booking-waiting-page .wt-confirm-stay:hover:not(:disabled),
+    .user-booking-waiting-page .wt-confirm-accept-leave:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 .user-booking-waiting-page .wt-confirm-accept-cancel {
     border: 1px solid var(--danger);
     background: transparent;
-    color: var(--danger);
+    color: var(--text-muted);
 }
 
-.user-booking-waiting-page .wt-confirm-accept-cancel:hover:not(:disabled),
-.user-booking-waiting-page .wt-confirm-accept-cancel:focus,
-.user-booking-waiting-page .wt-confirm-accept-cancel:focus-visible {
+.user-booking-waiting-page .wt-confirm-accept-cancel:active:not(:disabled) {
     border-color: var(--danger);
-    background: var(--danger);
-    color: var(--bg);
+    background: var(--hover-bg);
+    color: var(--danger-text);
 }
 
 .user-booking-waiting-page .wt-confirm-accept-cancel.btn-ghost-danger {
-    border: 1px solid transparent;
+    border: 1px solid var(--danger);
     background: transparent;
-    color: var(--text);
-    transition: color 0.3s, border-color 0.3s;
+    color: var(--text-muted);
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-.user-booking-waiting-page .wt-confirm-accept-cancel.btn-ghost-danger:hover:not(:disabled),
-.user-booking-waiting-page .wt-confirm-accept-cancel.btn-ghost-danger:focus-visible:not(:disabled) {
+.user-booking-waiting-page .wt-confirm-accept-cancel.btn-ghost-danger:active:not(:disabled) {
     border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    .user-booking-waiting-page .wt-confirm-accept-cancel:hover:not(:disabled) {
+        border-color: var(--danger);
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 .user-booking-waiting-page .wt-confirm-actions button:focus,
 .user-booking-waiting-page .wt-confirm-actions button:focus-visible {
-    outline: 2px solid var(--text);
+    outline: 2px solid var(--brand);
     outline-offset: 2px;
 }
 
@@ -588,17 +618,26 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-close {
     font-size: var(--font-size-h3);
 }
 
-html.user-layout-shell.user-book-court-page #timePickerModal .modal-back-time:hover,
-html.user-layout-shell.user-book-court-page #timePickerModal .modal-close:hover {
-    border-color: var(--danger);
-    background: color-mix(in srgb, var(--danger) 12%, var(--surface));
-    color: var(--danger);
+html.user-layout-shell.user-book-court-page #timePickerModal .modal-back-time:active:not(:disabled),
+html.user-layout-shell.user-book-court-page #timePickerModal .modal-close:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
 }
 
 html.user-layout-shell.user-book-court-page #timePickerModal .modal-back-time:focus-visible,
 html.user-layout-shell.user-book-court-page #timePickerModal .modal-close:focus-visible {
-    outline: 2px solid var(--danger);
+    outline: 2px solid var(--brand);
     outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    html.user-layout-shell.user-book-court-page #timePickerModal .modal-back-time:hover:not(:disabled),
+    html.user-layout-shell.user-book-court-page #timePickerModal .modal-close:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 /* Stepper */
@@ -984,9 +1023,9 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn
 }
 
 html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn-primary {
-    border: 1px solid var(--brand);
-    background: var(--brand);
-    color: var(--text);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--confirm-text);
 }
 
 html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn-secondary {
@@ -995,10 +1034,30 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn
     color: var(--text);
 }
 
-html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn-secondary:hover:not(:disabled) {
+html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn-secondary:not(.btn-ghost-cancel):hover:not(:disabled) {
     border-color: var(--danger);
     background: color-mix(in srgb, var(--danger) 12%, var(--surface));
     color: var(--danger);
+}
+
+html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn-secondary.btn-ghost-cancel {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted);
+}
+
+html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn-secondary.btn-ghost-cancel:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn-secondary.btn-ghost-cancel:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn:disabled {
@@ -1199,17 +1258,26 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn
     font-size: var(--font-size-h3);
 }
 
-#timePickerModal .modal-box.modal-box-lg.modal-box-timepicker .modal-back-time:hover,
-#timePickerModal .modal-box.modal-box-lg.modal-box-timepicker .modal-close:hover {
-    border-color: var(--danger);
-    background: color-mix(in srgb, var(--danger) 12%, var(--surface));
-    color: var(--danger);
+#timePickerModal .modal-box.modal-box-lg.modal-box-timepicker .modal-back-time:active:not(:disabled),
+#timePickerModal .modal-box.modal-box-lg.modal-box-timepicker .modal-close:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
 }
 
 #timePickerModal .modal-box.modal-box-lg.modal-box-timepicker .modal-back-time:focus-visible,
 #timePickerModal .modal-box.modal-box-lg.modal-box-timepicker .modal-close:focus-visible {
-    outline: 2px solid var(--danger);
+    outline: 2px solid var(--brand);
     outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    #timePickerModal .modal-box.modal-box-lg.modal-box-timepicker .modal-back-time:hover:not(:disabled),
+    #timePickerModal .modal-box.modal-box-lg.modal-box-timepicker .modal-close:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 /* Stepper */
@@ -1318,10 +1386,24 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn
 }
 
 #timePickerModal .modal-box.modal-box-lg.modal-box-timepicker .modal-actions .btn-primary {
-    border: 1px solid var(--brand);
-    background: var(--brand);
-    color: var(--text);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--confirm-text);
     max-height: 44px;
+}
+
+#timePickerModal .modal-box.modal-box-lg.modal-box-timepicker .modal-actions .btn-primary:active:not(:disabled) {
+    border-color: var(--confirm-hover-border);
+    background: var(--confirm-hover-bg);
+    color: var(--confirm-hover-text);
+}
+
+@media (hover: hover) {
+    #timePickerModal .modal-box.modal-box-lg.modal-box-timepicker .modal-actions .btn-primary:hover:not(:disabled) {
+        border-color: var(--confirm-hover-border);
+        background: var(--confirm-hover-bg);
+        color: var(--confirm-hover-text);
+    }
 }
 
 #timePickerModal .modal-box.modal-box-lg.modal-box-timepicker .modal-actions .btn-secondary {
@@ -1331,7 +1413,7 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn
     color: var(--text);
 }
 
-#timePickerModal .modal-box.modal-box-lg.modal-box-timepicker .modal-actions .btn-secondary:hover:not(:disabled) {
+#timePickerModal .modal-box.modal-box-lg.modal-box-timepicker .modal-actions .btn-secondary:not(.btn-ghost-cancel):hover:not(:disabled) {
     border-color: var(--danger);
     background: color-mix(in srgb, var(--danger) 12%, var(--surface));
     color: var(--danger);
@@ -1538,18 +1620,26 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn
     border: 1px solid transparent;
     border-radius: var(--r-pill);
     background: transparent;
-    color: var(--text);
+    color: var(--text-muted);
 }
 
-#equipmentModal .modal-box.modal-box-lg.modal-box-scrollable .equipment-header .modal-close:hover:not(:disabled) {
-    border-color: var(--danger);
-    background: color-mix(in srgb, var(--danger) 12%, var(--surface));
-    color: var(--danger);
+#equipmentModal .modal-box.modal-box-lg.modal-box-scrollable .equipment-header .modal-close:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
 }
 
 #equipmentModal .modal-box.modal-box-lg.modal-box-scrollable .equipment-header .modal-close:focus-visible {
-    outline: 2px solid var(--danger);
+    outline: 2px solid var(--brand);
     outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    #equipmentModal .modal-box.modal-box-lg.modal-box-scrollable .equipment-header .modal-close:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 #equipmentModal .modal-box.modal-box-lg.modal-box-scrollable .equipment-header .booking-flow-progress {
@@ -1640,7 +1730,7 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn
     color: var(--text);
 }
 
-#equipmentModal .modal-box.modal-box-lg.modal-box-scrollable .modal-actions .btn-secondary:hover:not(:disabled) {
+#equipmentModal .modal-box.modal-box-lg.modal-box-scrollable .modal-actions .btn-secondary:not(.btn-ghost-cancel):hover:not(:disabled) {
     border-color: var(--danger);
     background: color-mix(in srgb, var(--danger) 12%, var(--surface));
     color: var(--danger);
@@ -1648,14 +1738,23 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn
 
 #equipmentModal .modal-box.modal-box-lg.modal-box-scrollable .modal-actions .btn-primary {
     flex: 1 1 auto;
-    border: 1px solid var(--brand);
-    background: var(--brand);
-    color: var(--text);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--confirm-text);
 }
 
-#equipmentModal .modal-box.modal-box-lg.modal-box-scrollable .modal-actions .btn-primary:hover:not(:disabled) {
-    border-color: var(--brand-hover);
-    background: var(--brand-hover);
+#equipmentModal .modal-box.modal-box-lg.modal-box-scrollable .modal-actions .btn-primary:active:not(:disabled) {
+    border-color: var(--confirm-hover-border);
+    background: var(--confirm-hover-bg);
+    color: var(--confirm-hover-text);
+}
+
+@media (hover: hover) {
+    #equipmentModal .modal-box.modal-box-lg.modal-box-scrollable .modal-actions .btn-primary:hover:not(:disabled) {
+        border-color: var(--confirm-hover-border);
+        background: var(--confirm-hover-bg);
+        color: var(--confirm-hover-text);
+    }
 }
 
 #equipmentModal .modal-box.modal-box-lg.modal-box-scrollable .modal-actions .btn:focus-visible {
@@ -1838,18 +1937,26 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn
     border: 1px solid transparent;
     border-radius: var(--r-pill);
     background: transparent;
-    color: var(--text);
+    color: var(--text-muted);
 }
 
-#courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .payment-header .modal-close:hover:not(:disabled) {
-    border-color: var(--danger);
-    background: color-mix(in srgb, var(--danger) 12%, var(--surface));
-    color: var(--danger);
+#courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .payment-header .modal-close:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
 }
 
 #courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .payment-header .modal-close:focus-visible {
-    outline: 2px solid var(--danger);
+    outline: 2px solid var(--brand);
     outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    #courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .payment-header .modal-close:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 #courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .payment-header .booking-flow-progress {
@@ -1942,7 +2049,7 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn
     color: var(--text);
 }
 
-#courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .modal-actions .btn-secondary:hover:not(:disabled) {
+#courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .modal-actions .btn-secondary:not(.btn-ghost-cancel):hover:not(:disabled) {
     border-color: var(--danger);
     background: color-mix(in srgb, var(--danger) 12%, var(--surface));
     color: var(--danger);
@@ -1950,13 +2057,23 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn
 
 #courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .modal-actions .btn-primary {
     flex: 1 1 auto;
-    border-color: var(--brand);
-    background: var(--brand);
+    border-color: transparent;
+    background: transparent;
+    color: var(--confirm-text);
 }
 
-#courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .modal-actions .btn-primary:hover:not(:disabled) {
-    border-color: var(--brand-hover);
-    background: var(--brand-hover);
+#courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .modal-actions .btn-primary:active:not(:disabled) {
+    border-color: var(--confirm-hover-border);
+    background: var(--confirm-hover-bg);
+    color: var(--confirm-hover-text);
+}
+
+@media (hover: hover) {
+    #courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .modal-actions .btn-primary:hover:not(:disabled) {
+        border-color: var(--confirm-hover-border);
+        background: var(--confirm-hover-bg);
+        color: var(--confirm-hover-text);
+    }
 }
 
 #courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .modal-actions .btn:focus-visible {
@@ -2397,15 +2514,22 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn
 #courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .payment-header .modal-close.btn-ghost-danger {
     border: 1px solid transparent;
     background: transparent;
-    color: var(--text);
-    transition: color 0.3s, border-color 0.3s;
+    color: var(--text-muted);
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-#courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .payment-header .modal-close.btn-ghost-danger:hover:not(:disabled),
-#courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .payment-header .modal-close.btn-ghost-danger:focus-visible:not(:disabled) {
-    border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
+#courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .payment-header .modal-close.btn-ghost-danger:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    #courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .payment-header .modal-close.btn-ghost-danger:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 #timePickerModal .modal-box.modal-box-lg.modal-box-timepicker :is(.modal-back, .modal-actions .btn-secondary, .modal-close).btn-ghost-danger,
@@ -2418,36 +2542,67 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn
 .user-booking-waiting-page .wt-btn-cancel.btn-ghost-danger {
     border: 1px solid transparent;
     background: transparent;
-    color: var(--text);
-    transition: color 0.3s, border-color 0.3s;
+    color: var(--text-muted);
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-#timePickerModal .modal-box.modal-box-lg.modal-box-timepicker :is(.modal-back, .modal-actions .btn-secondary, .modal-close).btn-ghost-danger:hover:not(:disabled),
-#timePickerModal .modal-box.modal-box-lg.modal-box-timepicker :is(.modal-back, .modal-actions .btn-secondary, .modal-close).btn-ghost-danger:focus-visible:not(:disabled),
-#equipmentModal .modal-box.modal-box-lg.modal-box-scrollable :is(.modal-back, .modal-actions .btn-secondary, .modal-close).btn-ghost-danger:hover:not(:disabled),
-#equipmentModal .modal-box.modal-box-lg.modal-box-scrollable :is(.modal-back, .modal-actions .btn-secondary, .modal-close).btn-ghost-danger:focus-visible:not(:disabled),
-#courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .modal-actions .btn-ghost-danger:hover:not(:disabled),
-#courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .modal-actions .btn-ghost-danger:focus-visible:not(:disabled),
-.user-book-court-page .modal-back.btn-ghost-danger:hover:not(:disabled),
-.user-book-court-page .modal-back.btn-ghost-danger:focus-visible:not(:disabled),
-.user-book-court-page .modal-actions .btn-ghost-danger:hover:not(:disabled),
-.user-book-court-page .modal-actions .btn-ghost-danger:focus-visible:not(:disabled),
-.user-book-court-page .modal-close.btn-ghost-danger:hover:not(:disabled),
-.user-book-court-page .modal-close.btn-ghost-danger:focus-visible:not(:disabled),
-.user-booking-waiting-page .wt-back.btn-ghost-danger:hover:not(:disabled),
-.user-booking-waiting-page .wt-back.btn-ghost-danger:focus-visible:not(:disabled),
-.user-booking-waiting-page .wt-btn-cancel.btn-ghost-danger:hover:not(:disabled),
-.user-booking-waiting-page .wt-btn-cancel.btn-ghost-danger:focus-visible:not(:disabled) {
+/* Their shared group behavior is repeated here to outrank page-specific layout selectors. */
+#timePickerModal .modal-box.modal-box-lg.modal-box-timepicker :is(.modal-back, .modal-actions .btn-secondary, .modal-close).btn-ghost-danger:active:not(:disabled),
+#equipmentModal .modal-box.modal-box-lg.modal-box-scrollable :is(.modal-back, .modal-actions .btn-secondary, .modal-close).btn-ghost-danger:active:not(:disabled),
+#courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .modal-actions .btn-ghost-danger:active:not(:disabled),
+.user-book-court-page .modal-back.btn-ghost-danger:active:not(:disabled),
+.user-book-court-page .modal-actions .btn-ghost-danger:active:not(:disabled),
+.user-book-court-page .modal-close.btn-ghost-danger:active:not(:disabled),
+.user-booking-waiting-page .wt-back.btn-ghost-danger:active:not(:disabled),
+.user-booking-waiting-page .wt-btn-cancel.btn-ghost-danger:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    #timePickerModal .modal-box.modal-box-lg.modal-box-timepicker :is(.modal-back, .modal-actions .btn-secondary, .modal-close).btn-ghost-danger:hover:not(:disabled),
+    #equipmentModal .modal-box.modal-box-lg.modal-box-scrollable :is(.modal-back, .modal-actions .btn-secondary, .modal-close).btn-ghost-danger:hover:not(:disabled),
+    #courtPaymentModal .modal-box.modal-box-lg.modal-box-scrollable .modal-actions .btn-ghost-danger:hover:not(:disabled),
+    .user-book-court-page .modal-back.btn-ghost-danger:hover:not(:disabled),
+    .user-book-court-page .modal-actions .btn-ghost-danger:hover:not(:disabled),
+    .user-book-court-page .modal-close.btn-ghost-danger:hover:not(:disabled),
+    .user-booking-waiting-page .wt-back.btn-ghost-danger:hover:not(:disabled),
+    .user-booking-waiting-page .wt-btn-cancel.btn-ghost-danger:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
+}
+
+.user-book-court-page .btn-danger.btn-ghost-danger,
+.user-booking-waiting-page .btn-danger.btn-ghost-danger {
     border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
+}
+
+.user-book-court-page .btn-danger.btn-ghost-danger:active:not(:disabled),
+.user-booking-waiting-page .btn-danger.btn-ghost-danger:active:not(:disabled) {
+    border-color: var(--danger);
+}
+
+@media (hover: hover) {
+    .user-book-court-page .btn-danger.btn-ghost-danger:hover:not(:disabled),
+    .user-booking-waiting-page .btn-danger.btn-ghost-danger:hover:not(:disabled) {
+        border-color: var(--danger);
+    }
 }
 
 .user-book-court-page .btn-ghost-danger:disabled,
 .user-booking-waiting-page .btn-ghost-danger:disabled {
     border-color: transparent;
     background: transparent;
-    color: var(--text);
+    color: var(--text-muted);
     opacity: .5;
     cursor: not-allowed;
+}
+
+.user-book-court-page .btn-danger.btn-ghost-danger:disabled,
+.user-booking-waiting-page .btn-danger.btn-ghost-danger:disabled,
+.user-booking-waiting-page .wt-confirm-accept-cancel.btn-ghost-danger:disabled {
+    border-color: var(--danger);
 }

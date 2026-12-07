@@ -288,22 +288,36 @@
     border-top: 1px solid var(--text-muted);
 }
 
-.user-feedback-page .content .feedback-content .btn-icon {
+.user-feedback-page .content .feedback-content .btn-icon:not(.btn-delete) {
     border-color: var(--text-muted);
     background: transparent;
     color: var(--text);
+}
+
+.user-feedback-page .content .feedback-content .btn-icon.btn-delete {
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-muted);
+}
+
+.user-feedback-page .content .feedback-content .btn-icon.btn-delete:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    .user-feedback-page .content .feedback-content .btn-icon.btn-delete:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 .user-feedback-page .content .feedback-content .btn-edit-toggle:hover,
 .user-feedback-page .content .feedback-content .btn-edit-toggle:focus-visible {
     border-color: var(--brand);
     color: var(--brand);
-}
-
-.user-feedback-page .content .feedback-content .btn-delete:hover,
-.user-feedback-page .content .feedback-content .btn-delete:focus-visible {
-    border-color: var(--danger);
-    color: var(--danger);
 }
 
 .user-feedback-page .content .feedback-content .feedback-delete-form {
@@ -413,21 +427,28 @@
 .user-feedback-page .content .feedback-content .btn-ghost-danger {
     border-color: transparent;
     background: transparent;
-    color: var(--text);
-    transition: color 0.3s, border-color 0.3s;
+    color: var(--text-muted);
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-.user-feedback-page .content .feedback-content .btn-ghost-danger:hover:not(:disabled),
-.user-feedback-page .content .feedback-content .btn-ghost-danger:focus-visible:not(:disabled) {
-    border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
+.user-feedback-page .content .feedback-content .btn-ghost-danger:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    .user-feedback-page .content .feedback-content .btn-ghost-danger:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 .user-feedback-page .content .feedback-content .btn-ghost-danger:disabled {
     border-color: transparent;
     background: transparent;
-    color: var(--text);
+    color: var(--text-muted);
     opacity: .5;
     cursor: not-allowed;
 }

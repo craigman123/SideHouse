@@ -1104,7 +1104,8 @@ svg {
     align-items: center;
     justify-content: center;
     width: 40px;
-    min-height: 40px;
+    min-width: 44px;
+    min-height: 44px;
     border: 1px solid transparent;
     border-radius: var(--r-pill);
     background: transparent;
@@ -1112,9 +1113,28 @@ svg {
     font: inherit;
     font-size: 1.25rem;
     cursor: pointer;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-.user-lumi-popover-close:hover,
+.user-lumi-popover-close:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+.user-lumi-popover-close:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    .user-lumi-popover-close:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
+}
+
 .user-lumi-popover-footer button:hover {
     border-color: var(--border);
     color: var(--text);

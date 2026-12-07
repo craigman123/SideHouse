@@ -65,36 +65,58 @@
     flex: 1;
     padding: 0.75rem;
     border-radius: var(--r-pill);
-    font-weight: 700;
+    font-weight: 600;
     font-size: 14px;
     cursor: pointer;
-    transition: background-color 0.2s, border-color 0.2s;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.wt-confirm-modal-actions button:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
 }
 
 .wt-confirm-modal-cancel {
-    background-color: transparent;
-    color: var(--text);
-    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid transparent;
 }
 
-.wt-confirm-modal-cancel:hover {
-    border-color: var(--text-muted);
-    color: var(--text);
+.wt-confirm-modal-cancel:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
 }
 
 .wt-confirm-modal-confirm {
-    background-color: var(--danger);
-    color: var(--text);
-    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--confirm-text);
+    border: 1px solid transparent;
 }
 
-.wt-confirm-modal-confirm:hover {
-    background-color: var(--danger);
+.wt-confirm-modal-confirm:active:not(:disabled) {
+    border-color: var(--confirm-hover-border);
+    background: var(--confirm-hover-bg);
+    color: var(--confirm-hover-text);
 }
 
 .wt-confirm-modal-confirm:disabled {
-    opacity: 0.6;
+    opacity: .5;
     cursor: not-allowed;
+}
+
+@media (hover: hover) {
+    .wt-confirm-modal-cancel:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
+
+    .wt-confirm-modal-confirm:hover:not(:disabled) {
+        border-color: var(--confirm-hover-border);
+        background: var(--confirm-hover-bg);
+        color: var(--confirm-hover-text);
+    }
 }
 
 /* ---------- Back Navigation Modal (overrides) ---------- */
@@ -111,29 +133,46 @@
 }
 
 #wt-back-nav-modal .wt-confirm-modal-cancel {
-    background: var(--surface-2);
-    color: white;
-    border: 2px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid transparent;
 }
 
-#wt-back-nav-modal .wt-confirm-modal-cancel:hover {
-    background: var(--danger);
-    border: none;
+#wt-back-nav-modal .wt-confirm-modal-cancel:active:not(:disabled) {
+    background: var(--hover-bg);
+    border-color: transparent;
+    color: var(--danger-text);
 }
 
 #wt-back-nav-modal .wt-confirm-modal-confirm {
-    background: var(--brand);
-    color: white;
-    border: none;
+    background: transparent;
+    color: var(--confirm-text);
+    border: 1px solid transparent;
 }
 
-#wt-back-nav-modal .wt-confirm-modal-confirm:hover {
-    background: var(--brand-hover);
+#wt-back-nav-modal .wt-confirm-modal-confirm:active:not(:disabled) {
+    background: var(--confirm-hover-bg);
+    border-color: var(--confirm-hover-border);
+    color: var(--confirm-hover-text);
 }
 
 #wt-back-nav-modal .wt-confirm-modal-confirm:disabled {
-    opacity: 0.6;
+    opacity: .5;
     cursor: not-allowed;
+}
+
+@media (hover: hover) {
+    #wt-back-nav-modal .wt-confirm-modal-cancel:hover:not(:disabled) {
+        background: var(--hover-bg);
+        border-color: transparent;
+        color: var(--danger-text);
+    }
+
+    #wt-back-nav-modal .wt-confirm-modal-confirm:hover:not(:disabled) {
+        background: var(--confirm-hover-bg);
+        border-color: var(--confirm-hover-border);
+        color: var(--confirm-hover-text);
+    }
 }
 
 #wt-back-nav-modal .wt-confirm-modal-title {
@@ -142,26 +181,33 @@
 
 #wt-confirm-modal .wt-confirm-modal-confirm.btn-ghost-danger,
 #wt-back-nav-modal .wt-confirm-modal-confirm.btn-ghost-danger {
-    border: 1px solid transparent;
+    border: 1px solid var(--danger);
     background: transparent;
-    color: var(--text);
-    transition: color 0.3s, border-color 0.3s;
+    color: var(--text-muted);
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-#wt-confirm-modal .wt-confirm-modal-confirm.btn-ghost-danger:hover:not(:disabled),
-#wt-confirm-modal .wt-confirm-modal-confirm.btn-ghost-danger:focus-visible:not(:disabled),
-#wt-back-nav-modal .wt-confirm-modal-confirm.btn-ghost-danger:hover:not(:disabled),
-#wt-back-nav-modal .wt-confirm-modal-confirm.btn-ghost-danger:focus-visible:not(:disabled) {
+#wt-confirm-modal .wt-confirm-modal-confirm.btn-ghost-danger:active:not(:disabled),
+#wt-back-nav-modal .wt-confirm-modal-confirm.btn-ghost-danger:active:not(:disabled) {
     border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    #wt-confirm-modal .wt-confirm-modal-confirm.btn-ghost-danger:hover:not(:disabled),
+    #wt-back-nav-modal .wt-confirm-modal-confirm.btn-ghost-danger:hover:not(:disabled) {
+        border-color: var(--danger);
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 #wt-confirm-modal .wt-confirm-modal-confirm.btn-ghost-danger:disabled,
 #wt-back-nav-modal .wt-confirm-modal-confirm.btn-ghost-danger:disabled {
-    border-color: transparent;
+    border-color: var(--danger);
     background: transparent;
-    color: var(--text);
+    color: var(--text-muted);
     opacity: .5;
     cursor: not-allowed;
 }

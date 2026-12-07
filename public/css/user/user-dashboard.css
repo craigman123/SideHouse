@@ -600,10 +600,6 @@
     padding: 0;
 }
 
-.modal-close:hover {
-    color: #f0f6fc;
-}
-
 .modal-text {
     font-size: 14px;
     color: #c9d1d9;
@@ -909,15 +905,23 @@ a.is-cancelling-disabled {
 .user-dashboard-page .btn-danger { border-color: var(--danger); background: transparent; color: var(--danger); }
 .user-dashboard-page .btn-danger:hover { background: color-mix(in srgb, var(--danger) 12%, var(--surface)); }
 .user-dashboard-page .btn-icon { min-height: 44px; border-color: var(--danger); border-radius: var(--r-pill); background: transparent; color: var(--danger); font-family: var(--font-family); font-size: var(--font-size-small); }
-.user-dashboard-page .btn-icon:hover { border-color: var(--danger); color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--surface)); }
+.user-dashboard-page .btn-icon:not(.btn-delete):hover { border-color: var(--danger); color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--surface)); }
+.user-dashboard-page .btn-icon.btn-delete { min-height: 44px; border-color: transparent; border-radius: var(--r-pill); background: transparent; color: var(--text-muted); font-weight: 600; transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease; }
+.user-dashboard-page .btn-icon.btn-delete:active:not(:disabled) { border-color: transparent; background: var(--hover-bg); color: var(--danger-text); }
+@media (hover: hover) {
+    .user-dashboard-page .btn-icon.btn-delete:hover:not(:disabled) { border-color: transparent; background: var(--hover-bg); color: var(--danger-text); }
+}
 .user-dashboard-page button:focus-visible,
 .user-dashboard-page a:focus-visible { outline: 2px solid var(--brand-hover); outline-offset: 3px; }
 
 .user-dashboard-page .modal-box { padding: var(--s5); }
 .user-dashboard-page .modal-header { align-items: center; margin-bottom: var(--s4); }
 .user-dashboard-page .modal-header h3 { color: var(--text); font-size: var(--font-size-h3); font-weight: var(--font-weight-h3); }
-.user-dashboard-page .modal-close { color: var(--text-muted); }
-.user-dashboard-page .modal-close:hover { color: var(--text); }
+.user-dashboard-page .modal-close { min-height: 44px; border: 1px solid transparent; border-radius: var(--r-pill); background: transparent; color: var(--text-muted); }
+.user-dashboard-page .modal-close:active:not(:disabled) { border-color: transparent; background: var(--hover-bg); color: var(--danger-text); }
+@media (hover: hover) {
+    .user-dashboard-page .modal-close:hover:not(:disabled) { border-color: transparent; background: var(--hover-bg); color: var(--danger-text); }
+}
 .user-dashboard-page .modal-text { color: var(--text); font-size: var(--font-size-body); margin-bottom: var(--s4); }
 .user-dashboard-page .modal-actions { gap: var(--s2); margin-top: var(--s4); }
 .user-dashboard-page .pagination-wrapper { margin-top: var(--s4); }
@@ -971,21 +975,28 @@ a.is-cancelling-disabled {
 .user-dashboard-page .btn-ghost-danger {
     border-color: transparent;
     background: transparent;
-    color: var(--text);
-    transition: color 0.3s, border-color 0.3s;
+    color: var(--text-muted);
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-.user-dashboard-page .btn-ghost-danger:hover:not(:disabled),
-.user-dashboard-page .btn-ghost-danger:focus-visible:not(:disabled) {
-    border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
+.user-dashboard-page .btn-ghost-danger:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    .user-dashboard-page .btn-ghost-danger:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 .user-dashboard-page .btn-ghost-danger:disabled {
     border-color: transparent;
     background: transparent;
-    color: var(--text);
+    color: var(--text-muted);
     opacity: .5;
     cursor: not-allowed;
 }

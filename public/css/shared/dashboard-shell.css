@@ -860,11 +860,21 @@ html.staff-layout-shell .admin-bookings-page #bookingListView .filter-group :is(
 }
 
 html.staff-layout-shell .admin-bookings-page #bookingListView .btn-clear {
-    border-color: var(--brand);
+    border-color: transparent;
 }
 
-html.staff-layout-shell .admin-bookings-page #bookingListView .btn-clear:hover {
-    background: color-mix(in srgb, var(--brand) 12%, transparent);
+html.staff-layout-shell .admin-bookings-page #bookingListView .btn-clear:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    html.staff-layout-shell .admin-bookings-page #bookingListView .btn-clear:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 html.staff-layout-shell .admin-bookings-page .bookings-results-count {

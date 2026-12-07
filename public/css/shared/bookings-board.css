@@ -202,24 +202,50 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
     color: var(--on-brand);
 }
 
-.admin-bookings-page .btn-clear:hover,
 .admin-bookings-page .court-board-today:hover {
     border-color: var(--brand);
     color: var(--brand);
 }
 
+.admin-bookings-page .btn-clear {
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-muted);
+}
+
+.admin-bookings-page .btn-clear:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    .admin-bookings-page .btn-clear:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
+}
+
 .admin-bookings-page .btn-clear.btn-ghost-danger {
     border: 1px solid transparent;
     background: transparent;
-    color: var(--text);
-    transition: color 0.3s, border-color 0.3s;
+    color: var(--text-muted);
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-.admin-bookings-page .btn-clear.btn-ghost-danger:hover:not(:disabled),
-.admin-bookings-page .btn-clear.btn-ghost-danger:focus-visible:not(:disabled) {
-    border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
+.admin-bookings-page .btn-clear.btn-ghost-danger:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    .admin-bookings-page .btn-clear.btn-ghost-danger:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 .admin-bookings-page .bookings-table-panel h2 {

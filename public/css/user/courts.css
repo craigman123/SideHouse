@@ -80,6 +80,30 @@
     color: #c9d1d9;
 }
 
+.btn-icon.btn-delete {
+    min-height: 44px;
+    border-color: transparent;
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--text-muted);
+    font-weight: 600;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.btn-icon.btn-delete:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    .btn-icon.btn-delete:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
+}
+
 .btn-edit:hover {
     border-color: #3fb950;
     color: #3fb950;
@@ -153,16 +177,29 @@
 
 .modal-close {
     background: none;
-    border: none;
-    color: #8b949e;
+    border: 1px solid transparent;
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--text-muted);
     font-size: 22px;
     line-height: 1;
     cursor: pointer;
     padding: 0;
+    min-height: 44px;
 }
 
-.modal-close:hover {
-    color: #f0f6fc;
+.modal-close:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    .modal-close:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 .modal-text {

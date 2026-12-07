@@ -1038,20 +1038,30 @@ body.nav-hidden-for-modal .landing-nav-wrap {
     place-items: center;
     width: 32px;
     height: 32px;
+    min-height: 44px;
     padding: 0;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
+    background: transparent;
+    border: 1px solid transparent;
     border-radius: var(--r-pill);
     color: var(--text-muted);
     font-size: 18px;
     line-height: 1;
     cursor: pointer;
-    transition: color .2s ease, border-color .2s ease;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-#searchModal .modal-close:hover {
-    color: var(--text);
-    border-color: var(--brand);
+#searchModal .modal-close:active:not(:disabled) {
+    color: var(--danger-text);
+    background: var(--hover-bg);
+    border-color: transparent;
+}
+
+@media (hover: hover) {
+    #searchModal .modal-close:hover:not(:disabled) {
+        color: var(--danger-text);
+        background: var(--hover-bg);
+        border-color: transparent;
+    }
 }
 
 .search-modal-hint {

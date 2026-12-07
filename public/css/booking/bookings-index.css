@@ -275,8 +275,11 @@
     text-decoration: none;
     cursor: pointer;
 }
-.my-bookings-page .booking-pay-action { border-color: var(--brand); background: var(--brand); color: var(--bg); }
-.my-bookings-page .booking-pay-action:hover { border-color: var(--brand-hover); background: var(--brand-hover); }
+.my-bookings-page .booking-pay-action { border-color: transparent; background: transparent; color: var(--confirm-text); }
+.my-bookings-page .booking-pay-action:active:not(:disabled) { border-color: var(--confirm-hover-border); background: var(--confirm-hover-bg); color: var(--confirm-hover-text); }
+@media (hover: hover) {
+    .my-bookings-page .booking-pay-action:hover:not(:disabled) { border-color: var(--confirm-hover-border); background: var(--confirm-hover-bg); color: var(--confirm-hover-text); }
+}
 .my-bookings-page .booking-retry-action:hover,
 .my-bookings-page .btn-delete:hover,
 .my-bookings-page .page-btn:hover { border-color: var(--danger); color: var(--danger); }
@@ -331,21 +334,28 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
 .my-bookings-page .btn-ghost-danger {
     border-color: transparent;
     background: transparent;
-    color: var(--text);
-    transition: color 0.3s, border-color 0.3s;
+    color: var(--text-muted);
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-.my-bookings-page .btn-ghost-danger:hover:not(:disabled),
-.my-bookings-page .btn-ghost-danger:focus-visible:not(:disabled) {
-    border-color: var(--danger);
-    background: transparent;
-    color: var(--danger);
+.my-bookings-page .btn-ghost-danger:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+@media (hover: hover) {
+    .my-bookings-page .btn-ghost-danger:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 .my-bookings-page .btn-ghost-danger:disabled {
     border-color: transparent;
     background: transparent;
-    color: var(--text);
+    color: var(--text-muted);
     opacity: .5;
     cursor: not-allowed;
 }
@@ -408,20 +418,33 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
     width: var(--s8);
     height: var(--s8);
     place-items: center;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: var(--r-pill);
-    background: var(--surface-2);
-    color: var(--text);
+    background: transparent;
+    color: var(--text-muted);
     font: inherit;
     font-size: var(--font-size-h3);
     cursor: pointer;
-    transition: color 0.3s, border-color 0.3s;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-.my-bookings-page .booking-details-close:hover,
-.my-bookings-page .booking-details-close:focus-visible {
+.my-bookings-page .booking-details-close:active:not(:disabled) {
     border-color: transparent;
-    color: var(--danger);
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+.my-bookings-page .booking-details-close:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    .my-bookings-page .booking-details-close:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 .my-bookings-page .booking-details-error {
@@ -1326,29 +1349,59 @@ body.booking-calendar-dragging {
 }
 
 .my-bookings-page .booking-action-button-primary {
-    border-color: var(--brand);
-    background: var(--brand);
-    color: var(--on-brand);
+    border-color: transparent;
+    background: transparent;
+    color: var(--confirm-text);
 }
 
 .my-bookings-page .booking-action-button-danger {
     border-color: transparent;
+    background: transparent;
     color: var(--text-muted);
 }
 
-.my-bookings-page .booking-action-button-danger:hover {
-    border-color: var(--danger);    
-    color: var(--danger);
+.my-bookings-page .booking-action-button-primary:active:not(:disabled) {
+    border-color: var(--confirm-hover-border);
+    background: var(--confirm-hover-bg);
+    color: var(--confirm-hover-text);
 }
 
-.my-bookings-page .booking-action-button:hover:not(:disabled),
-.my-bookings-page .booking-action-button:focus-visible:not(:disabled) {
-    border-color: var(--brand);
+.my-bookings-page .booking-action-button-danger:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
+.my-bookings-page a.booking-action-button {
+    border-color: transparent;
+    background: transparent;
+    color: var(--confirm-text);
+}
+
+.my-bookings-page a.booking-action-button:active:not(:disabled) {
+    border-color: var(--confirm-hover-border);
+    background: var(--confirm-hover-bg);
+    color: var(--confirm-hover-text);
+}
+
+@media (hover: hover) {
+    .my-bookings-page .booking-action-button-primary:hover:not(:disabled),
+    .my-bookings-page a.booking-action-button:hover:not(:disabled) {
+        border-color: var(--confirm-hover-border);
+        background: var(--confirm-hover-bg);
+        color: var(--confirm-hover-text);
+    }
+
+    .my-bookings-page .booking-action-button-danger:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 .my-bookings-page .booking-action-button:disabled,
 .my-bookings-page .booking-action-modal-close:disabled {
-    opacity: .55;
+    opacity: .5;
     cursor: not-allowed;
 }
 
@@ -1523,19 +1576,33 @@ body.booking-calendar-dragging {
     width: var(--s8);
     height: var(--s8);
     place-items: center;
-    border: 1px solid var(--border);
+    border: 1px solid transparent;
     border-radius: var(--r-pill);
-    background: var(--surface-2);
-    color: var(--text);
+    background: transparent;
+    color: var(--text-muted);
     font: inherit;
     font-size: var(--font-size-h3);
     cursor: pointer;
+    transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
-.my-bookings-page .booking-action-modal-close:hover,
+.my-bookings-page .booking-action-modal-close:active:not(:disabled) {
+    border-color: transparent;
+    background: var(--hover-bg);
+    color: var(--danger-text);
+}
+
 .my-bookings-page .booking-action-modal-close:focus-visible {
-    border-color: var(--brand);
-    color: var(--brand);
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    .my-bookings-page .booking-action-modal-close:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
 }
 
 .my-bookings-page .booking-calendar-toast {

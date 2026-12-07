@@ -65,9 +65,11 @@
 .btn-clear {
     padding: 10px 20px;
     background-color: transparent;
-    color: #8b949e;
-    border: 1.5px solid #30363d;
-    border-radius: 8px;
+    color: var(--text-muted);
+    border: 1px solid transparent;
+    border-radius: var(--r-pill);
+    min-height: 44px;
+    background: transparent;
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
@@ -76,9 +78,18 @@
     align-items: center;
 }
 
-.btn-clear:hover {
-    color: #f0f6fc;
-    border-color: #f0f6fc;
+.btn-clear:active:not(:disabled) {
+    color: var(--danger-text);
+    background: var(--hover-bg);
+    border-color: transparent;
+}
+
+@media (hover: hover) {
+    .btn-clear:hover:not(:disabled) {
+        color: var(--danger-text);
+        background: var(--hover-bg);
+        border-color: transparent;
+    }
 }
 
 .count-badge {
