@@ -414,8 +414,44 @@
 
             <div id="courtBookingDetailsPanel" hidden>
                 <h2 id="courtBookingDetailsTitle">Booking details</h2>
-                <p id="courtBookingDetailsMeta" class="court-block-modal-intro"></p>
-                <p id="courtBookingDetailsNotes"></p>
+                <section id="courtBookingDetailsCustomerSection" class="court-booking-details-section" aria-labelledby="courtBookingDetailsCustomerHeading">
+                    <h3 id="courtBookingDetailsCustomerHeading">Customer</h3>
+                    <dl class="court-booking-details-list">
+                        <div id="courtBookingDetailsNameRow" class="court-booking-details-row" hidden><dt>Name</dt><dd id="courtBookingDetailsName"></dd></div>
+                        <div id="courtBookingDetailsContactRow" class="court-booking-details-row" hidden><dt>Contact</dt><dd id="courtBookingDetailsContact"></dd></div>
+                        <div id="courtBookingDetailsEmailRow" class="court-booking-details-row" hidden><dt>Email</dt><dd id="courtBookingDetailsEmail"></dd></div>
+                    </dl>
+                </section>
+                <section id="courtBookingDetailsScheduleSection" class="court-booking-details-section" aria-labelledby="courtBookingDetailsScheduleHeading">
+                    <h3 id="courtBookingDetailsScheduleHeading">Schedule</h3>
+                    <dl class="court-booking-details-list">
+                        <div id="courtBookingDetailsCourtRow" class="court-booking-details-row" hidden><dt>Court</dt><dd id="courtBookingDetailsCourt"></dd></div>
+                        <div id="courtBookingDetailsDateRow" class="court-booking-details-row" hidden><dt>Date</dt><dd id="courtBookingDetailsDate"></dd></div>
+                        <div id="courtBookingDetailsTimeRow" class="court-booking-details-row" hidden><dt>Time</dt><dd id="courtBookingDetailsTime"></dd></div>
+                        <div id="courtBookingDetailsDurationRow" class="court-booking-details-row" hidden><dt>Duration</dt><dd id="courtBookingDetailsDuration"></dd></div>
+                        <div id="courtBookingDetailsStatusRow" class="court-booking-details-row" hidden><dt>Status</dt><dd id="courtBookingDetailsMeta"></dd></div>
+                        <div id="courtBookingDetailsSourceRow" class="court-booking-details-row" hidden><dt>Source</dt><dd id="courtBookingDetailsSource"></dd></div>
+                        <div id="courtBookingDetailsSlotsRow" class="court-booking-details-row" hidden>
+                            <dt>Slots</dt>
+                            <dd><ul id="courtBookingDetailsSlots" class="court-booking-details-items"></ul></dd>
+                        </div>
+                    </dl>
+                </section>
+                <section id="courtBookingDetailsPaymentSection" class="court-booking-details-section" aria-labelledby="courtBookingDetailsPaymentHeading">
+                    <h3 id="courtBookingDetailsPaymentHeading">Payment</h3>
+                    <dl class="court-booking-details-list">
+                        <div id="courtBookingDetailsAmountRow" class="court-booking-details-row" hidden><dt>Amount</dt><dd id="courtBookingDetailsAmount"></dd></div>
+                        <div id="courtBookingDetailsSummaryRow" class="court-booking-details-row" hidden><dt>Summary</dt><dd id="courtBookingDetailsSummary"></dd></div>
+                    </dl>
+                </section>
+                <section id="courtBookingDetailsEquipmentSection" class="court-booking-details-section" aria-labelledby="courtBookingDetailsEquipmentHeading" hidden>
+                    <h3 id="courtBookingDetailsEquipmentHeading">Equipment</h3>
+                    <ul id="courtBookingDetailsEquipment" class="court-booking-details-items"></ul>
+                </section>
+                <section id="courtBookingDetailsNotesSection" class="court-booking-details-section" aria-labelledby="courtBookingDetailsNotesHeading" hidden>
+                    <h3 id="courtBookingDetailsNotesHeading">Notes</h3>
+                    <p id="courtBookingDetailsNotes"></p>
+                </section>
                 <p class="court-block-modal-message" id="courtBookingDetailsMessage" role="status" aria-live="polite"></p>
                 <p class="court-past-edit-note" id="courtBookingPastNote" hidden>Past bookings can't be edited.</p>
                 <div class="court-block-modal-actions">

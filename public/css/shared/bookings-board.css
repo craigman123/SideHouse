@@ -1228,6 +1228,16 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
 .court-block-modal-overlay.is-details .court-block-modal { width: min(100%, 440px); }
 .court-block-modal h2 { margin: 0 0 var(--s2); color: var(--text); font-size: var(--font-size-h2); }
 .court-block-modal-intro { margin: 0 0 var(--s4); color: var(--text-muted); }
+.court-booking-details-section + .court-booking-details-section { margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--border); }
+.court-booking-details-section h3 { margin: 0 0 var(--s2); color: var(--text); font-size: var(--font-size-small); font-weight: var(--font-weight-h3); }
+.court-booking-details-list { display: grid; gap: var(--s2); margin: 0; }
+.court-booking-details-row { display: grid; grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr); gap: var(--s3); }
+.court-booking-details-row dt { color: var(--text-muted); font-size: var(--font-size-small); }
+.court-booking-details-row dd { min-width: 0; margin: 0; color: var(--text); font-size: var(--font-size-small); overflow-wrap: anywhere; text-align: right; }
+.court-booking-details-items { display: grid; gap: var(--s1); margin: 0; padding: 0; list-style: none; }
+.court-booking-details-section > .court-booking-details-items { padding-left: var(--s3); }
+.court-booking-details-items li { color: var(--text); font-size: var(--font-size-small); overflow-wrap: anywhere; }
+#courtBookingDetailsNotes { margin: 0; color: var(--text-muted); font-size: var(--font-size-small); white-space: pre-wrap; overflow-wrap: anywhere; }
 .court-block-required-legend { margin: 0 0 var(--s3); color: var(--text-muted); font-size: var(--font-size-small); }
 .required-mark { color: var(--danger); }
 .court-block-modal-close { position: absolute; top: var(--s3); right: var(--s3); display: grid; width: 44px; height: 44px; place-items: center; border: 1px solid var(--border); border-radius: var(--r-pill); background: var(--surface-2); color: var(--text); font-size: 1.5rem; cursor: pointer; }
@@ -1526,6 +1536,12 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
 
 @media (max-width: 600px) {
     .court-block-modal { padding: var(--s5) var(--s4); }
+    .court-block-modal-overlay.is-details .court-block-modal {
+        max-height: calc(100vh - var(--s4) - var(--s4));
+        max-height: calc(100dvh - var(--s4) - var(--s4));
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
     .court-block-delete-confirm-dialog { padding: var(--s5) var(--s4); }
     .court-block-modal-overlay:has(#courtBlockDetailsPanel:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
     .court-block-form-grid { grid-template-columns: minmax(0, 1fr); }

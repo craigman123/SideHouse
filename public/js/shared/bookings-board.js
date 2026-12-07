@@ -1519,9 +1519,10 @@
         const statusLabel = holdLocked
             ? `Awaiting payment · ${holdTimeLeft(booking)}`
             : booking.status;
-        const courtLabel = courts.find((court) => Number(court.id) === Number(booking.court_id))?.name || booking.court || 'Court';
-        document.getElementById('courtBookingDetailsMeta').textContent =
-            `${booking.source === 'walk_in' ? 'Walk-in · ' : ''}${courtLabel} · ${formatDate(booking.date)} · ${booking.start}–${booking.end} · ${statusLabel}`;
+        const statusRow = document.getElementById('courtBookingDetailsStatusRow');
+        const status = document.getElementById('courtBookingDetailsMeta');
+        status.textContent = statusLabel || '';
+        statusRow.hidden = !status.textContent;
         const message = document.getElementById('courtBookingDetailsMessage');
         if (message) message.textContent = holdLocked ? paymentHoldMessage(booking) : '';
 
@@ -1536,6 +1537,60 @@
         cancelButton.disabled = !canCancel;
     };
 
+    const setBookingDetail = (rowId, valueId, value) => {
+        const row = document.getElementById(rowId);
+        const valueElement = document.getElementById(valueId);
+        const text = value == null ? '' : String(value).trim();
+        valueElement.textContent = text;
+        row.hidden = !text;
+        return Boolean(text);
+    };
+
+    const setBookingList = (list, items) => {
+        list.replaceChildren();
+        items.forEach((text) => {
+            const item = document.createElement('li');
+            item.textContent = text;
+            list.append(item);
+        });
+    };
+
+    const bookingDurationMinutes = (start, end) => {
+        const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+        const normalizedStart = normalizeTime(start);
+        const normalizedEnd = normalizeTime(end);
+        if (!timePattern.test(normalizedStart) || !timePattern.test(normalizedEnd)) return 0;
+        const toMinutes = (value) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+        const startMinutes = toMinutes(normalizedStart);
+        let endMinutes = toMinutes(normalizedEnd);
+        if (endMinutes <= startMinutes) endMinutes += 1440;
+        return endMinutes - startMinutes;
+    };
+
+    const formatBookingDuration = (minutes) => {
+        if (!Number.isFinite(minutes) || minutes <= 0) return '';
+        const hours = Math.floor(minutes / 60);
+        const remainingMinutes = minutes % 60;
+        return [
+            hours ? `${hours} hr${hours === 1 ? '' : 's'}` : '',
+            remainingMinutes ? `${remainingMinutes} min` : '',
+        ].filter(Boolean).join(' ');
+    };
+
+    const formatBookingDate = (dateValue) => {
+        const date = parseLocalDate(dateValue);
+        return Number.isFinite(date.getTime()) ? formatDate(dateValue) : '';
+    };
+
+    const formatBookingTime = (start, end) => {
+        const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+        const normalizedStart = normalizeTime(start);
+        const normalizedEnd = normalizeTime(end);
+        return timePattern.test(normalizedStart) && timePattern.test(normalizedEnd)
+            ? formatTimeRange(normalizedStart, normalizedEnd)
+            : '';
+    };
+
     const openBookingDetails = (booking) => {
         booking = bookings.find((item) => String(item.id) === String(booking.id)) || booking;
         if (selectedBlock) protectedItems.delete(`block:${selectedBlock.id}`);
@@ -1546,10 +1601,77 @@
         document.getElementById('courtBookingDetailsTitle').textContent = booking.customer || 'Booking details';
         const bookingPast = itemIsPast('booking', booking);
         document.getElementById('courtBookingPastNote').hidden = !bookingPast;
+
+        setBookingDetail('courtBookingDetailsNameRow', 'courtBookingDetailsName', booking.customer);
+        setBookingDetail('courtBookingDetailsContactRow', 'courtBookingDetailsContact', booking.contact_number);
+        setBookingDetail('courtBookingDetailsEmailRow', 'courtBookingDetailsEmail', booking.email);
+
+        const courtLabel = courts.find((court) => Number(court.id) === Number(booking.court_id))?.name || booking.court;
+        setBookingDetail('courtBookingDetailsCourtRow', 'courtBookingDetailsCourt', courtLabel);
+        setBookingDetail('courtBookingDetailsDateRow', 'courtBookingDetailsDate', formatBookingDate(booking.date));
+        setBookingDetail('courtBookingDetailsTimeRow', 'courtBookingDetailsTime', formatBookingTime(booking.start, booking.end));
+        const slots = Array.isArray(booking.slots) ? booking.slots : [];
+        const validSlotDurations = slots
+            .map((slot) => bookingDurationMinutes(slot.start, slot.end))
+            .filter((minutes) => minutes > 0);
+        const durationMinutes = validSlotDurations.length
+            ? validSlotDurations.reduce((total, minutes) => total + minutes, 0)
+            : bookingDurationMinutes(booking.start, booking.end);
+        setBookingDetail('courtBookingDetailsDurationRow', 'courtBookingDetailsDuration', formatBookingDuration(durationMinutes));
+
+        const source = booking.source
+            ? (booking.source === 'walk_in' ? 'Walk-in' : 'Online')
+            : '';
+        setBookingDetail('courtBookingDetailsSourceRow', 'courtBookingDetailsSource', source);
+
+        const slotDetails = slots.length > 1
+            ? slots.map((slot) => {
+                const date = formatBookingDate(slot.date);
+                const time = formatBookingTime(slot.start, slot.end);
+                return date && time ? `${date} · ${time}` : '';
+            }).filter(Boolean)
+            : [];
+        const slotsList = document.getElementById('courtBookingDetailsSlots');
+        setBookingList(slotsList, slotDetails);
+        document.getElementById('courtBookingDetailsSlotsRow').hidden = slotDetails.length === 0;
+
+        const amount = booking.amount === null || booking.amount === undefined || booking.amount === ''
+            ? ''
+            : formatCurrency(booking.amount);
+        setBookingDetail('courtBookingDetailsAmountRow', 'courtBookingDetailsAmount', amount);
+        const summary = paymentSummaryText(booking.payment_summary).replace(/^Payment:\s*/, '');
+        setBookingDetail('courtBookingDetailsSummaryRow', 'courtBookingDetailsSummary', summary);
+
+        const equipmentItems = (Array.isArray(booking.equipment) ? booking.equipment : [])
+            .map((line) => {
+                const name = String(line.name ?? '').trim();
+                if (!name) return '';
+                const quantity = line.quantity === null || line.quantity === undefined || line.quantity === ''
+                    ? ''
+                    : ` × ${line.quantity}`;
+                return `${name}${quantity}`;
+            })
+            .filter(Boolean);
+        const equipmentList = document.getElementById('courtBookingDetailsEquipment');
+        setBookingList(equipmentList, equipmentItems);
+        document.getElementById('courtBookingDetailsEquipmentSection').hidden = equipmentItems.length === 0;
+
         const notes = document.getElementById('courtBookingDetailsNotes');
         notes.textContent = booking.notes || '';
-        notes.hidden = !booking.notes;
+        document.getElementById('courtBookingDetailsNotesSection').hidden = !notes.textContent.trim();
+
         updateBookingHoldControls(booking);
+
+        [
+            'courtBookingDetailsCustomerSection',
+            'courtBookingDetailsScheduleSection',
+            'courtBookingDetailsPaymentSection',
+        ].forEach((sectionId) => {
+            const section = document.getElementById(sectionId);
+            section.hidden = !Array.from(section.querySelectorAll('.court-booking-details-row'))
+                .some((row) => !row.hidden);
+        });
+
         showModalPanel(panel, 'courtBookingDetailsTitle');
         blockModal.hidden = false;
         document.getElementById('courtBookingDetailsClose').focus();
