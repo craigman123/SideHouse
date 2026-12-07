@@ -19,6 +19,13 @@
   --confirm-hover-bg: var(--brand-hover);
   --confirm-hover-border: var(--brand);
   --warning: #D29922;
+  --avatar-1: #0B7A4B;
+  --avatar-2: #1D6FA5;
+  --avatar-3: #7A4FB5;
+  --avatar-4: #B0472F;
+  --avatar-5: #8F6310;
+  --avatar-6: #B03A6F;
+  --avatar-7: #2F7F86;
   --font-family: 'Montserrat', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-size-h1: clamp(2.25rem, 5vw, 3.5rem);
   --font-weight-h1: 700;

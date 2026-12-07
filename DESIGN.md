@@ -175,3 +175,7 @@ The redesign must not break working features.
 - Phase 0 comes first: fix every `asset()` path in the views so it points to the real file in the new css/js subfolders. No visual changes in this phase.
 - Then work page by page: tokens and base styles, guest booking flow, landing page, user pages, admin. One page per commit on a separate branch, so each step can be reverted.
 - After each page: test it on mobile width, and test the full booking and payment flow before moving on.
+
+## Avatars
+
+Use letter avatars when no profile image is available. Backgrounds use `--avatar-1` (#0B7A4B), `--avatar-2` (#1D6FA5), `--avatar-3` (#7A4FB5), `--avatar-4` (#B0472F), `--avatar-5` (#8F6310), `--avatar-6` (#B03A6F), or `--avatar-7` (#2F7F86), selected deterministically by hashing the name.

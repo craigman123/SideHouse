@@ -1338,18 +1338,48 @@
             return;
         }
 
+        const avatarColorIndex = (name) => {
+            let hash = 2166136261;
+            for (const character of name) {
+                hash = Math.imul(hash ^ character.codePointAt(0), 16777619);
+            }
+            return (hash >>> 0) % 7 + 1;
+        };
+
         participants.forEach((participant, index) => {
             const row = document.createElement('li');
             const number = document.createElement('span');
             number.className = 'court-block-player-number';
             number.textContent = String(index + 1);
-            const name = document.createElement('span');
-            name.className = 'court-block-player-name';
-            name.textContent = participant.name || 'Player';
+            const fullName = String(participant.name ?? '').trim();
+            const avatar = document.createElement('span');
+            avatar.className = `court-block-player-name court-block-player-avatar court-block-player-avatar--${avatarColorIndex(fullName)}`;
+            avatar.title = fullName || 'Player';
+            avatar.setAttribute('role', 'img');
+            avatar.setAttribute('aria-label', fullName || 'Player');
+            const letter = document.createElement('span');
+            letter.className = 'court-block-player-avatar-letter';
+            letter.textContent = Array.from(fullName)[0]?.toUpperCase() || '?';
+            avatar.append(letter);
+
+            const avatarUrl = typeof participant.avatar_url === 'string' ? participant.avatar_url.trim() : '';
+            if (avatarUrl) {
+                const image = document.createElement('img');
+                image.className = 'court-block-player-avatar-image';
+                image.alt = '';
+                letter.hidden = true;
+                image.addEventListener('error', () => {
+                    image.remove();
+                    letter.hidden = false;
+                }, { once: true });
+                avatar.prepend(image);
+                image.src = avatarUrl;
+            }
+
             const detail = document.createElement('span');
             detail.className = 'court-block-player-detail';
             detail.textContent = participant.joined_time || participant.status || '';
-            row.append(number, name, detail);
+            row.append(number, avatar, detail);
             playersList.append(row);
         });
     };
