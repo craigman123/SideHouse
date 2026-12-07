@@ -144,6 +144,21 @@ html.admin-layout-shell .customers-table tbody tr:hover {
     background: var(--surface-2);
 }
 
+html.admin-layout-shell .customers-table tbody tr.is-highlighted > td,
+html.staff-layout-shell .customers-table tbody tr.is-highlighted > td {
+    border-top: 1px solid var(--brand);
+    border-bottom: 1px solid var(--brand);
+    background: color-mix(in srgb, var(--brand) 14%, var(--surface));
+}
+html.admin-layout-shell .customers-table tbody tr.is-highlighted > td:first-child,
+html.staff-layout-shell .customers-table tbody tr.is-highlighted > td:first-child {
+    border-left: 1px solid var(--brand);
+}
+html.admin-layout-shell .customers-table tbody tr.is-highlighted > td:last-child,
+html.staff-layout-shell .customers-table tbody tr.is-highlighted > td:last-child {
+    border-right: 1px solid var(--brand);
+}
+
 html.admin-layout-shell .customers-table .col-rank {
     width: 48px;
     color: var(--text-muted);
@@ -548,7 +563,12 @@ html.admin-layout-shell .send-credit-confirm-actions {
 }
 
 @media (prefers-reduced-motion: reduce) {
+    html.admin-layout-shell,
+    html.staff-layout-shell {
+        scroll-behavior: auto;
+    }
     html.admin-layout-shell .customers-table tbody tr,
+    html.staff-layout-shell .customers-table tbody tr,
     html.admin-layout-shell .customers-skeleton-row .skeleton {
         animation: none;
         transition: none;

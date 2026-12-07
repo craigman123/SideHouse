@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 
 class AdminBookingsCalendarData
 {
-    public function forRange(CarbonInterface $from, CarbonInterface $to): array
+    public function forRange(CarbonInterface $from, CarbonInterface $to, bool $includeCustomerUrls = false): array
     {
         $canExposePriceRules = auth()->check()
             && app(UserAccessService::class)->allows(auth()->user(), 'bookings.create');
@@ -75,10 +75,11 @@ class AdminBookingsCalendarData
             ->whereIn('court_block_id', $courtBlocks->where('type', 'open_play')->modelKeys())
             ->pluck('status', 'court_block_id');
         $blocks = $courtBlocks->map(function (CourtBlock $block) use ($availability, $bookingRows, $resultStatuses) {
-                $participants = $block->type === 'open_play'
-                    ? $availability->participants($block, $bookingRows)
-                    : [];
-                return [
+            $participants = $block->type === 'open_play'
+                ? $availability->calendarParticipants($block, $bookingRows)
+                : [];
+
+            return [
                 'id' => $block->id,
                 'updated_at' => $block->updated_at?->format('Y-m-d\\TH:i:s.uP'),
                 'court_id' => $block->court?->id,
@@ -90,11 +91,52 @@ class AdminBookingsCalendarData
                 'end_time' => substr((string) $block->end_time, 0, 5),
                 'max_players' => $block->max_players,
                 'price_per_player' => $block->price_per_player,
-                    'participant_count' => $block->type === 'open_play' ? count($participants) : null,
-                    'participants' => $participants,
-                    'result_status' => $block->type === 'open_play' ? $resultStatuses->get($block->getKey()) : null,
-                    ];
-            })->values();
+                'participant_count' => $block->type === 'open_play' ? count($participants) : null,
+                'participants' => $participants,
+                'result_status' => $block->type === 'open_play' ? $resultStatuses->get($block->getKey()) : null,
+            ];
+        })->values();
+
+        $customerRouteName = $includeCustomerUrls ? $this->customerDirectoryRouteName() : null;
+        $accountUserIds = $customerRouteName === null
+            ? collect()
+            : $blocks->flatMap(fn (array $block) => collect($block['participants'])->pluck('_customer_user_id'))
+                ->filter(fn ($userId) => $userId !== null)
+                ->unique()
+                ->values();
+        $customersWithBookings = $accountUserIds->isEmpty()
+            ? collect()
+            : Booking::query()
+                ->whereIn('user_id', $accountUserIds)
+                ->distinct()
+                ->pluck('user_id')
+                ->map(fn ($userId) => (int) $userId)
+                ->flip();
+
+        $blocks = $blocks->map(function (array $block) use ($customerRouteName, $customersWithBookings) {
+            $block['participants'] = collect($block['participants'])->map(function (array $participant) use ($customerRouteName, $customersWithBookings) {
+                $userId = $participant['_customer_user_id'] ?? null;
+                $bookingId = $participant['_customer_booking_id'] ?? null;
+                unset($participant['_customer_user_id'], $participant['_customer_booking_id']);
+
+                if ($customerRouteName !== null) {
+                    $highlight = null;
+                    if ($userId !== null && $customersWithBookings->has((int) $userId)) {
+                        $highlight = 'user-'.(int) $userId;
+                    } elseif ($userId === null && $bookingId !== null) {
+                        $highlight = 'booking-'.(int) $bookingId;
+                    }
+
+                    if ($highlight !== null && preg_match('/^(user|booking)-[0-9]{1,12}$/D', $highlight) === 1) {
+                        $participant['customer_url'] = route($customerRouteName, ['highlight' => $highlight]);
+                    }
+                }
+
+                return $participant;
+            })->values()->all();
+
+            return $block;
+        })->values();
 
         $weeklyRules = WeeklyCourtClosure::query()->where('active', true)->whereIn('weekday', [0, 1, 2, 3, 4, 5, 6])->get();
         $weeklyBlocks = collect();
@@ -150,6 +192,27 @@ class AdminBookingsCalendarData
             'peak_adjustment_type' => $settings->peak_adjustment_type,
             'peak_adjustment_value' => $settings->peak_adjustment_value,
         ];
+    }
+
+    private function customerDirectoryRouteName(): ?string
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return null;
+        }
+
+        $access = app(UserAccessService::class);
+        $role = $access->effectiveRole($user);
+        if ($role === 'staff' && ! $access->allows($user, 'customers.view')) {
+            return null;
+        }
+
+        return match ($role) {
+            'admin' => 'admin.customers.index',
+            'owner' => 'owner.customers',
+            'staff' => 'staff.customers',
+            default => null,
+        };
     }
 
     public function versionForRange(CarbonInterface $from, CarbonInterface $to): string

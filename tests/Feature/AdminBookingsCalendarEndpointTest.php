@@ -11,7 +11,10 @@ use App\Models\OpenPlayResult;
 use App\Models\SpecificDateTimeClosure;
 use App\Models\User;
 use App\Support\GuardSessionState;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class AdminBookingsCalendarEndpointTest extends TestCase
@@ -114,6 +117,116 @@ class AdminBookingsCalendarEndpointTest extends TestCase
         $this->getJson('/guest-book/availability?court_id='.$court->id.'&date=2020-05-10')
             ->assertOk()->assertJsonPath('open_play.0.max_players', 8)
             ->assertJsonPath('open_play.0.price_per_player', 125)->assertJsonPath('open_play.0.joined', 1);
+    }
+
+    public function test_calendar_links_only_existing_customers_and_only_for_roles_with_customer_access(): void
+    {
+        BusinessSetting::query()->firstOrFail();
+        $admin = $this->admin();
+        $court = Court::create([
+            'name' => 'Link Court', 'width' => 10, 'length' => 20, 'hourly_rate' => 500, 'status' => 'active',
+        ]);
+        $block = CourtBlock::create([
+            'court_id' => $court->id, 'type' => 'open_play', 'title' => 'Link Test Open Play',
+            'block_date' => '2020-05-10', 'start_time' => '11:00', 'end_time' => '12:00',
+            'created_by' => $admin->user_id, 'max_players' => 8, 'price_per_player' => 125,
+        ]);
+        $bookedAccount = User::create([
+            'username' => 'calendar-linked-account', 'name' => 'Booked Account',
+            'email' => 'calendar-linked-account@example.test', 'password' => 'password', 'role' => 'user',
+        ]);
+        $unbookedAccount = User::create([
+            'username' => 'calendar-unbooked-account', 'name' => 'Unbooked Account',
+            'email' => 'calendar-unbooked-account@example.test', 'password' => 'password', 'role' => 'user',
+        ]);
+        $accountBooking = Booking::create([
+            'user_id' => $bookedAccount->user_id, 'customer_name' => 'Booked Account',
+            'court_id' => $court->id, 'court_block_id' => $block->id, 'date' => '2020-05-10',
+            'start_time' => '11:00', 'end_time' => '12:00', 'status' => 'paid',
+            'source' => 'online', 'amount' => 125,
+        ]);
+        $guestBooking = Booking::create([
+            'customer_name' => 'Booked Guest', 'email' => 'calendar-booked-guest@example.test',
+            'court_id' => $court->id, 'court_block_id' => $block->id, 'date' => '2020-05-10',
+            'start_time' => '11:00', 'end_time' => '12:00', 'status' => 'paid',
+            'source' => 'online', 'amount' => 125,
+        ]);
+        $result = OpenPlayResult::create([
+            'court_block_id' => $block->id, 'open_play_title' => $block->title,
+            'open_play_date' => $block->block_date->toDateString(), 'start_time' => $block->start_time,
+            'end_time' => $block->end_time, 'court_label' => $court->name,
+            'tokens_per_win' => 1, 'podiums_per_level' => 1, 'status' => 'draft',
+        ]);
+        $result->players()->create([
+            'booking_id' => $accountBooking->id, 'user_id' => $bookedAccount->user_id,
+            'player_type' => 'account', 'display_name' => 'Booked Account', 'is_active' => true,
+        ]);
+        $result->players()->create([
+            'user_id' => $unbookedAccount->user_id, 'player_type' => 'account',
+            'display_name' => 'Unbooked Account', 'is_active' => true,
+        ]);
+        $result->players()->create([
+            'booking_id' => $guestBooking->id, 'player_type' => 'guest',
+            'display_name' => 'Booked Guest', 'guest_email' => 'calendar-booked-guest@example.test',
+            'is_active' => true,
+        ]);
+        $result->players()->create([
+            'player_type' => 'guest', 'display_name' => 'Guest Only',
+            'guest_email' => 'calendar-guest-only@example.test', 'is_active' => true,
+        ]);
+
+        $accountLookupQueries = 0;
+        DB::listen(function (QueryExecuted $query) use (&$accountLookupQueries): void {
+            $sql = strtolower($query->sql);
+            if (str_contains($sql, 'bookings')
+                && preg_match('/where\s+["`]?user_id["`]?\s+in\s*\(/', $sql) === 1) {
+                $accountLookupQueries++;
+            }
+        });
+
+        $calendarUrl = '/admin/bookings/calendar?from=2020-05-10&to=2020-05-10';
+        $response = $this->getJson($calendarUrl)->assertOk();
+        $participants = collect($response->json('blocks'))
+            ->firstWhere('id', $block->id)['participants'];
+        $participantsByName = collect($participants)->keyBy('name');
+
+        $this->assertSame(
+            route('admin.customers.index', ['highlight' => 'user-'.$bookedAccount->user_id]),
+            $participantsByName['Booked Account']['customer_url'],
+        );
+        $this->assertArrayNotHasKey('customer_url', $participantsByName['Unbooked Account']);
+        $this->assertSame(
+            route('admin.customers.index', ['highlight' => 'booking-'.$guestBooking->id]),
+            $participantsByName['Booked Guest']['customer_url'],
+        );
+        $this->assertArrayNotHasKey('customer_url', $participantsByName['Guest Only']);
+        $this->assertSame(1, $accountLookupQueries);
+        foreach ($participants as $participant) {
+            $this->assertArrayNotHasKey('user_id', $participant);
+            $this->assertArrayNotHasKey('guest_email', $participant);
+            $this->assertArrayNotHasKey('_customer_user_id', $participant);
+            $this->assertArrayNotHasKey('_customer_booking_id', $participant);
+        }
+
+        $staff = User::create([
+            'username' => 'calendar-no-customers-access', 'name' => 'Calendar Staff',
+            'email' => 'calendar-no-customers-access@example.test', 'password' => 'password',
+            'role' => 'staff', 'permissions' => ['calendar_events.open_play'],
+        ]);
+        $this->actingAs($staff)->withSession([
+            'access_version_user_id' => $staff->user_id,
+            'access_version' => 1,
+            'mfa_passed_at' => now()->timestamp,
+            'mfa_passed_user_id' => $staff->user_id,
+        ]);
+        Auth::shouldUse(config('auth.multi_guard') ? 'staff' : 'web');
+        $staffResponse = $this->getJson(role_route('admin.bookings.calendar').'?from=2020-05-10&to=2020-05-10')->assertOk();
+        $staffParticipants = collect($staffResponse->json('blocks'))
+            ->firstWhere('id', $block->id)['participants'];
+        foreach ($staffParticipants as $participant) {
+            $this->assertArrayNotHasKey('customer_url', $participant);
+        }
+        $this->assertSame(1, $accountLookupQueries);
     }
 
     public function test_endpoint_rejects_a_101_day_range_and_invalid_dates(): void

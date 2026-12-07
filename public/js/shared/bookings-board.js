@@ -1348,6 +1348,32 @@
 
         participants.forEach((participant, index) => {
             const row = document.createElement('li');
+            const customerUrl = (() => {
+                if (typeof participant.customer_url !== 'string' || !participant.customer_url.trim()) return '';
+                try {
+                    const url = new URL(participant.customer_url, window.location.origin);
+                    const parameters = Array.from(url.searchParams.entries());
+                    const highlight = parameters[0]?.[1] || '';
+                    const highlightMatch = /^(user|booking)-[0-9]{1,12}$/.exec(highlight);
+                    const customerPaths = ['/customers', '/owner/customers', '/staff/customers'];
+                    if (url.origin !== window.location.origin || !customerPaths.includes(url.pathname)
+                        || url.hash || parameters.length !== 1 || parameters[0][0] !== 'highlight'
+                        || !highlightMatch || highlightMatch[0] !== highlight) {
+                        return '';
+                    }
+                    return `${url.pathname}?highlight=${encodeURIComponent(highlight)}`;
+                } catch {
+                    return '';
+                }
+            })();
+            const playerRow = document.createElement(customerUrl ? 'a' : 'div');
+            playerRow.className = customerUrl
+                ? 'court-block-player-row court-block-player-link'
+                : 'court-block-player-row';
+            if (customerUrl) {
+                playerRow.href = customerUrl;
+                playerRow.setAttribute('aria-label', `View ${String(participant.name ?? '').trim() || 'Player'} in Customers`);
+            }
             const number = document.createElement('span');
             number.className = 'court-block-player-number';
             number.textContent = String(index + 1);
@@ -1379,7 +1405,8 @@
             const detail = document.createElement('span');
             detail.className = 'court-block-player-detail';
             detail.textContent = participant.joined_time || participant.status || '';
-            row.append(number, avatar, detail);
+            playerRow.append(number, avatar, detail);
+            row.append(playerRow);
             playersList.append(row);
         });
     };

@@ -145,6 +145,18 @@ html.owner-layout-shell .customers-table tbody tr:hover {
     background: var(--surface-2);
 }
 
+html.owner-layout-shell .customers-table tbody tr.is-highlighted > td {
+    border-top: 1px solid var(--brand);
+    border-bottom: 1px solid var(--brand);
+    background: color-mix(in srgb, var(--brand) 14%, var(--surface));
+}
+html.owner-layout-shell .customers-table tbody tr.is-highlighted > td:first-child {
+    border-left: 1px solid var(--brand);
+}
+html.owner-layout-shell .customers-table tbody tr.is-highlighted > td:last-child {
+    border-right: 1px solid var(--brand);
+}
+
 html.owner-layout-shell .customers-table .col-rank {
     width: 48px;
     color: var(--text-muted);
@@ -487,6 +499,9 @@ html.owner-layout-shell .send-credit-form-actions button { margin: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+    html.owner-layout-shell {
+        scroll-behavior: auto;
+    }
     html.owner-layout-shell .customers-table tbody tr,
     html.owner-layout-shell .customers-skeleton-row .skeleton {
         animation: none;

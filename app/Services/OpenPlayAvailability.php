@@ -292,11 +292,22 @@ class OpenPlayAvailability
         return $this->participantsForResult($event, $bookings, $result, $courtId);
     }
 
+    public function calendarParticipants(CourtBlock $event, Collection $bookings): array
+    {
+        $result = OpenPlayResult::query()
+            ->where('court_block_id', $event->getKey())
+            ->with('players.user')
+            ->first();
+
+        return $this->participantsForResult($event, $bookings, $result, null, true);
+    }
+
     private function participantsForResult(
         CourtBlock $event,
         Collection $bookings,
         ?OpenPlayResult $result,
         ?int $courtId = null,
+        bool $includeCustomerIdentity = false,
     ): array {
         $date = $event->block_date->toDateString();
         $start = substr((string) $event->start_time, 0, 8);
@@ -347,6 +358,10 @@ class OpenPlayAvailability
                 'joined_time' => $joinedAt?->format('M j, Y g:i A'),
                 'status' => $paymentState,
                 'payment_reference_id' => $booking->payment_reference_id,
+                ...($includeCustomerIdentity ? [
+                    '_customer_user_id' => $booking->user_id === null ? null : (int) $booking->user_id,
+                    '_customer_booking_id' => (int) $booking->getKey(),
+                ] : []),
             ]);
         }
 
@@ -385,6 +400,10 @@ class OpenPlayAvailability
                     ? ($paymentStatus === 'paid' ? 'Paid' : ucfirst((string) $paymentStatus))
                     : 'Walk-in',
                 'payment_reference_id' => null,
+                ...($includeCustomerIdentity ? [
+                    '_customer_user_id' => $player->user_id === null ? null : (int) $player->user_id,
+                    '_customer_booking_id' => $player->booking_id === null ? null : (int) $player->booking_id,
+                ] : []),
             ]);
         }
 

@@ -23,6 +23,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const allowedTypes = new Set(['registered', 'guest']);
     const urlType = new URLSearchParams(window.location.search).get('type');
     let activeType = allowedTypes.has(urlType) ? urlType : 'all';
+    let highlightedRow = null;
+    let highlightTimer = null;
+    let highlightClickHandler = null;
 
     function updateTypeUrl(type) {
         const url = new URL(window.location.href);
@@ -184,6 +187,55 @@ document.addEventListener('DOMContentLoaded', () => {
         renderTable(filtered);
     }
 
+    function clearCustomerHighlight() {
+        if (highlightTimer !== null) window.clearTimeout(highlightTimer);
+        if (highlightClickHandler) document.removeEventListener('click', highlightClickHandler);
+        highlightedRow?.classList.remove('is-highlighted');
+        highlightedRow = null;
+        highlightTimer = null;
+        highlightClickHandler = null;
+    }
+
+    function highlightCustomerFromUrl() {
+        const highlightValues = new URLSearchParams(window.location.search).getAll('highlight');
+        if (highlightValues.length !== 1) return;
+
+        const highlightValue = highlightValues[0];
+        const highlightMatch = /^(user|booking)-[0-9]{1,12}$/.exec(highlightValue);
+        if (!highlightMatch || highlightMatch[0] !== highlightValue) return;
+
+        searchInput.value = '';
+        activeType = 'all';
+        updateTypeOptions();
+        updateTypeUrl('all');
+        applyFilter();
+
+        const [, kind, id] = highlightValue.match(/^(user|booking)-([0-9]{1,12})$/);
+        const customer = allCustomers.find((item) => {
+            if (kind === 'user') return item.key === `user-${id}`;
+            return item.type === 'guest'
+                && Array.isArray(item.bookings)
+                && item.bookings.some((booking) => String(booking.id) === id);
+        });
+        if (!customer) return;
+
+        const row = Array.from(tableBody.children).find((item) => item.dataset.key === customer.key);
+        if (!row) return;
+
+        highlightedRow = row;
+        row.classList.add('is-highlighted');
+        const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        row.scrollIntoView({
+            behavior: prefersReducedMotion ? 'auto' : 'smooth',
+            block: 'center',
+            inline: 'nearest',
+        });
+
+        highlightClickHandler = clearCustomerHighlight;
+        document.addEventListener('click', highlightClickHandler, { once: true });
+        highlightTimer = window.setTimeout(clearCustomerHighlight, 4000);
+    }
+
     // ---------- Booking history modal ----------
 
     function buildBookingRow(b) {
@@ -278,6 +330,7 @@ document.addEventListener('DOMContentLoaded', () => {
             allCustomers = data.customers || [];
             updateTypeCounts();
             applyFilter();
+            highlightCustomerFromUrl();
         } catch (err) {
             console.error(err);
             setError(true);

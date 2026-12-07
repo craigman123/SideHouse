@@ -40,7 +40,7 @@ class BookingController extends Controller
         $boardStart = Carbon::today('Asia/Manila')->subDay(); // includes overnight tails
         $boardEnd = Carbon::today('Asia/Manila')->addMonths(6);
 
-        $boardData = $calendarData->forRange($boardStart, $boardEnd);
+        $boardData = $calendarData->forRange($boardStart, $boardEnd, includeCustomerUrls: true);
         $courtBoardBookings = $boardData['bookings'];
         $courtBoardClosures = $boardData['closures'];
         $courtBoardBlocks = $boardData['blocks'];
@@ -76,7 +76,7 @@ class BookingController extends Controller
                 ->header('X-Venue-Time', CarbonImmutable::now('Asia/Manila')->toIso8601String());
         }
 
-        $rangeData = $calendarData->forRange($from, $to);
+        $rangeData = $calendarData->forRange($from, $to, includeCustomerUrls: true);
         if (! $access->allows($request->user(), 'bookings.view')) {
             $rangeData['bookings'] = [];
         }
