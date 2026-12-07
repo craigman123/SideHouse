@@ -583,10 +583,15 @@ body > .landing-wrapper {
 }
 
 @media (hover: hover) {
-    .landing-wrapper .modal-back:hover:not(:disabled),
-    .landing-wrapper .modal-close:hover:not(:disabled) {
+    .landing-wrapper .modal-back:hover:not(:disabled) {
         border-color: transparent;
         background: var(--hover-bg);
+        color: var(--danger-text);
+    }
+
+    .landing-wrapper .modal-close:hover:not(:disabled) {
+        border-color: transparent;
+        background: transparent;
         color: var(--danger-text);
     }
 }
@@ -1151,11 +1156,13 @@ body > .landing-wrapper {
     transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
-#timePickerModal .modal-actions .btn-secondary:hover:not(:disabled),
-#equipmentModal .modal-actions .btn-secondary:hover:not(:disabled) {
-    border-color: var(--danger);
-    background: color-mix(in srgb, var(--danger) 12%, var(--surface));
-    color: var(--danger);
+@media (hover: hover) {
+    #timePickerModal .modal-actions .btn-secondary:not(.btn-ghost-cancel):not(.modal-back):hover:not(:disabled),
+    #equipmentModal .modal-actions .btn-secondary:not(.btn-ghost-cancel):not(.modal-back):hover:not(:disabled) {
+        border-color: var(--confirm-hover-border);
+        background: var(--confirm-hover-bg);
+        color: var(--confirm-hover-text);
+    }
 }
 
 #timePickerModal .modal-back:active:not(:disabled),
@@ -1183,11 +1190,16 @@ body > .landing-wrapper {
 
 @media (hover: hover) {
     #timePickerModal .modal-back:hover:not(:disabled),
-    #equipmentModal .modal-back:hover:not(:disabled),
+    #equipmentModal .modal-back:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
+
     #timePickerModal .modal-close:hover:not(:disabled),
     #equipmentModal .modal-close:hover:not(:disabled) {
         border-color: transparent;
-        background: var(--hover-bg);
+        background: transparent;
         color: var(--danger-text);
     }
 }
@@ -1748,13 +1760,19 @@ body > .landing-wrapper {
 }
 
 @media (hover: hover) {
-    .landing-wrapper :is(.btn-secondary, .modal-back, .modal-close).btn-ghost-danger:hover:not(:disabled),
-    #timePickerModal .modal-close.btn-ghost-danger:hover:not(:disabled),
-    #equipmentModal .modal-close.btn-ghost-danger:hover:not(:disabled),
+    .landing-wrapper :is(.btn-secondary, .modal-back).btn-ghost-danger:hover:not(:disabled),
     #timePickerModal .modal-actions .btn-ghost-danger:hover:not(:disabled),
     #equipmentModal .modal-actions .btn-ghost-danger:hover:not(:disabled) {
         border-color: transparent;
         background: var(--hover-bg);
+        color: var(--danger-text);
+    }
+
+    .landing-wrapper .modal-close.btn-ghost-danger:hover:not(:disabled),
+    #timePickerModal .modal-close.btn-ghost-danger:hover:not(:disabled),
+    #equipmentModal .modal-close.btn-ghost-danger:hover:not(:disabled) {
+        border-color: transparent;
+        background: transparent;
         color: var(--danger-text);
     }
 }

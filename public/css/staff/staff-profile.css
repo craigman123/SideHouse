@@ -562,7 +562,7 @@ html.staff-layout-shell .staff-profile-modal-close:focus-visible {
 @media (hover: hover) {
     html.staff-layout-shell .staff-profile-modal-close:hover:not(:disabled) {
         border-color: transparent;
-        background: var(--hover-bg);
+        background: transparent;
         color: var(--danger-text);
     }
 }

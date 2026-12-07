@@ -279,7 +279,7 @@
 @media (hover: hover) {
     .user-book-court-page .modal-close:hover:not(:disabled) {
         border-color: transparent;
-        background: var(--hover-bg);
+        background: transparent;
         color: var(--danger-text);
     }
 }
@@ -1303,11 +1303,16 @@
 }
 
 @media (hover: hover) {
-    .user-book-court-page .modal-back:hover:not(:disabled),
+    .user-book-court-page .modal-back:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--danger-text);
+    }
+
     .user-book-court-page .toast-close:hover:not(:disabled),
     .user-book-court-page .toast-close.btn-ghost-danger:hover:not(:disabled) {
         border-color: transparent;
-        background: var(--hover-bg);
+        background: transparent;
         color: var(--danger-text);
     }
 }

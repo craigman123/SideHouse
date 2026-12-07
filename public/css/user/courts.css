@@ -197,7 +197,7 @@
 @media (hover: hover) {
     .modal-close:hover:not(:disabled) {
         border-color: transparent;
-        background: var(--hover-bg);
+        background: transparent;
         color: var(--danger-text);
     }
 }

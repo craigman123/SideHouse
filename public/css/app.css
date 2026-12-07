@@ -960,15 +960,8 @@ a.booking-action-button:not(.booking-action-button-primary):not(.booking-action-
     .btn-secondary.btn-ghost-cancel:hover:not(:disabled),
     .btn-icon.btn-delete:hover:not(:disabled),
     .btn-ghost-danger:hover:not(:disabled),
-    .modal-close:hover:not(:disabled),
-    .equip-modal-close:hover:not(:disabled),
-    .booking-details-close:hover:not(:disabled),
-    .membership-modal-close:hover:not(:disabled),
-    .staff-profile-modal-close:hover:not(:disabled),
-    .user-lumi-popover-close:hover:not(:disabled),
     .booking-action-button-secondary:hover:not(:disabled),
     .booking-action-button-danger:hover:not(:disabled),
-    .booking-action-modal-close:hover:not(:disabled),
     .btn-clear:hover:not(:disabled),
     .modal-back:hover:not(:disabled),
     .modal-back-time:hover:not(:disabled),
@@ -979,11 +972,6 @@ a.booking-action-button:not(.booking-action-button-primary):not(.booking-action-
     .payment-page-exit:hover:not(:disabled),
     .btn-cancel:hover:not(:disabled),
     #mfa-recovery-close:hover:not(:disabled),
-    .mfa-modal-close:hover:not(:disabled),
-    .toast-close:hover:not(:disabled),
-    .schedule-toast-close:hover:not(:disabled),
-    .wt-toast-close:hover:not(:disabled),
-    .closure-toast-close:hover:not(:disabled),
     .wt-confirm-stay:hover:not(:disabled),
     .wt-confirm-accept-leave:hover:not(:disabled),
     .wt-confirm-accept-cancel:hover:not(:disabled),
@@ -1014,6 +1002,22 @@ a.booking-action-button:not(.booking-action-button-primary):not(.booking-action-
         color: var(--confirm-hover-text);
         background: var(--confirm-hover-bg);
         border-color: var(--confirm-hover-border);
+    }
+
+    .modal-close:hover:not(:disabled),
+    .equip-modal-close:hover:not(:disabled),
+    .booking-details-close:hover:not(:disabled),
+    .membership-modal-close:hover:not(:disabled),
+    .staff-profile-modal-close:hover:not(:disabled),
+    .user-lumi-popover-close:hover:not(:disabled),
+    .booking-action-modal-close:hover:not(:disabled),
+    .mfa-modal-close:hover:not(:disabled),
+    .toast-close:hover:not(:disabled),
+    .schedule-toast-close:hover:not(:disabled),
+    .wt-toast-close:hover:not(:disabled),
+    .closure-toast-close:hover:not(:disabled) {
+        color: var(--danger-text);
+        background: transparent;
     }
 }
 

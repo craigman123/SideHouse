@@ -1059,7 +1059,7 @@ body.nav-hidden-for-modal .landing-nav-wrap {
 @media (hover: hover) {
     #searchModal .modal-close:hover:not(:disabled) {
         color: var(--danger-text);
-        background: var(--hover-bg);
+        background: transparent;
         border-color: transparent;
     }
 }

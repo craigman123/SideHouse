@@ -312,7 +312,7 @@ html.admin-layout-shell .announcements-page .modal-close:active:not(:disabled) {
 @media (hover: hover) {
     html.admin-layout-shell .announcements-page .modal-close:hover:not(:disabled) {
         border-color: transparent;
-        background: var(--hover-bg);
+        background: transparent;
         color: var(--danger-text);
     }
 }

@@ -140,7 +140,7 @@ html[data-theme="light"] .user-notifications-page .notifications-book-link { col
 .user-notifications-page .toast-close.btn-ghost-danger { border: 1px solid transparent; background: transparent; color: var(--text-muted); transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease; }
 .user-notifications-page .toast-close.btn-ghost-danger:active:not(:disabled) { border-color: transparent; background: var(--hover-bg); color: var(--danger-text); }
 @media (hover: hover) {
-    .user-notifications-page .toast-close.btn-ghost-danger:hover:not(:disabled) { border-color: transparent; background: var(--hover-bg); color: var(--danger-text); }
+    .user-notifications-page .toast-close.btn-ghost-danger:hover:not(:disabled) { border-color: transparent; background: transparent; color: var(--danger-text); }
 }
 
 @media (max-width: 560px) {

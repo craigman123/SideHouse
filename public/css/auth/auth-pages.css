@@ -398,7 +398,12 @@ html[data-theme="light"] .auth-page .auth-bubble-layer > .bg-particle {
     color: var(--danger-text);
 }
 @media (hover: hover) {
-    .auth-page .mfa-modal-close.btn-ghost-danger:hover:not(:disabled),
+    .auth-page .mfa-modal-close.btn-ghost-danger:hover:not(:disabled) {
+        border-color: transparent;
+        background: transparent;
+        color: var(--danger-text);
+    }
+
     .auth-page #mfa-recovery-close.btn-ghost-danger:hover:not(:disabled) {
         border-color: transparent;
         background: var(--hover-bg);
@@ -413,7 +418,7 @@ html[data-theme="light"] .auth-page .auth-bubble-layer > .bg-particle {
 .auth-page .toast-close { color: var(--text-muted); }
 .auth-page .toast-close:active:not(:disabled) { color: var(--danger-text); background: var(--hover-bg); }
 @media (hover: hover) {
-    .auth-page .toast-close:hover:not(:disabled) { color: var(--danger-text); background: var(--hover-bg); }
+    .auth-page .toast-close:hover:not(:disabled) { color: var(--danger-text); background: transparent; }
 }
 .auth-page .toast-close.btn-ghost-danger {
     border: 1px solid transparent;
@@ -429,7 +434,7 @@ html[data-theme="light"] .auth-page .auth-bubble-layer > .bg-particle {
 @media (hover: hover) {
     .auth-page .toast-close.btn-ghost-danger:hover:not(:disabled) {
         border-color: transparent;
-        background: var(--hover-bg);
+        background: transparent;
         color: var(--danger-text);
     }
 }

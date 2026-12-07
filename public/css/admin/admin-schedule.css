@@ -299,7 +299,7 @@
 @media (hover: hover) {
     .schedule-toast-close.btn-ghost-danger:hover:not(:disabled) {
         border-color: transparent;
-        background: var(--hover-bg);
+        background: transparent;
         color: var(--danger-text);
         opacity: 1;
     }

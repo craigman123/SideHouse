@@ -442,7 +442,7 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
 @media (hover: hover) {
     .my-bookings-page .booking-details-close:hover:not(:disabled) {
         border-color: transparent;
-        background: var(--hover-bg);
+        background: transparent;
         color: var(--danger-text);
     }
 }
@@ -1600,7 +1600,7 @@ body.booking-calendar-dragging {
 @media (hover: hover) {
     .my-bookings-page .booking-action-modal-close:hover:not(:disabled) {
         border-color: transparent;
-        background: var(--hover-bg);
+        background: transparent;
         color: var(--danger-text);
     }
 }

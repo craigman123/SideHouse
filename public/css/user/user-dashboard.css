@@ -920,7 +920,7 @@ a.is-cancelling-disabled {
 .user-dashboard-page .modal-close { min-height: 44px; border: 1px solid transparent; border-radius: var(--r-pill); background: transparent; color: var(--text-muted); }
 .user-dashboard-page .modal-close:active:not(:disabled) { border-color: transparent; background: var(--hover-bg); color: var(--danger-text); }
 @media (hover: hover) {
-    .user-dashboard-page .modal-close:hover:not(:disabled) { border-color: transparent; background: var(--hover-bg); color: var(--danger-text); }
+    .user-dashboard-page .modal-close:hover:not(:disabled) { border-color: transparent; background: transparent; color: var(--danger-text); }
 }
 .user-dashboard-page .modal-text { color: var(--text); font-size: var(--font-size-body); margin-bottom: var(--s4); }
 .user-dashboard-page .modal-actions { gap: var(--s2); margin-top: var(--s4); }
