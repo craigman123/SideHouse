@@ -55,7 +55,7 @@ html[data-theme="light"] body.guest-landing-page > .landing-wrapper > .bg-partic
 .guest-theme-toggle:active:not(:disabled) { color: var(--brand); }
 html[data-theme="dark"] .guest-theme-toggle [data-theme-icon="moon"],
 html[data-theme="light"] .guest-theme-toggle [data-theme-icon="sun"],
-.guest-theme-toggle [data-theme-icon][hidden] { display: none; }
+.guest-theme-toggle [data-theme-icon][hidden] { color: var(--brand); }
 .guest-theme-toggle--landing { flex: 0 0 auto; }
 .guest-theme-toggle--corner {
     position: fixed;
