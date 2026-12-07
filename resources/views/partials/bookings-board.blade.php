@@ -296,7 +296,7 @@
 
     <div class="court-block-modal-overlay" id="courtBlockModal" hidden>
         <section class="court-block-modal" role="dialog" aria-modal="true" aria-labelledby="courtBlockModalTitle">
-            <button type="button" class="court-block-modal-close btn-ghost-danger" id="courtBlockModalClose" aria-label="Close dialog">&times;</button>
+            <button type="button" class="court-block-modal-close btn-ghost-danger" id="courtBlockModalClose" aria-label="Close dialog" style="display: none;">&times;</button>
 
             <div id="courtBlockFormPanel">
                 <h2 id="courtBlockModalTitle">Add calendar event</h2>
@@ -420,7 +420,7 @@
                 <p class="court-past-edit-note" id="courtBookingPastNote" hidden>Past bookings can't be edited.</p>
                 <div class="court-block-modal-actions">
                     <button type="button" class="court-block-secondary btn-ghost-danger" id="courtBookingDetailsClose">Close</button>
-                    <button type="button" class="court-block-danger" id="courtBookingCancelOpen" data-permission="bookings.cancel">Cancel booking</button>
+                    <button type="button" class="court-block-secndary btn-ghost-danger" id="courtBookingCancelOpen" data-permission="bookings.cancel">Cancel booking</button>
                     <button type="button" class="court-block-primary" id="courtBookingEditOpen" data-permission="bookings.edit">Edit booking</button>
                 </div>
             </div>
