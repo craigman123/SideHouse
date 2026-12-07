@@ -167,8 +167,10 @@
         calendarFeedRequests.clear();
         moveOptionsCache.clear();
         moveOptionsRequests.clear();
-        moveOptionsControllers.forEach((controller) => controller.abort());
-        moveOptionsControllers.clear();
+        if (!bookingDrag?.started) {
+            moveOptionsControllers.forEach((controller) => controller.abort());
+            moveOptionsControllers.clear();
+        }
     };
     const invalidateMoveOptionsForNavigation = (rangeKey) => {
         if (moveOptionsVisibleRangeKey && moveOptionsVisibleRangeKey !== rangeKey) {
@@ -436,6 +438,17 @@
         return { range: busyRange, start, end };
     };
 
+    const isOpenPlayBooking = (booking) => {
+        if (!booking || String(booking.status || '').toLowerCase() === 'cancelled') return false;
+        if (booking.is_open_play === true) return true;
+        const start = String(booking.start || '').slice(0, 5);
+        const end = String(booking.end || '').slice(0, 5);
+        return busyRanges.some((range) => range.type === 'open_play'
+            && String(range.start || '').slice(0, 10) === String(booking.date || '')
+            && String(range.start || '').slice(11, 16) === start
+            && String(range.end || '').slice(11, 16) === end);
+    };
+
     const currentDate = today || toDateValue(new Date());
     monthInput.value = currentDate.slice(0, 7);
     weekInput.value = currentDate;
@@ -538,13 +551,26 @@
         if (busy && actionModal && !actionModal.hidden) actionDialog?.focus();
     };
 
+    const MOVE_CHECKING_TEXT = 'Checking available move times…';
+    let moveHintTimer = null;
     const setMoveHint = (message, isError = false, isLoading = false, isWarning = false) => {
         if (!calendarMoveHint) return;
+        window.clearTimeout(moveHintTimer);
         calendarMoveHint.textContent = message;
         calendarMoveHint.hidden = !message;
         calendarMoveHint.classList.toggle('is-error', Boolean(message && isError));
         calendarMoveHint.classList.toggle('is-loading', Boolean(message && isLoading));
         calendarMoveHint.classList.toggle('is-warning', Boolean(message && isWarning));
+        if (message && isLoading) {
+            moveHintTimer = window.setTimeout(() => {
+                if (!bookingDrag?.started && calendarMoveHint.classList.contains('is-loading')) {
+                    setMoveHint('');
+                }
+            }, 12000);
+        }
+    };
+    const clearCheckingHint = () => {
+        if (calendarMoveHint?.textContent === MOVE_CHECKING_TEXT) setMoveHint('');
     };
 
     const shakeBooking = (bookingId) => {
@@ -1014,6 +1040,10 @@
             dateBusy.forEach(({ range, start, end, lane, laneCount }) => {
                 const config = getBusyTypeConfig(range.type);
                 const isOpenPlay = range.type === 'open_play';
+                if (isOpenPlay && displayedBookings.some((item) => isOpenPlayBooking(item)
+                    && item.date === dateValue
+                    && toMinutes(item.start) === start
+                    && (toMinutes(item.end) || 1440) === end)) return;
                 const top = ((start - (startHour * 60)) / 60) * rowHeight;
                 const bottom = Math.min(chartHeight, ((end - (startHour * 60)) / 60) * rowHeight);
                 if (top < 0 || top >= chartHeight || bottom <= top) return;
@@ -1119,13 +1149,19 @@
                 bar.setAttribute('aria-label', label);
                 bar.setAttribute('tabindex', '0');
                 bar.dataset.bookingId = String(booking.id || '');
+                const joinedOpenPlay = isOpenPlayBooking(booking);
+                if (joinedOpenPlay) {
+                    bar.classList.add('is-open-play-booking');
+                    bar.title = `Joined open play · ${eventTime}`;
+                    bar.setAttribute('aria-label', `Joined open play, ${booking.court}, ${eventTime}`);
+                }
                 bar.classList.add('is-clickable');
                 if (booking._movePending) bar.classList.add('is-move-pending');
                 if (booking._moveSaving) bar.classList.add('is-move-saving');
                 const bookingId = String(booking.id);
                 const dragGuards = {
                     inputSupported: pointerDraggingSupported || touchDraggingSupported,
-                    notOpenPlay: !booking.is_open_play,
+                    notOpenPlay: !isOpenPlayBooking(booking),
                     notStacked: !isStacked,
                     upcoming: isUpcomingCalendarBooking(booking),
                     notLocked: !moveLocks.has(bookingId),
@@ -1142,6 +1178,12 @@
                     make('span', 'court-month-bar-copy', booking.court),
                     make('span', 'court-month-bar-time', eventTime)
                 );
+                if (joinedOpenPlay) {
+                    const joinedLabel = make('span', 'court-month-bar-joined');
+                    joinedLabel.insertAdjacentHTML('afterbegin', busyIconMarkup.check);
+                    joinedLabel.append(document.createTextNode('Joined'));
+                    bar.append(joinedLabel);
+                }
                 bar.addEventListener('click', (event) => {
                     if (suppressedDragClickId === String(booking.id)) {
                         event.preventDefault();
@@ -1496,7 +1538,7 @@
             || event.button !== 0
             || event.isPrimary === false
             || event.pointerType === 'touch'
-            || booking.is_open_play
+            || isOpenPlayBooking(booking)
             || !bar.classList.contains('is-draggable')
             || interactionBusy
             || dragDropPending
@@ -1551,7 +1593,7 @@
 
     const startTouchBookingDrag = (event, booking, bar) => {
         if (!touchDraggingSupported
-            || booking.is_open_play
+            || isOpenPlayBooking(booking)
             || !bar.classList.contains('is-draggable')
             || interactionBusy
             || dragDropPending
@@ -1594,6 +1636,7 @@
             clone: null,
             animationFrame: 0,
             longPressTimer: null,
+            touchActive: true,
             moveOptions: [],
             moveOptionsStatus: 'idle',
             moveOptionsRangeKey: '',
@@ -1603,7 +1646,7 @@
         };
         bookingDrag = state;
         state.longPressTimer = window.setTimeout(() => {
-            if (bookingDrag !== state) return;
+            if (bookingDrag !== state || !state.touchActive) return;
             state.started = true;
             startDragVisuals(state);
         }, 450);
@@ -1677,6 +1720,17 @@
         resetMoveState(bookingId);
         markDragClickHandled(bookingId);
         return true;
+    };
+
+    const cancelPendingDrag = () => {
+        const state = bookingDrag;
+        if (!state) return false;
+        if (state.longPressTimer) window.clearTimeout(state.longPressTimer);
+        state.touchActive = false;
+        if (state.started) return cancelActiveCalendarDrag();
+        bookingDrag = null;
+        clearCheckingHint();
+        return false;
     };
 
     const beginMoveAfterDrag = async (state, target) => {
@@ -1826,6 +1880,7 @@
         markDragClickHandled(state.booking.id);
         const hasTarget = Boolean(state.target);
         clearDragVisuals(state);
+        setMoveHint('');
         if (hasTarget) state.bar.classList.add('is-move-pending');
         submitDragDrop(state);
     };
@@ -1835,6 +1890,7 @@
         if (!state || state.inputType !== 'touch') return;
         const touch = Array.from(event.changedTouches).find((item) => item.identifier === state.touchId);
         if (!touch) return;
+        state.touchActive = false;
         state.pointerX = touch.clientX;
         state.pointerY = touch.clientY;
         if (state.longPressTimer) window.clearTimeout(state.longPressTimer);
@@ -1877,14 +1933,14 @@
         grid.addEventListener('pointerdown', handleCalendarPointerDown);
         window.addEventListener('pointermove', handleDragPointerMove, { passive: false });
         window.addEventListener('pointerup', handleDragPointerUp);
-        window.addEventListener('pointercancel', cancelActiveCalendarDrag);
+        window.addEventListener('pointercancel', cancelPendingDrag);
     }
 
     if (touchDraggingSupported) {
         grid.addEventListener('touchstart', handleCalendarTouchStart, { passive: true });
         document.addEventListener('touchmove', handleTouchDragMove, { passive: false });
         document.addEventListener('touchend', handleTouchDragEnd);
-        document.addEventListener('touchcancel', cancelActiveCalendarDrag);
+        document.addEventListener('touchcancel', cancelPendingDrag);
     }
     window.addEventListener('blur', cancelActiveCalendarDrag);
 
@@ -1965,12 +2021,7 @@
         const promise = (async () => {
             try {
                 const bookingId = String(state.booking.id);
-                const options = await fetchMoveOptions(
-                    bookingId,
-                    start,
-                    end,
-                    `${bookingId}:${rangeKey}`
-                );
+                const options = await fetchMoveOptions(bookingId, start, end, `${bookingId}:${rangeKey}`);
                 if (state.moveOptionsSequence !== sequence || state.moveOptionsRangeKey !== rangeKey) return;
 
                 state.moveOptions = options;
@@ -1979,14 +2030,20 @@
                     setMoveHint('');
                     applyMoveOptionOverlays(state);
                     updateDragTarget(state, dragHitPoint(state));
+                } else {
+                    clearCheckingHint();
                 }
             } catch (error) {
-                if (error.name === 'AbortError' || state.moveOptionsSequence !== sequence) return;
+                console.warn('[move-options]', error.name, error.status, error.code, error.message);
+                if (state.moveOptionsSequence !== sequence) return;
                 state.moveOptions = [];
                 state.moveOptionsStatus = 'error';
                 state.moveOptionsRateLimited = error.status === 429;
                 state.moveOptionsError = error;
-                if (bookingDrag !== state) return;
+                if (bookingDrag !== state) {
+                    clearCheckingHint();
+                    return;
+                }
                 if (error.code === 'open_play_fixed_time') {
                     resetMoveState(state.booking.id);
                     showToast("Open play sessions have a fixed time and can't be moved.", 'error');

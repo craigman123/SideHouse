@@ -1366,6 +1366,7 @@ body.booking-calendar-dragging {
     color: var(--confirm-hover-text);
 }
 
+<<<<<<< HEAD
 .my-bookings-page .booking-action-button-danger:active:not(:disabled) {
     border-color: transparent;
     background: var(--hover-bg);
@@ -1397,6 +1398,11 @@ body.booking-calendar-dragging {
         background: var(--hover-bg);
         color: var(--danger-text);
     }
+=======
+.my-bookings-page .booking-action-button:hover:not(:disabled),
+.my-bookings-page .booking-action-button:focus-visible:not(:disabled) {
+    border-color: var(--danger);
+>>>>>>> master
 }
 
 .my-bookings-page .booking-action-button:disabled,
@@ -1654,4 +1660,38 @@ body.booking-details-open {
         animation: none;
         background: var(--surface-2);
     }
+}
+.my-bookings-calendar .court-month-bar.is-open-play-booking {
+    background: #f2b705 !important;
+    border: 2px solid #16a34a !important;
+    color: #1a1300 !important;
+    cursor: pointer;
+    box-shadow: none;
+}
+.my-bookings-calendar .court-month-bar.is-open-play-booking .court-month-bar-copy,
+.my-bookings-calendar .court-month-bar.is-open-play-booking .court-month-bar-time {
+    color: #1a1300 !important;
+}
+.court-month-bar-joined {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 2px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #14532d;
+}
+.court-month-bar-joined svg {
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.my-bookings-calendar-legend-icon.busy-open-play-joined {
+    background: #f2b705 !important;
+    border: 2px solid #16a34a !important;
+    color: #1a1300 !important;
 }
