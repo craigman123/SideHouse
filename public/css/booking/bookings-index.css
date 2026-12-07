@@ -1366,7 +1366,6 @@ body.booking-calendar-dragging {
     color: var(--confirm-hover-text);
 }
 
-<<<<<<< HEAD
 .my-bookings-page .booking-action-button-danger:active:not(:disabled) {
     border-color: transparent;
     background: var(--hover-bg);
@@ -1398,11 +1397,6 @@ body.booking-calendar-dragging {
         background: var(--hover-bg);
         color: var(--danger-text);
     }
-=======
-.my-bookings-page .booking-action-button:hover:not(:disabled),
-.my-bookings-page .booking-action-button:focus-visible:not(:disabled) {
-    border-color: var(--danger);
->>>>>>> master
 }
 
 .my-bookings-page .booking-action-button:disabled,
