@@ -1491,7 +1491,7 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
 }
 .court-block-player-list li {
     display: grid;
-    grid-template-columns: 28px 36px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: 28px 36px minmax(0, 1fr);
     align-items: center;
     gap: var(--s2);
     min-width: 0;
