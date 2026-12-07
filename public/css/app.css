@@ -928,7 +928,7 @@ a.booking-action-button:not(.booking-action-button-primary):not(.booking-action-
 .wt-confirm-modal-cancel:active:not(:disabled),
 .wt-confirm-modal-confirm.btn-ghost-danger:active:not(:disabled) {
     color: var(--danger-text);
-    background: var(--hover-bg);
+    background: var(--hover-bg-dark);
     border-color: transparent;
 }
 

@@ -24,7 +24,7 @@ Put these in `public/css/tokens.css`, loaded by `layouts/app.blade.php` and `lay
   --brand-grad: linear-gradient(135deg, #00B274, #27A5FF);
   --info: #27A5FF;
   --danger: #F85149;        /* errors, blocked slots, destructive actions */
-  --hover-bg: #787878;
+  --hover-bg-dark #787878a1;
   --danger-text: var(--danger);
   --confirm-text: var(--brand);
   --confirm-hover-text: var(--text);

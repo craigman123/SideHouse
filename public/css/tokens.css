@@ -12,7 +12,7 @@
   --shadow-card: 0 12px 32px color-mix(in srgb, var(--bg) 50%, transparent);
   --info: #27A5FF;
   --danger: #F85149;
-  --hover-bg: #787878;
+  --hover-bg-dark: #787878a1;
   --danger-text: var(--danger);
   --confirm-text: var(--brand);
   --confirm-hover-text: var(--text);
