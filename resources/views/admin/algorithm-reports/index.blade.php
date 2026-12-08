@@ -64,7 +64,7 @@
                 <span>More</span>
             </div>
 
-            <div id="algorithmCalendarGrid" class="algorithm-calendar-grid" role="grid" aria-label="Booking activity calendar"></div>
+            <div id="algorithmCalendarGrid" class="algorithm-calendar-grid" role="grid" aria-label="Booking activity calendar" data-card-view="off"></div>
             <div id="algorithmCalendarDetails" class="algorithm-calendar-details" role="status" aria-live="polite">
                 Select a day or week to see its booking counts and booked hours.
             </div>
@@ -99,7 +99,7 @@
                     <span class="algorithm-heat-key" data-level="4" aria-hidden="true"></span>
                     <span>More</span>
                 </div>
-                <div class="algorithm-peak-scroll" tabindex="0" aria-label="Peak hours grid, scroll horizontally to view all hours">
+                <div class="algorithm-peak-scroll" tabindex="0" aria-label="Peak hours grid, scroll horizontally to view all hours" data-card-view="off">
                     <div id="algorithmPeakHoursGrid" class="algorithm-peak-grid" role="grid" aria-label="Booked hours by weekday and hour"></div>
                 </div>
             </section>

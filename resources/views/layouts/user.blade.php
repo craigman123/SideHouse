@@ -10,6 +10,7 @@
     <title>@yield('title', 'Side House')</title>
     @stack('head-scripts')
     <script src="{{ asset('js/guest/theme-toggle.js') }}"></script>
+    <script src="{{ asset('js/shared/card-view.js') . '?v=' . filemtime(public_path('js/shared/card-view.js')) }}"></script>
     <script src="{{ asset('js/user/sidebar-collapse.js') }}"></script>
     <link rel="stylesheet" href="{{ asset('css/tokens.css') }}">
     <link rel="stylesheet" href="{{ asset('css/shared/motion.css') . '?v=' . filemtime(public_path('css/shared/motion.css')) }}">
@@ -33,6 +34,7 @@
     @stack('styles')
     <link rel="stylesheet" href="{{ asset('css/shared/table-alignment.css') . '?v=' . filemtime(public_path('css/shared/table-alignment.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/shared/pagination.css') . '?v=' . filemtime(public_path('css/shared/pagination.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/shared/card-view.css') . '?v=' . filemtime(public_path('css/shared/card-view.css')) }}">
 </head>
 <body>
     @include('partials.card-icon-sprite')

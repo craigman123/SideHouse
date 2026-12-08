@@ -9,6 +9,7 @@
     <title>@yield('title', 'Side House')</title>
     <script src="{{ asset('js/shared/dashboard-shell.js') . '?v=' . filemtime(public_path('js/shared/dashboard-shell.js')) }}"></script>
     <script src="{{ asset('js/guest/theme-toggle.js') . '?v=' . filemtime(public_path('js/guest/theme-toggle.js')) }}"></script>
+    <script src="{{ asset('js/shared/card-view.js') . '?v=' . filemtime(public_path('js/shared/card-view.js')) }}"></script>
     <link rel="stylesheet" href="{{ asset('css/tokens.css') . '?v=' . filemtime(public_path('css/tokens.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/shared/motion.css') . '?v=' . filemtime(public_path('css/shared/motion.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/fonts.css') . '?v=' . filemtime(public_path('css/fonts.css')) }}">
@@ -27,6 +28,7 @@
     <link rel="stylesheet" href="{{ asset('css/shared/dashboard-shell.css') . '?v=' . filemtime(public_path('css/shared/dashboard-shell.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/shared/page-glow.css') . '?v=' . filemtime(public_path('css/shared/page-glow.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/shared/switch-access.css') . '?v=' . filemtime(public_path('css/shared/switch-access.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/shared/card-view.css') . '?v=' . filemtime(public_path('css/shared/card-view.css')) }}">
     <script src="{{ asset('js/shared/switch-access.js') . '?v=' . filemtime(public_path('js/shared/switch-access.js')) }}" defer></script>
 </head>
 <body>
