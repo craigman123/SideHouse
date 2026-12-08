@@ -298,6 +298,73 @@ class ViewAsAccessTest extends TestCase
         $this->assertMatchesRegularExpression('/name="role"\s+value="staff"\s+aria-current="true"/', $staffHtml);
     }
 
+    public function test_real_login_and_switch_to_customer_persists_across_sidebar_routes_with_multi_guard_on(): void
+    {
+        config(['auth.multi_guard' => true]);
+        $google2fa = new \PragmaRX\Google2FA\Google2FA();
+        $secret = $google2fa->generateSecretKey();
+        $admin = $this->user('admin', ['mfa_enabled' => true, 'mfa_secret' => $secret]);
+        $customer = $this->user('user');
+
+        // Also sign in a customer account first (multi-guard browser session with an existing customer lane).
+        $this->postJson('/login', [
+            'username' => $customer->username,
+            'password' => 'password',
+        ])->assertOk();
+
+        // Log in as admin through the real login + MFA flow, then switch to Customer.
+        $this->postJson('/login', [
+            'username' => $admin->username,
+            'password' => 'password',
+        ])->assertOk()->assertJsonPath('mfa_required', true);
+
+        $this->postJson('/admin/mfa/verify', [
+            'code' => $google2fa->getCurrentOtp($secret),
+        ])->assertOk()->assertJsonPath('redirect', '/dashboard');
+
+        $switchResponse = $this->followingRedirects()->post('/switch-access', ['role' => 'customer']);
+        $switchResponse->assertOk()
+            ->assertSee('data-switch-access', false)
+            ->assertSee('Viewing as Customer');
+
+        foreach (['/my-dashboard', '/whats-new', '/book', '/my-bookings', '/profile', '/notifications', '/notifications/announcements', '/my-membership', '/feedback'] as $path) {
+            $page = $this->followingRedirects()->get($path)->assertOk();
+            $page->assertSee('data-switch-access', false)
+                ->assertSee('<small>Viewing as Customer</small>', false)
+                ->assertSee('<strong>Viewing as Customer</strong>', false);
+        }
+    }
+
+    public function test_real_login_and_switch_to_customer_persists_across_sidebar_routes_with_multi_guard_off(): void
+    {
+        config(['auth.multi_guard' => false]);
+        Auth::shouldUse('web');
+        $google2fa = new \PragmaRX\Google2FA\Google2FA();
+        $secret = $google2fa->generateSecretKey();
+        $admin = $this->user('admin', ['mfa_enabled' => true, 'mfa_secret' => $secret]);
+
+        $this->postJson('/login', [
+            'username' => $admin->username,
+            'password' => 'password',
+        ])->assertOk()->assertJsonPath('mfa_required', true);
+
+        $this->postJson('/mfa/verify', [
+            'code' => $google2fa->getCurrentOtp($secret),
+        ])->assertOk();
+
+        $switchResponse = $this->followingRedirects()->post('/switch-access', ['role' => 'customer']);
+        $switchResponse->assertOk()
+            ->assertSee('data-switch-access', false)
+            ->assertSee('Viewing as Customer');
+
+        foreach (['/my-dashboard', '/whats-new', '/book', '/my-bookings', '/profile', '/notifications', '/notifications/announcements', '/my-membership', '/feedback'] as $path) {
+            $page = $this->followingRedirects()->get($path)->assertOk();
+            $page->assertSee('data-switch-access', false)
+                ->assertSee('<small>Viewing as Customer</small>', false)
+                ->assertSee('<strong>Viewing as Customer</strong>', false);
+        }
+    }
+
     private function signIn(User $user, array $extra = []): self
     {
         return $this->actingAs($user)->withSession([
