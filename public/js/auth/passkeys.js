@@ -24,6 +24,15 @@
         return headers;
     }
 
+    function toastPasskeyMessage(message, type, setStatus) {
+        if (typeof window.showToast === 'function') {
+            window.showToast(message, type);
+            setStatus('');
+        } else if (type === 'error') {
+            setStatus(message, 'error');
+        }
+    }
+
     async function supportsPasskeys() {
         return Boolean(
             window.isSecureContext
@@ -63,13 +72,15 @@
             });
             const result = await readJson(saveResponse);
             await onCreated(result);
+            toastPasskeyMessage('Passkey added.', 'success', setStatus);
         } catch (error) {
             const cancelled = error.name === 'NotAllowedError'
                 || error.name === 'AbortError'
                 || error.code === 'ERROR_CEREMONY_ABORTED';
-            setStatus(
+            toastPasskeyMessage(
                 cancelled ? 'Passkey setup was cancelled. You can try again.' : error.message,
-                'error'
+                'error',
+                setStatus
             );
         } finally {
             button.disabled = false;
@@ -132,9 +143,9 @@
                     });
                     const result = await readJson(response);
                     await loadPasskeys();
-                    setStatus(result.message || 'Passkey removed.');
+                    toastPasskeyMessage(result.message || 'Passkey removed.', 'success', setStatus);
                 } catch (error) {
-                    setStatus(error.message, 'error');
+                    toastPasskeyMessage(error.message, 'error', setStatus);
                     removeButton.disabled = false;
                 }
             });
@@ -168,14 +179,13 @@
                 if (addButton.disabled) setStatus('You can save up to five passkeys.');
             } catch (error) {
                 list.replaceChildren();
-                setStatus(error.message, 'error');
+                toastPasskeyMessage(error.message, 'error', setStatus);
             }
         }
 
         addButton.addEventListener('click', () => {
-            registerPasskey(manager, addButton, setStatus, async (result) => {
+            registerPasskey(manager, addButton, setStatus, async () => {
                 await loadPasskeys();
-                setStatus(result.message || 'Passkey added.', 'success');
             });
         });
 
@@ -189,7 +199,11 @@
             }
         }).catch(() => {
             browserSupported = false;
-            setStatus('Passkey support could not be checked. You can still remove saved passkeys.', 'error');
+            toastPasskeyMessage(
+                'Passkey support could not be checked. You can still remove saved passkeys.',
+                'error',
+                setStatus
+            );
         });
 
         loadPasskeys();
@@ -217,7 +231,7 @@
             }
         }).catch(() => {
             button.hidden = true;
-            setStatus('Passkey support could not be checked.', 'error');
+            toastPasskeyMessage('Passkey support could not be checked.', 'error', setStatus);
         });
     }
 
@@ -270,9 +284,13 @@
                     || error.name === 'AbortError'
                     || error.code === 'ERROR_CEREMONY_ABORTED';
                 if (!useAutofill || !cancelled) {
-                    setStatus(cancelled
-                        ? 'Passkey sign-in was cancelled. You can still use your password.'
-                        : error.message, 'error');
+                    toastPasskeyMessage(
+                        cancelled
+                            ? 'Passkey sign-in was cancelled. You can still use your password.'
+                            : error.message,
+                        'error',
+                        setStatus
+                    );
                 }
             } finally {
                 if (!useAutofill) {
