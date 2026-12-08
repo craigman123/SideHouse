@@ -175,5 +175,21 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer('layouts.user', $creditComposer);
         View::composer('user.*', $creditComposer);
+
+        $switchAccessComposer = function ($view) {
+            $data = $view->getData();
+            if (! array_key_exists('switchAccessState', $data)) {
+                $view->with(
+                    'switchAccessState',
+                    app(\App\Services\UserAccessService::class)->switchAccessState(auth()->user(), request())
+                );
+            }
+        };
+
+        View::composer([
+            'layouts.user',
+            'layouts.partials.dashboard-shell',
+            'partials.switch-access.*',
+        ], $switchAccessComposer);
     }
 }

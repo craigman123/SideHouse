@@ -246,6 +246,58 @@ class ViewAsAccessTest extends TestCase
             ->assertSessionMissing(GuardSessionState::key('view_as', config('auth.multi_guard') ? 'admin' : null));
     }
 
+    public function test_customer_view_as_persists_active_switcher_and_banner_across_all_customer_pages(): void
+    {
+        $admin = $this->user('admin');
+        $customerPages = [
+            '/user/dashboard',
+            '/my-dashboard',
+            '/whats-new',
+            '/book',
+            '/my-bookings',
+            '/profile',
+            '/notifications',
+            '/notifications/announcements',
+            '/my-membership',
+            '/feedback',
+            '/lumi',
+        ];
+
+        $this->signIn($admin, ['view_as' => 'customer']);
+        foreach ($customerPages as $path) {
+            $response = $this->get($path)->assertOk();
+            $html = $response->getContent();
+            $response->assertSee('data-switch-access', false)
+                ->assertSee('<small>Viewing as Customer</small>', false)
+                ->assertSee('<strong>Viewing as Customer</strong>', false)
+                ->assertSee('Return to Admin');
+            $this->assertMatchesRegularExpression('/name="role"\s+value="customer"\s+aria-current="true"/', $html, $path);
+            $this->assertDoesNotMatchRegularExpression('/name="role"\s+value="admin"\s+aria-current="true"/', $html, $path);
+        }
+
+        $customer = $this->user('user');
+        $this->signIn($customer);
+        foreach ($customerPages as $path) {
+            $this->get($path)->assertOk()
+                ->assertDontSee('data-switch-access')
+                ->assertDontSee('view-as-banner');
+        }
+
+        $this->signIn($admin, ['view_as' => 'owner']);
+        $ownerHtml = $this->get('/owner/dashboard')->assertOk()
+            ->assertSee('<small>Viewing as Owner</small>', false)
+            ->assertSee('<strong>Viewing as Owner</strong>', false)
+            ->getContent();
+        $this->assertMatchesRegularExpression('/name="role"\s+value="owner"\s+aria-current="true"/', $ownerHtml);
+
+        $this->signIn($admin, ['view_as' => 'staff']);
+        $staffHtml = $this->get('/staff/dashboard')->assertOk()
+            ->assertSee('<small>Viewing as Staff</small>', false)
+            ->assertSee('<strong>Viewing as Staff</strong>', false)
+            ->getContent();
+        $this->assertMatchesRegularExpression('/name="role"\s+value="staff"\s+aria-current="true"/', $staffHtml);
+    }
+
     private function signIn(User $user, array $extra = []): self
     {
         return $this->actingAs($user)->withSession([

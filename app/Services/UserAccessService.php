@@ -85,6 +85,26 @@ class UserAccessService
         return $this->realRole($user) === 'admin';
     }
 
+    public function switchAccessState(?User $actor = null, ?Request $request = null): array
+    {
+        $request ??= request();
+        $actor ??= $request->user();
+        $canSwitch = $actor !== null && $this->isRealAdmin($actor, $request);
+        $realRole = $actor !== null ? $this->realRole($actor) : 'guest';
+        $effectiveRole = $actor !== null ? $this->effectiveRole($actor, $request) : 'user';
+        $selectedRole = $effectiveRole === 'user' ? 'customer' : $effectiveRole;
+        $label = $effectiveRole === 'user' ? 'Customer' : ucfirst($effectiveRole);
+
+        return [
+            'can_switch' => $canSwitch,
+            'real_role' => $realRole,
+            'effective_role' => $effectiveRole,
+            'selected_role' => $selectedRole,
+            'label' => $label,
+            'show_banner' => $canSwitch && $effectiveRole !== 'admin',
+        ];
+    }
+
     public function canManage(User $actor, ?User $target, string $action, ?string $role = null): bool
     {
         $actor = $this->effectiveUser($actor);
