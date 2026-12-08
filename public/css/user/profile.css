@@ -265,7 +265,7 @@ html[data-theme="light"] .user-profile-page .wt-confirm-actions .wt-confirm-acce
     .user-profile-page .logout-form .btn { width: 100%; }
     .user-profile-page .danger-zone-row { align-items: stretch; flex-direction: column; }
     .user-profile-page .danger-zone-row .btn { width: 100%; }
-    .user-profile-page .profile-actions { flex-direction: column-reverse; }
+    .user-profile-page .profile-actions { flex-direction: column-reverse; display: block;}
     .user-profile-page .profile-actions .btn { width: 100%; }
     .user-profile-page .wt-confirm-actions { flex-direction: column; }
     .user-profile-page .wt-confirm-actions .btn { width: 100%; }
