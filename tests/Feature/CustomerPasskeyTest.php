@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\Passkey;
 use App\Services\Passkeys\PasskeyAssertionVerifier;
 use App\Support\GuardSessionState;
+use App\Support\PasskeyAllowedOrigins;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Auth;
@@ -125,6 +126,19 @@ class CustomerPasskeyTest extends TestCase
         ], ['Origin' => 'https://sidehouse.onrender.com'])
             ->assertUnprocessable()
             ->assertJsonPath('message', 'Unable to add this passkey. Please try again.');
+    }
+
+    public function test_production_passkey_origins_use_app_url_and_exclude_localhost(): void
+    {
+        $origins = PasskeyAllowedOrigins::fromAppUrl(
+            'https://sidehouse.onrender.com/',
+            'production',
+        );
+
+        $this->assertSame(['https://sidehouse.onrender.com'], $origins);
+        $this->assertContains('https://sidehouse.onrender.com', $origins);
+        $this->assertNotContains('http://localhost', $origins);
+        $this->assertNotContains('http://localhost:8000', $origins);
     }
 
     public function test_customer_can_list_and_remove_only_their_own_passkeys(): void

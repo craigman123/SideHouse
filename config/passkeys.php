@@ -3,6 +3,7 @@
 use App\Actions\Passkeys\ConfigurePasskeyCeremonyStepManagerFactoryAction;
 use App\Actions\Passkeys\GenerateCustomerPasskeyAuthenticationOptionsAction;
 use App\Models\User;
+use App\Support\PasskeyAllowedOrigins;
 use Spatie\LaravelPasskeys\Actions\FindPasskeyToAuthenticateAction;
 use Spatie\LaravelPasskeys\Actions\GeneratePasskeyAuthenticationOptionsAction;
 use Spatie\LaravelPasskeys\Actions\GeneratePasskeyRegisterOptionsAction;
@@ -23,10 +24,10 @@ return [
         'id' => env('PASSKEY_RP_ID', parse_url((string) config('app.url'), PHP_URL_HOST)),
         'icon' => null,
     ],
-    'allowed_origins' => array_values(array_filter(array_map(
-        'trim',
-        explode(',', (string) env('PASSKEY_ALLOWED_ORIGINS', 'http://localhost,http://localhost:8000'))
-    ))),
+    'allowed_origins' => PasskeyAllowedOrigins::fromAppUrl(
+        (string) env('APP_URL', 'http://localhost'),
+        (string) env('APP_ENV', 'production'),
+    ),
     'models' => [
         'passkey' => Passkey::class,
         'authenticatable' => env('AUTH_MODEL', User::class),
