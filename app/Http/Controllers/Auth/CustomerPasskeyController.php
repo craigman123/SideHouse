@@ -20,8 +20,11 @@ use Illuminate\Support\Facades\Log;
 use Spatie\LaravelPasskeys\Actions\GeneratePasskeyRegisterOptionsAction;
 use Spatie\LaravelPasskeys\Actions\StorePasskeyAction;
 use Spatie\LaravelPasskeys\Support\Config;
+use Spatie\LaravelPasskeys\Support\Serializer;
 use Spatie\LaravelPasskeys\Models\Passkey as SpatiePasskey;
 use Throwable;
+use Webauthn\AuthenticatorAttestationResponse;
+use Webauthn\PublicKeyCredential;
 
 class CustomerPasskeyController extends Controller
 {
@@ -126,14 +129,35 @@ class CustomerPasskeyController extends Controller
         $user = $this->customer($request);
 
         if ($user->passkeys()->count() >= self::MAX_PASSKEYS) {
+            Log::warning('Passkey registration options denied.', [
+                'reason' => 'Maximum passkey count reached.',
+                'rp_id_used' => config('passkeys.relying_party.id'),
+                'expected_origins' => config('passkeys.allowed_origins', []),
+                'received_origin' => $request->headers->get('Origin'),
+            ]);
+
             return response()->json(['message' => 'You can save up to five passkeys.'], 422);
         }
 
-        $action = Config::getAction(
-            'generate_passkey_register_options',
-            GeneratePasskeyRegisterOptionsAction::class,
-        );
-        $optionsJson = $action->execute($user);
+        $rpId = config('passkeys.relying_party.id');
+        try {
+            $action = Config::getAction(
+                'generate_passkey_register_options',
+                GeneratePasskeyRegisterOptionsAction::class,
+            );
+            $optionsJson = $action->execute($user);
+        } catch (Throwable $exception) {
+            $reason = $exception->getPrevious() ?? $exception;
+            Log::warning('Passkey registration options generation failed.', [
+                'exception_type' => $reason::class,
+                'exception_message' => $reason->getMessage(),
+                'rp_id_used' => $rpId,
+                'expected_origins' => config('passkeys.allowed_origins', []),
+                'received_origin' => $request->headers->get('Origin'),
+            ]);
+
+            throw $exception;
+        }
 
         $request->session()->put([
             'passkey-registration-options' => $optionsJson,
@@ -153,6 +177,20 @@ class CustomerPasskeyController extends Controller
         $optionsJson = $request->session()->pull('passkey-registration-options');
         $createdAt = $request->session()->pull('passkey-registration-options-created-at');
         if (! $this->validCeremony($optionsJson, $createdAt) || ! $this->consumeChallenge($optionsJson)) {
+            Log::warning('Passkey registration ceremony rejected.', [
+                'reason' => 'Registration options missing, expired, or already used.',
+                'options_found_in_session' => is_string($optionsJson),
+                'options_age_seconds' => is_numeric($createdAt)
+                    ? now()->timestamp - (int) $createdAt
+                    : null,
+                'user_verification' => $this->userVerificationFlag(
+                    $validated['start_registration_response'],
+                ),
+                'expected_rp_id' => config('passkeys.relying_party.id'),
+                'expected_origins' => config('passkeys.allowed_origins', []),
+                'received_origin' => $request->headers->get('Origin'),
+            ]);
+
             return response()->json(['message' => 'Passkey setup expired. Start again.'], 422);
         }
 
@@ -177,9 +215,19 @@ class CustomerPasskeyController extends Controller
             });
         } catch (Throwable $exception) {
             $reason = $exception->getPrevious() ?? $exception;
-            Log::notice('Passkey registration failed.', [
+            Log::warning('Passkey registration failed.', [
                 'exception_type' => $reason::class,
                 'exception_message' => $reason->getMessage(),
+                'options_found_in_session' => is_string($optionsJson),
+                'options_age_seconds' => is_numeric($createdAt)
+                    ? now()->timestamp - (int) $createdAt
+                    : null,
+                'user_verification' => $this->userVerificationFlag(
+                    $validated['start_registration_response'],
+                ),
+                'expected_rp_id' => config('passkeys.relying_party.id'),
+                'expected_origins' => config('passkeys.allowed_origins', []),
+                'received_origin' => $request->headers->get('Origin'),
             ]);
 
             return response()->json(['message' => 'Unable to add this passkey. Please try again.'], 422);
@@ -300,6 +348,24 @@ class CustomerPasskeyController extends Controller
             true,
             now()->addSeconds(self::CEREMONY_TTL_SECONDS),
         );
+    }
+
+    private function userVerificationFlag(string $credentialJson): ?bool
+    {
+        try {
+            $credential = Serializer::make()->fromJson($credentialJson, PublicKeyCredential::class);
+        } catch (Throwable) {
+            return null;
+        }
+
+        if (
+            ! $credential instanceof PublicKeyCredential
+            || ! $credential->response instanceof AuthenticatorAttestationResponse
+        ) {
+            return null;
+        }
+
+        return $credential->response->attestationObject->authData->isUserVerified();
     }
 
     private function loginFailure(): JsonResponse

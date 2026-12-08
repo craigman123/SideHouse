@@ -12,7 +12,9 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Spatie\LaravelPasskeys\Actions\StorePasskeyAction;
 use Spatie\LaravelPasskeys\Models\Concerns\HasPasskeys;
 use Spatie\LaravelPasskeys\Support\Config;
@@ -85,6 +87,44 @@ class CustomerPasskeyTest extends TestCase
             ->postJson('/profile/passkeys', ['start_registration_response' => '{}'])
             ->assertCreated()
             ->assertJsonPath('passkey.name', 'Passkey 1');
+    }
+
+    public function test_registration_failure_logs_diagnostics_without_credential_data(): void
+    {
+        config(['passkeys.actions.store_passkey' => FailingCustomerPasskeyStoreAction::class]);
+        $customer = User::factory()->create(['role' => 'user']);
+        $this->actingAs($customer, 'web');
+        $this->postJson('/profile/passkeys/options')->assertOk();
+
+        Log::shouldReceive('warning')
+            ->once()
+            ->withArgs(function (string $message, array $context): bool {
+                return $message === 'Passkey registration failed.'
+                    && $context['exception_type'] === RuntimeException::class
+                    && $context['exception_message'] === 'Simulated attestation failure.'
+                    && $context['options_found_in_session'] === true
+                    && is_int($context['options_age_seconds'])
+                    && $context['user_verification'] === null
+                    && $context['expected_rp_id'] === config('passkeys.relying_party.id')
+                    && $context['expected_origins'] === config('passkeys.allowed_origins', [])
+                    && $context['received_origin'] === 'https://sidehouse.onrender.com'
+                    && array_keys($context) === [
+                        'exception_type',
+                        'exception_message',
+                        'options_found_in_session',
+                        'options_age_seconds',
+                        'user_verification',
+                        'expected_rp_id',
+                        'expected_origins',
+                        'received_origin',
+                    ];
+            });
+
+        $this->postJson('/profile/passkeys', [
+            'start_registration_response' => '{}',
+        ], ['Origin' => 'https://sidehouse.onrender.com'])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Unable to add this passkey. Please try again.');
     }
 
     public function test_customer_can_list_and_remove_only_their_own_passkeys(): void
@@ -316,5 +356,18 @@ class FakeCustomerPasskeyStoreAction extends StorePasskeyAction
         ]);
 
         return Passkey::query()->findOrFail($id);
+    }
+}
+
+class FailingCustomerPasskeyStoreAction extends StorePasskeyAction
+{
+    public function execute(
+        HasPasskeys $authenticatable,
+        string $passkeyJson,
+        string $passkeyOptionsJson,
+        string $hostName,
+        array $additionalProperties = [],
+    ): Passkey {
+        throw new RuntimeException('Simulated attestation failure.');
     }
 }
