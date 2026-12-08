@@ -8,6 +8,7 @@ use App\Models\BusinessSetting;
 use App\Models\CardPurchase;
 use App\Models\Court;
 use App\Models\CourtBlock;
+use App\Models\ActivityLog;
 use App\Models\MembershipPlan;
 use App\Models\OpenPlayResult;
 use App\Models\OpenPlayResultPlayer;
@@ -212,6 +213,55 @@ class AlgorithmReportsTest extends TestCase
         self::assertArrayNotHasKey('phone_number', $playerRow);
         self::assertTrue($data['players']['capped']);
         self::assertSame(100000, $data['players']['row_limit']);
+    }
+
+    public function test_csv_export_neutralizes_formulas_excludes_contact_and_logs_actor_and_period(): void
+    {
+        $admin = $this->user('admin');
+        $court = $this->court('Court A');
+        $formulaNames = [
+            '=HYPERLINK("https://example.test")',
+            '+SUM(1,1)',
+            '-1+2',
+            '@SUM(1,1)',
+        ];
+        $privateContacts = [];
+
+        foreach ($formulaNames as $index => $name) {
+            $player = $this->user('user');
+            $player->update([
+                'name' => $name,
+                'phone_number' => '63900000'.str_pad((string) $index, 2, '0', STR_PAD_LEFT),
+            ]);
+            $privateContacts[] = [$player->email, $player->phone_number];
+            $this->booking($player, $court, '2026-12-08', 'paid');
+        }
+
+        $response = $this->signIn($admin)->get(route('admin.algorithm-reports.data', [
+            'range' => 'this_month',
+            'month' => '2026-12',
+            'players_range' => 'all',
+            'format' => 'csv',
+        ]))->assertOk();
+        $csv = $response->streamedContent();
+
+        self::assertStringContainsString("'=HYPERLINK", $csv);
+        self::assertStringContainsString("'+SUM", $csv);
+        self::assertStringContainsString("'-1+2", $csv);
+        self::assertStringContainsString("'@SUM", $csv);
+        foreach ($privateContacts as [$email, $phone]) {
+            self::assertStringNotContainsString($email, $csv);
+            self::assertStringNotContainsString($phone, $csv);
+        }
+
+        $log = ActivityLog::query()
+            ->where('action', 'algorithm_reports.csv_exported')
+            ->latest('id')
+            ->firstOrFail();
+        self::assertSame($admin->user_id, $log->user_id);
+        self::assertNotNull($log->created_at);
+        self::assertSame('full_report', $log->properties['section']);
+        self::assertSame('2026-12-01 to 2026-12-08', $log->properties['date_range']);
     }
 
     public function test_occupancy_subtracts_closed_dates_weekly_closures_specific_closing_and_blocks(): void

@@ -13,8 +13,34 @@ document.addEventListener('DOMContentLoaded', () => {
     const busiestWeekday = document.getElementById('algorithmBusiestWeekday');
     const weekdayGrid = document.getElementById('algorithmWeekdayGrid');
     const peakHoursGrid = document.getElementById('algorithmPeakHoursGrid');
+    const summaryPeriod = document.getElementById('algorithmSummaryPeriod');
+    const summaryGrid = document.getElementById('algorithmSummaryGrid');
+    const playersRange = document.getElementById('algorithmPlayersRange');
+    const playersLimit = document.getElementById('algorithmPlayersLimit');
+    const playersTable = document.getElementById('algorithmPlayersTable');
+    const occupancyValue = document.getElementById('algorithmOccupancyValue');
+    const occupancyComparison = document.getElementById('algorithmOccupancyComparison');
+    const revenueTable = document.getElementById('algorithmRevenueTable');
+    const pendingCount = document.getElementById('algorithmPendingCount');
+    const cancellationsTable = document.getElementById('algorithmCancellationsTable');
+    const exportButton = document.getElementById('algorithmExportCsv');
+    const exportStatus = document.getElementById('algorithmExportStatus');
+    const exportUrl = page.dataset.algorithmReportsExportUrl;
     const weekdayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const displayWeekdays = [1, 2, 3, 4, 5, 6, 0];
+    const summaryMetrics = [
+        { key: 'paid_bookings', label: 'Paid bookings', kind: 'number' },
+        { key: 'booked_hours', label: 'Booked hours', kind: 'hours' },
+        { key: 'occupancy_percent', label: 'Overall occupancy', kind: 'percent' },
+        { key: 'pending_bookings', label: 'Pending bookings', kind: 'number' },
+        { key: 'cancelled_bookings', label: 'Cancelled bookings', kind: 'number' },
+        { key: 'booking_cash_collected', label: 'Booking cash collected', kind: 'currency' },
+        { key: 'membership_card_sales', label: 'Membership card sales', kind: 'currency' },
+        { key: 'total_cash_collected', label: 'Total cash collected', kind: 'currency' },
+        { key: 'average_booking_cash', label: 'Average booking cash', kind: 'currency' },
+        { key: 'membership_cash_share_percent', label: 'Membership share of cash', kind: 'percent' },
+        { key: 'credits_used_on_bookings', label: 'Credits used (separate from cash)', kind: 'currency' },
+    ];
     let displayedMonth = currentManilaMonth();
     let selectedRange = rangeSelect.value;
     let currentCalendarDays = [];
@@ -43,6 +69,133 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function formatHours(value) {
         return `${formatNumber(value)} hours`;
+    }
+
+    function formatCurrency(value) {
+        return new Intl.NumberFormat('en-PH', {
+            style: 'currency',
+            currency: 'PHP',
+            maximumFractionDigits: 2,
+        }).format(Number(value || 0));
+    }
+
+    function formatPercent(value) {
+        return `${formatNumber(value)}%`;
+    }
+
+    function formatMetric(value, kind) {
+        if (kind === 'currency') return formatCurrency(value);
+        if (kind === 'hours') return formatHours(value);
+        if (kind === 'percent') return formatPercent(value);
+        return formatNumber(value);
+    }
+
+    function formatDifference(current, previous, kind) {
+        const difference = Number(current || 0) - Number(previous || 0);
+        if (Math.abs(difference) < 0.005) return 'No change from previous period';
+        const sign = difference > 0 ? '+' : '-';
+        const amount = Math.abs(difference);
+        if (kind === 'currency') return `Compared with previous: ${sign}${formatCurrency(amount)}`;
+        if (kind === 'percent') return `Compared with previous: ${sign}${formatNumber(amount)} percentage points`;
+        if (kind === 'hours') return `Compared with previous: ${sign}${formatHours(amount)}`;
+        return `Compared with previous: ${sign}${formatNumber(amount)}`;
+    }
+
+    function appendTableRow(tableBody, values) {
+        const row = makeElement('tr');
+        values.forEach((value) => row.appendChild(makeElement('td', '', String(value ?? ''))));
+        tableBody.appendChild(row);
+    }
+
+    function renderSummary(summary, period) {
+        summaryGrid.replaceChildren();
+        summaryPeriod.textContent = `Current: ${period.range}. Previous: ${period.previous_from} to ${period.previous_to}.`;
+        summaryMetrics.forEach((metric) => {
+            const card = makeElement('article', 'algorithm-summary-card');
+            card.append(
+                makeElement('span', 'algorithm-summary-label', metric.label),
+                makeElement('strong', 'algorithm-summary-value', formatMetric(summary.current[metric.key], metric.kind)),
+                makeElement('span', 'algorithm-comparison', formatDifference(
+                    summary.current[metric.key],
+                    summary.previous[metric.key],
+                    metric.kind
+                ))
+            );
+            summaryGrid.appendChild(card);
+        });
+    }
+
+    function renderPlayers(report) {
+        playersTable.replaceChildren();
+        playersLimit.hidden = true;
+        if (report.capped) {
+            playersLimit.textContent = `All-time aggregation is limited to ${formatNumber(report.row_limit)} source rows.`;
+            playersLimit.hidden = false;
+        }
+
+        (report.items || []).forEach((player) => {
+            const row = makeElement('tr');
+            const nameCell = makeElement('td');
+            nameCell.append(
+                makeElement('span', 'algorithm-player-name', String(player.display_name || '')),
+                makeElement('span', 'algorithm-player-username', String(player.username ? `@${player.username}` : ''))
+            );
+            row.append(
+                nameCell,
+                makeElement('td', '', formatNumber(player.paid_bookings)),
+                makeElement('td', '', formatNumber(player.booked_hours)),
+                makeElement('td', '', formatNumber(player.open_play_sessions))
+            );
+            playersTable.appendChild(row);
+        });
+
+        if (playersTable.childElementCount === 0) {
+            appendTableRow(playersTable, ['No player activity in this period.', '', '', '']);
+        }
+    }
+
+    function renderOccupancy(summary) {
+        occupancyValue.textContent = `${formatPercent(summary.current.occupancy_percent)} (${formatHours(summary.current.booked_hours)} / ${formatHours(summary.current.available_hours)})`;
+        occupancyComparison.textContent = formatDifference(
+            summary.current.occupancy_percent,
+            summary.previous.occupancy_percent,
+            'percent'
+        );
+    }
+
+    function renderRevenue(summary) {
+        revenueTable.replaceChildren();
+        [
+            ['Booking cash collected', 'booking_cash_collected', 'currency'],
+            ['Membership card sales', 'membership_card_sales', 'currency'],
+            ['Total cash collected', 'total_cash_collected', 'currency'],
+            ['Average booking cash', 'average_booking_cash', 'currency'],
+            ['Share from memberships', 'membership_cash_share_percent', 'percent'],
+            ['Credits used on bookings (informational, not cash)', 'credits_used_on_bookings', 'currency'],
+        ].forEach(([label, key, kind]) => {
+            appendTableRow(revenueTable, [
+                label,
+                formatMetric(summary.current[key], kind),
+                formatMetric(summary.previous[key], kind),
+            ]);
+        });
+    }
+
+    function renderCancellations(report) {
+        pendingCount.textContent = `Current pending bookings: ${formatNumber(report.current_pending_count)}`;
+        cancellationsTable.replaceChildren();
+        (report.by_weekday || []).forEach((day) => {
+            appendTableRow(cancellationsTable, [
+                weekdayNames[Number(day.weekday)],
+                formatNumber(day.bookings),
+                formatNumber(day.cancelled),
+                formatPercent(Number(day.rate) * 100),
+            ]);
+        });
+
+        if (cancellationsTable.childElementCount === 0) {
+            appendTableRow(cancellationsTable, ['No bookings in this period.', '', '', '']);
+        }
     }
 
     function parseCalendarDate(dateString) {
@@ -302,7 +455,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const url = new URL(reportUrl, window.location.href);
         url.searchParams.set('range', selectedRange);
         url.searchParams.set('month', displayedMonth);
-        url.searchParams.set('players_range', '30d');
+        url.searchParams.set('players_range', playersRange.value);
         page.setAttribute('aria-busy', 'true');
         loadingMessage.hidden = false;
         errorMessage.hidden = true;
@@ -318,6 +471,11 @@ document.addEventListener('DOMContentLoaded', () => {
             renderCalendar(data.calendar);
             renderWeekdayAverages(data.weekday_average);
             renderPeakHours(data.peak_hours);
+            renderSummary(data.summary, data.period);
+            renderPlayers(data.players);
+            renderOccupancy(data.summary);
+            renderRevenue(data.summary);
+            renderCancellations(data.cancellations);
             calendarDetails.textContent = 'Select a day or week to see its booking counts and booked hours.';
         } catch (error) {
             if (currentRequest !== requestId) return;
@@ -352,6 +510,39 @@ document.addEventListener('DOMContentLoaded', () => {
     rangeSelect.addEventListener('change', () => {
         selectedRange = rangeSelect.value;
         loadReport();
+    });
+    playersRange.addEventListener('change', loadReport);
+    exportButton.addEventListener('click', async () => {
+        exportButton.disabled = true;
+        exportStatus.hidden = true;
+        const url = new URL(exportUrl, window.location.href);
+        url.searchParams.set('range', selectedRange);
+        url.searchParams.set('month', displayedMonth);
+        url.searchParams.set('players_range', playersRange.value);
+        url.searchParams.set('format', 'csv');
+
+        try {
+            const response = await fetch(url.toString(), {
+                headers: { Accept: 'text/csv' },
+            });
+            if (!response.ok) throw new Error('CSV export request failed.');
+            const downloadUrl = URL.createObjectURL(await response.blob());
+            const link = makeElement('a');
+            link.href = downloadUrl;
+            link.download = 'algorithm-reports.csv';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+            exportStatus.textContent = 'CSV report downloaded. The export was recorded in the activity log.';
+            exportStatus.hidden = false;
+        } catch (error) {
+            console.error(error);
+            exportStatus.textContent = 'CSV export could not be completed. Please try again.';
+            exportStatus.hidden = false;
+        } finally {
+            exportButton.disabled = false;
+        }
     });
 
     loadReport();

@@ -409,11 +409,174 @@ html.admin-layout-shell .algorithm-heat-cell[data-state="unavailable"] {
     color: var(--text-muted);
 }
 
+html.admin-layout-shell .algorithm-report-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: flex-end;
+    gap: var(--s3);
+}
+
+html.admin-layout-shell .algorithm-report-button {
+    min-height: 48px;
+    padding: var(--s2) var(--s4);
+    border: 1px solid var(--brand);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    font-weight: var(--font-weight-button);
+    cursor: pointer;
+}
+
+html.admin-layout-shell .algorithm-report-button:disabled {
+    cursor: wait;
+    opacity: 0.7;
+}
+
+html.admin-layout-shell .algorithm-report-button:focus-visible,
+html.admin-layout-shell .algorithm-reports-period select:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    html.admin-layout-shell .algorithm-report-button:hover:not(:disabled) {
+        background: var(--surface);
+        color: var(--brand);
+    }
+}
+
+html.admin-layout-shell .algorithm-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    gap: var(--s3);
+}
+
+html.admin-layout-shell .algorithm-summary-card {
+    display: grid;
+    align-content: start;
+    gap: var(--s2);
+    min-width: 0;
+    padding: var(--s4);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+}
+
+html.admin-layout-shell .algorithm-summary-label,
+html.admin-layout-shell .algorithm-comparison {
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-body);
+}
+
+html.admin-layout-shell .algorithm-summary-value {
+    color: var(--text);
+    font-size: var(--font-size-h3);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+html.admin-layout-shell .algorithm-comparison {
+    margin: 0;
+}
+
+html.admin-layout-shell .algorithm-occupancy-value {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--font-size-h2);
+    font-weight: var(--font-weight-h2);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+html.admin-layout-shell .algorithm-pending-count {
+    margin: 0;
+    padding: var(--s3) var(--s4);
+    border-left: var(--s1) solid var(--brand);
+    border-radius: var(--r-sm);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-button);
+}
+
+html.admin-layout-shell .algorithm-table-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    scrollbar-color: var(--text-muted) var(--surface-2);
+}
+
+html.admin-layout-shell .algorithm-table-scroll:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
+
+html.admin-layout-shell .algorithm-report-table {
+    width: 100%;
+    min-width: 430px;
+    border-collapse: collapse;
+    color: var(--text);
+    font-size: var(--font-size-small);
+    text-align: left;
+}
+
+html.admin-layout-shell .algorithm-report-table caption {
+    padding: var(--s3) var(--s4);
+    color: var(--text-muted);
+    text-align: left;
+}
+
+html.admin-layout-shell .algorithm-report-table th,
+html.admin-layout-shell .algorithm-report-table td {
+    padding: var(--s3) var(--s4);
+    border-top: 1px solid var(--border);
+    vertical-align: top;
+}
+
+html.admin-layout-shell .algorithm-report-table th {
+    background: var(--surface-2);
+    color: var(--text);
+    font-weight: var(--font-weight-button);
+}
+
+html.admin-layout-shell .algorithm-report-table td {
+    font-variant-numeric: tabular-nums;
+}
+
+html.admin-layout-shell .algorithm-player-name,
+html.admin-layout-shell .algorithm-player-username {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+html.admin-layout-shell .algorithm-player-name {
+    color: var(--text);
+    font-weight: var(--font-weight-button);
+}
+
+html.admin-layout-shell .algorithm-player-username {
+    margin-top: var(--s1);
+    color: var(--text-muted);
+}
+
 @media (max-width: 767px) {
     html.admin-layout-shell .algorithm-reports-header,
     html.admin-layout-shell .algorithm-report-panel-header {
         flex-direction: column;
         align-items: stretch;
+    }
+
+    html.admin-layout-shell .algorithm-report-actions {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    html.admin-layout-shell .algorithm-report-button {
+        width: 100%;
     }
 
     html.admin-layout-shell .algorithm-reports-period select {

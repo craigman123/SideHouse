@@ -8,24 +8,38 @@
 @endpush
 
 @section('content')
-    <section id="algorithmReportsPage" class="algorithm-reports-page" data-algorithm-reports-url="{{ $dataUrl }}" aria-busy="false">
+    <section id="algorithmReportsPage" class="algorithm-reports-page" data-algorithm-reports-url="{{ $dataUrl }}" data-algorithm-reports-export-url="{{ $exportUrl }}" aria-busy="false">
         <header class="algorithm-reports-header">
             <div>
                 <h2>Booking <span>patterns</span></h2>
-                <p>Explore read-only booking trends. Paid bookings use their booking date; booked hours and occupancy use each active slot's own local date and time.</p>
+                <p>Explore read-only booking trends. Paid booking counts use bookings.date; booked hours, peak hours and occupancy use active booking_slots and each slot's own Asia/Manila date and time.</p>
             </div>
-            <label class="algorithm-reports-period">
-                <span>Reporting period</span>
-                <select id="algorithmReportsRange" aria-label="Reporting period">
-                    <option value="this_month">This month</option>
-                    <option value="last_month">Last month</option>
-                    <option value="last_3_months">Last 3 months</option>
-                </select>
-            </label>
+            <div class="algorithm-report-actions">
+                <label class="algorithm-reports-period">
+                    <span>Reporting period</span>
+                    <select id="algorithmReportsRange" aria-label="Reporting period">
+                        <option value="this_month">This month</option>
+                        <option value="last_month">Last month</option>
+                        <option value="last_3_months">Last 3 months</option>
+                    </select>
+                </label>
+                <button id="algorithmExportCsv" class="algorithm-report-button" type="button">Export CSV</button>
+            </div>
         </header>
 
         <p id="algorithmReportsLoading" class="algorithm-reports-message" role="status" hidden>Loading report data...</p>
         <p id="algorithmReportsError" class="algorithm-reports-error" role="alert" hidden>Report data could not be loaded. Please try again.</p>
+        <p id="algorithmExportStatus" class="algorithm-reports-message" role="status" aria-live="polite" hidden></p>
+
+        <section class="algorithm-report-panel" aria-labelledby="algorithmSummaryTitle">
+            <header class="algorithm-report-panel-header">
+                <div>
+                    <h3 id="algorithmSummaryTitle">Period summary</h3>
+                    <p id="algorithmSummaryPeriod">Current and previous reporting periods.</p>
+                </div>
+            </header>
+            <div id="algorithmSummaryGrid" class="algorithm-summary-grid"></div>
+        </section>
 
         <section class="algorithm-report-panel" aria-labelledby="algorithmCalendarTitle">
             <header class="algorithm-report-panel-header">
@@ -89,6 +103,86 @@
                     <div id="algorithmPeakHoursGrid" class="algorithm-peak-grid" role="grid" aria-label="Booked hours by weekday and hour"></div>
                 </div>
             </section>
+        </div>
+
+        <div class="algorithm-report-secondary-grid">
+        <section class="algorithm-report-panel" aria-labelledby="algorithmPlayersTitle">
+            <header class="algorithm-report-panel-header">
+                <div>
+                    <h3 id="algorithmPlayersTitle">Most active players</h3>
+                    <p>Top 10 customer accounts by paid bookings and booked hours. Finalized open play sessions are separate; no contact details are shown.</p>
+                </div>
+                <label class="algorithm-reports-period">
+                    <span>Player period</span>
+                    <select id="algorithmPlayersRange" aria-label="Player reporting period">
+                        <option value="7d">7 days</option>
+                        <option value="30d" selected>30 days</option>
+                        <option value="3m">3 months</option>
+                        <option value="all">All time</option>
+                    </select>
+                </label>
+            </header>
+            <p id="algorithmPlayersLimit" class="algorithm-reports-message" role="status" hidden></p>
+            <div class="algorithm-table-scroll" tabindex="0" aria-label="Most active players table, scroll horizontally if needed">
+                <table class="algorithm-report-table">
+                    <caption>Top players in the selected player period</caption>
+                    <thead>
+                        <tr><th scope="col">Player</th><th scope="col">Paid bookings</th><th scope="col">Booked hours</th><th scope="col">Open play sessions</th></tr>
+                    </thead>
+                    <tbody id="algorithmPlayersTable"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="algorithm-report-panel" aria-labelledby="algorithmOccupancyTitle">
+            <header class="algorithm-report-panel-header">
+                <div>
+                    <h3 id="algorithmOccupancyTitle">Overall occupancy</h3>
+                    <p>Booked hours divided by available hours for active courts. No per-court ranking.</p>
+                </div>
+            </header>
+            <p id="algorithmOccupancyValue" class="algorithm-occupancy-value"></p>
+            <p id="algorithmOccupancyComparison" class="algorithm-comparison"></p>
+        </section>
+        </div>
+
+        <div class="algorithm-report-secondary-grid">
+        <section class="algorithm-report-panel" aria-labelledby="algorithmRevenueTitle">
+            <header class="algorithm-report-panel-header">
+                <div>
+                    <h3 id="algorithmRevenueTitle">Revenue summary</h3>
+                    <p>Cash collected and credits used are shown separately. Credits are informational and are never added to cash.</p>
+                </div>
+            </header>
+            <div class="algorithm-table-scroll" tabindex="0" aria-label="Revenue summary table, scroll horizontally if needed">
+                <table class="algorithm-report-table">
+                    <caption>Revenue for the selected period and comparison with the previous period</caption>
+                    <thead>
+                        <tr><th scope="col">Measure</th><th scope="col">Current</th><th scope="col">Previous</th></tr>
+                    </thead>
+                    <tbody id="algorithmRevenueTable"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="algorithm-report-panel" aria-labelledby="algorithmCancellationsTitle">
+            <header class="algorithm-report-panel-header">
+                <div>
+                    <h3 id="algorithmCancellationsTitle">Cancellations</h3>
+                    <p id="algorithmCancelledLabel">Cancelled (includes expired unpaid holds). Rates use all bookings on each weekday.</p>
+                </div>
+            </header>
+            <p id="algorithmPendingCount" class="algorithm-pending-count"></p>
+            <div class="algorithm-table-scroll" tabindex="0" aria-label="Cancellations by weekday table, scroll horizontally if needed">
+                <table class="algorithm-report-table">
+                    <caption>Cancelled bookings and cancellation rate by weekday</caption>
+                    <thead>
+                        <tr><th scope="col">Weekday</th><th scope="col">Bookings</th><th scope="col">Cancelled</th><th scope="col">Rate</th></tr>
+                    </thead>
+                    <tbody id="algorithmCancellationsTable"></tbody>
+                </table>
+            </div>
+        </section>
         </div>
     </section>
 @endsection
