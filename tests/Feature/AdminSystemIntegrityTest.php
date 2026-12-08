@@ -136,11 +136,12 @@ class AdminSystemIntegrityTest extends TestCase
         ]);
 
         $response = $this->signIn($this->user('admin'))->get('/dashboard?refresh=1')->assertOk();
+        $plainText = preg_replace('/\s+/', ' ', strip_tags($response->getContent())) ?? '';
         $response->assertSee('Privileged accounts without enabled MFA or requiring re-enrollment.')
-            ->assertSee('Admin 2')
-            ->assertSee('Staff 1')
             ->assertSee('Temporary MFA disable')
             ->assertDontSee('hidden-admin@example.test');
+        $this->assertStringContainsString('Admin 2', $plainText);
+        $this->assertStringContainsString('Staff 1', $plainText);
         $response->assertSee('class="system-integrity-severity"', false)
             ->assertSee('data-icon="alert"', false)
             ->assertSee('Critical');
