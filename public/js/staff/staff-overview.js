@@ -42,6 +42,18 @@
         return url.toString();
     };
 
+    const venueDate = (value) => {
+        if (!value) return '';
+        const parts = new Intl.DateTimeFormat('en', {
+            timeZone: 'Asia/Manila',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+        }).formatToParts(new Date(value));
+        const fields = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+        return `${fields.year}-${fields.month}-${fields.day}`;
+    };
+
     const buildRow = (title, time, meta, options = {}) => {
         const row = element(options.url ? 'a' : 'div', `staff-overview-row${options.url ? ' staff-overview-row--link has-card-icon' : ''}`);
         if (options.url) {
