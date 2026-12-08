@@ -1,0 +1,303 @@
+(function () {
+    const webAuthn = window.SimpleWebAuthnBrowser;
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+
+    async function readJson(response) {
+        const contentType = response.headers.get('content-type') || '';
+        const payload = contentType.includes('application/json')
+            ? await response.json().catch(() => ({}))
+            : {};
+
+        if (!response.ok) {
+            throw new Error(payload.message || 'The passkey request could not be completed. Please try again.');
+        }
+
+        return payload;
+    }
+
+    function requestHeaders(includeCsrf = false) {
+        const headers = { Accept: 'application/json' };
+        if (includeCsrf) {
+            headers['Content-Type'] = 'application/json';
+            headers['X-CSRF-TOKEN'] = csrfToken;
+        }
+        return headers;
+    }
+
+    async function supportsPasskeys() {
+        return Boolean(
+            window.isSecureContext
+            && webAuthn
+            && await webAuthn.browserSupportsWebAuthn()
+        );
+    }
+
+    function formatDate(value) {
+        if (!value) return '';
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString();
+    }
+
+    function initializeManager(manager) {
+        const list = manager.querySelector('[data-passkey-list]');
+        const status = manager.querySelector('[data-passkey-status]');
+        const addButton = manager.querySelector('[data-passkey-add-button]');
+        const form = manager.querySelector('[data-passkey-add-form]');
+        const submitButton = manager.querySelector('[data-passkey-submit]');
+        const cancelButton = manager.querySelector('[data-passkey-cancel]');
+        let browserSupported = null;
+
+        function setStatus(message, state = '') {
+            status.textContent = message;
+            status.dataset.state = state;
+        }
+
+        function makePasskeyRow(passkey) {
+            const item = document.createElement('li');
+            item.className = 'passkey-list-item';
+
+            const details = document.createElement('div');
+            details.className = 'passkey-list-details';
+
+            const name = document.createElement('strong');
+            name.textContent = passkey.name;
+            details.appendChild(name);
+
+            const addedDate = formatDate(passkey.created_at);
+            if (addedDate) {
+                const added = document.createElement('span');
+                added.textContent = `Added ${addedDate}`;
+                details.appendChild(added);
+            }
+
+            const usedDate = formatDate(passkey.last_used_at);
+            if (usedDate) {
+                const used = document.createElement('span');
+                used.textContent = `Last used ${usedDate}`;
+                details.appendChild(used);
+            }
+
+            const removeButton = document.createElement('button');
+            removeButton.type = 'button';
+            removeButton.className = 'btn btn-secondary passkey-remove-button';
+            removeButton.textContent = 'Remove';
+            removeButton.setAttribute('aria-label', `Remove passkey ${passkey.name}`);
+            removeButton.addEventListener('click', async () => {
+                if (!window.confirm(`Remove "${passkey.name}"?`)) return;
+
+                removeButton.disabled = true;
+                setStatus('Removing passkey…');
+                try {
+                    const baseUrl = manager.dataset.deleteUrl.replace(/\/$/, '');
+                    const response = await fetch(`${baseUrl}/${encodeURIComponent(passkey.id)}`, {
+                        method: 'DELETE',
+                        credentials: 'same-origin',
+                        headers: requestHeaders(true),
+                    });
+                    const result = await readJson(response);
+                    await loadPasskeys();
+                    setStatus(result.message || 'Passkey removed.');
+                } catch (error) {
+                    setStatus(error.message, 'error');
+                    removeButton.disabled = false;
+                }
+            });
+
+            item.append(details, removeButton);
+            return item;
+        }
+
+        async function loadPasskeys() {
+            setStatus('Loading saved passkeys…');
+            try {
+                const response = await fetch(manager.dataset.listUrl, {
+                    credentials: 'same-origin',
+                    headers: requestHeaders(),
+                });
+                const result = await readJson(response);
+                const passkeys = Array.isArray(result.passkeys) ? result.passkeys : [];
+                list.replaceChildren(...passkeys.map(makePasskeyRow));
+
+                if (!passkeys.length) {
+                    setStatus(
+                        browserSupported === false
+                            ? 'Passkeys are not supported in this browser. You can still remove saved passkeys.'
+                            : 'No passkeys saved yet.'
+                    );
+                } else {
+                    setStatus('');
+                }
+
+                addButton.disabled = passkeys.length >= 5;
+                if (addButton.disabled) setStatus('You can save up to five passkeys.');
+            } catch (error) {
+                list.replaceChildren();
+                setStatus(error.message, 'error');
+            }
+        }
+
+        addButton.addEventListener('click', () => {
+            form.hidden = false;
+            addButton.hidden = true;
+            form.querySelector('input[name="current_password"]').focus();
+        });
+
+        cancelButton.addEventListener('click', () => {
+            form.reset();
+            form.hidden = true;
+            addButton.hidden = false;
+            setStatus('');
+            addButton.focus();
+        });
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            submitButton.disabled = true;
+            submitButton.textContent = 'Waiting for device…';
+            form.setAttribute('aria-busy', 'true');
+            setStatus('Confirm your password, then follow your device prompt.');
+
+            try {
+                const formData = new FormData(form);
+                const optionsResponse = await fetch(manager.dataset.optionsUrl, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: requestHeaders(true),
+                    body: JSON.stringify({
+                        current_password: formData.get('current_password'),
+                    }),
+                });
+                const options = await readJson(optionsResponse);
+                const credential = await webAuthn.startRegistration({ optionsJSON: options });
+                const saveResponse = await fetch(manager.dataset.storeUrl, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: requestHeaders(true),
+                    body: JSON.stringify({
+                        name: formData.get('name'),
+                        start_registration_response: JSON.stringify(credential),
+                    }),
+                });
+                const result = await readJson(saveResponse);
+
+                form.reset();
+                form.hidden = true;
+                addButton.hidden = false;
+                await loadPasskeys();
+                setStatus(result.message || 'Passkey added.', 'success');
+            } catch (error) {
+                const cancelled = error.name === 'NotAllowedError' || error.name === 'AbortError';
+                setStatus(cancelled
+                    ? 'Passkey setup was cancelled. You can try again.'
+                    : error.message, 'error');
+            } finally {
+                form.removeAttribute('aria-busy');
+                submitButton.disabled = false;
+                submitButton.textContent = 'Add passkey';
+            }
+        });
+
+        supportsPasskeys().then((supported) => {
+            browserSupported = supported;
+            if (supported) {
+                addButton.hidden = false;
+            } else {
+                addButton.hidden = true;
+                setStatus('Passkeys are not supported in this browser. You can still remove saved passkeys.');
+            }
+        }).catch(() => {
+            browserSupported = false;
+            setStatus('Passkey support could not be checked. You can still remove saved passkeys.', 'error');
+        });
+
+        loadPasskeys();
+    }
+
+    function initializeLogin(login) {
+        const button = login.querySelector('[data-passkey-login-button]');
+        const status = login.querySelector('[data-passkey-login-status]');
+        const usernameInput = document.getElementById('username');
+
+        function setStatus(message, state = '') {
+            status.textContent = message;
+            status.dataset.state = state;
+        }
+
+        function safeRedirectPath(path) {
+            return typeof path === 'string' && /^\/(?!\/|\\)/.test(path)
+                ? path
+                : '/my-dashboard';
+        }
+
+        async function runLogin(useAutofill = false) {
+            if (!useAutofill) {
+                button.disabled = true;
+                button.textContent = 'Waiting for passkey…';
+                setStatus('Follow your device prompt. Your password form remains available.');
+            }
+
+            try {
+                const optionsResponse = await fetch(login.dataset.optionsUrl, {
+                    credentials: 'same-origin',
+                    headers: requestHeaders(),
+                });
+                const options = await readJson(optionsResponse);
+                const assertion = await webAuthn.startAuthentication({
+                    optionsJSON: options,
+                    useBrowserAutofill: useAutofill,
+                });
+                const response = await fetch(login.dataset.authenticateUrl, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: requestHeaders(true),
+                    body: JSON.stringify({
+                        start_authentication_response: JSON.stringify(assertion),
+                    }),
+                });
+                const result = await readJson(response);
+
+                window.location.assign(safeRedirectPath(result.redirect));
+            } catch (error) {
+                const cancelled = error.name === 'NotAllowedError'
+                    || error.name === 'AbortError'
+                    || error.code === 'ERROR_CEREMONY_ABORTED';
+                if (!useAutofill || !cancelled) {
+                    setStatus(cancelled
+                        ? 'Passkey sign-in was cancelled. You can still use your password.'
+                        : error.message, 'error');
+                }
+            } finally {
+                if (!useAutofill) {
+                    button.disabled = false;
+                    button.textContent = 'Sign in with a passkey';
+                }
+            }
+        }
+
+        button.addEventListener('click', () => runLogin());
+
+        supportsPasskeys().then(async (supported) => {
+            if (!supported) return;
+            button.hidden = false;
+
+            try {
+                if (
+                    usernameInput
+                    && typeof webAuthn.browserSupportsWebAuthnAutofill === 'function'
+                    && await webAuthn.browserSupportsWebAuthnAutofill()
+                ) {
+                    runLogin(true);
+                }
+            } catch (error) {
+                setStatus('Passkey autofill is unavailable. Use the passkey button or your password.');
+            }
+        }).catch(() => {
+            button.hidden = true;
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('[data-passkey-manager]').forEach(initializeManager);
+        document.querySelectorAll('[data-passkey-login]').forEach(initializeLogin);
+    });
+})();

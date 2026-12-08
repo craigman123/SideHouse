@@ -1000,3 +1000,64 @@ a.is-cancelling-disabled {
     opacity: .5;
     cursor: not-allowed;
 }
+
+.user-dashboard-page .passkey-prompt-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--s4);
+    margin: var(--s4) 0;
+    padding: var(--s4) var(--s5);
+    border: 1px solid transparent;
+    border-radius: var(--r-lg);
+    background-image: linear-gradient(var(--surface), var(--surface)), var(--brand-grad);
+    background-origin: border-box;
+    background-clip: padding-box, border-box;
+    color: var(--text);
+}
+
+.user-dashboard-page .passkey-prompt-card h2 {
+    margin: 0 0 var(--s1);
+    color: var(--text);
+    font-size: var(--font-size-h3);
+}
+
+.user-dashboard-page .passkey-prompt-card p {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-body);
+}
+
+.user-dashboard-page .passkey-prompt-card a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: var(--s2) var(--s4);
+    border: 1px solid var(--brand);
+    border-radius: var(--r-pill);
+    color: var(--confirm-text);
+    font-size: var(--font-size-button);
+    font-weight: var(--font-weight-button);
+    text-decoration: none;
+}
+
+.user-dashboard-page .passkey-prompt-card a:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
+
+@media (hover: hover) {
+    .user-dashboard-page .passkey-prompt-card a:hover {
+        background: var(--confirm-hover-bg);
+        border-color: var(--confirm-hover-border);
+        color: var(--confirm-hover-text);
+    }
+}
+
+@media (max-width: 560px) {
+    .user-dashboard-page .passkey-prompt-card { align-items: stretch; flex-direction: column; padding: var(--s4); }
+    .user-dashboard-page .passkey-prompt-card a { width: 100%; box-sizing: border-box; }
+}

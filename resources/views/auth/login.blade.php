@@ -76,7 +76,7 @@
 
                 <div class="form-group">
                     <label for="username">Username</label>
-                    <input type="text" id="username" name="username" value="{{ old('username') }}" required>
+                    <input type="text" id="username" name="username" value="{{ old('username') }}" autocomplete="{{ $loginLane === 'customer' ? 'username webauthn' : 'username' }}" required>
                 </div>
 
                 <div class="form-group">
@@ -94,6 +94,18 @@
 
                 <button type="submit" class="btn-primary" id="loginSubmitBtn">Log In</button>
             </form>
+
+            @if ($loginLane === 'customer')
+                <div
+                    class="passkey-login"
+                    data-passkey-login
+                    data-options-url="{{ route('passkeys.options') }}"
+                    data-authenticate-url="{{ route('passkeys.login') }}"
+                >
+                    <button type="button" class="passkey-login-button" data-passkey-login-button hidden>Sign in with a passkey</button>
+                    <p class="passkey-login-status" data-passkey-login-status role="status" aria-live="polite"></p>
+                </div>
+            @endif
 
             <button type="button" class="password-reset-trigger" id="password-reset-open" aria-haspopup="dialog" aria-controls="password-reset-modal">Forgot password?</button>
 
@@ -231,6 +243,10 @@
     <script src="{{ asset('js/auth/mfa-code-inputs.js') }}?v={{ filemtime(public_path('js/auth/mfa-code-inputs.js')) }}" defer></script>
     <script src="{{ asset('js/auth/password-strength.js') }}?v={{ filemtime(public_path('js/auth/password-strength.js')) }}" defer></script>
     <script src="{{ asset('js/auth/password-reset.js') }}?v={{ filemtime(public_path('js/auth/password-reset.js')) }}" defer></script>
+    @if ($loginLane === 'customer')
+        <script src="{{ asset('js/auth/vendor/simplewebauthn-browser-14.0.0.min.js') }}?v=14.0.0" defer></script>
+        <script src="{{ asset('js/auth/passkeys.js') }}?v={{ filemtime(public_path('js/auth/passkeys.js')) }}" defer></script>
+    @endif
 
     <div id="flashData"
         data-error="{{ $errors->any() ? $errors->first() : '' }}"

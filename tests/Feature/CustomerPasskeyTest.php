@@ -1,0 +1,293 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Models\Passkey;
+use App\Services\Passkeys\PasskeyAssertionVerifier;
+use App\Support\GuardSessionState;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Spatie\LaravelPasskeys\Actions\StorePasskeyAction;
+use Spatie\LaravelPasskeys\Models\Concerns\HasPasskeys;
+use Spatie\LaravelPasskeys\Support\Config;
+use Tests\TestCase;
+use Webauthn\AuthenticatorAssertionResponse;
+use Webauthn\AuthenticatorData;
+use Webauthn\CollectedClientData;
+
+class CustomerPasskeyTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config([
+            'auth.multi_guard' => false,
+            'passkeys.actions.store_passkey' => FakeCustomerPasskeyStoreAction::class,
+        ]);
+    }
+
+    public function test_registration_requires_password_and_stores_a_named_passkey(): void
+    {
+        $customer = User::factory()->create(['role' => 'user', 'password' => 'password']);
+        $this->actingAs($customer, 'web');
+
+        $this->postJson('/profile/passkeys/options', ['current_password' => 'wrong-password'])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'The current password is incorrect.');
+
+        $options = $this->postJson('/profile/passkeys/options', ['current_password' => 'password'])
+            ->assertOk();
+        $this->assertNotEmpty($options->json('user.id'));
+        $this->assertNotEmpty(session('passkey-registration-options'));
+
+        $response = $this->postJson('/profile/passkeys', [
+            'name' => 'My phone',
+            'start_registration_response' => '{}',
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('passkeys', [
+            'authenticatable_id' => $customer->user_id,
+            'name' => 'My phone',
+        ]);
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'user.passkey_added',
+            'user_id' => $customer->user_id,
+        ]);
+        $this->assertSame('My phone', $response->json('passkey.name'));
+        $this->assertArrayNotHasKey('data', $response->json('passkey'));
+    }
+
+    public function test_customer_can_list_and_remove_only_their_own_passkeys(): void
+    {
+        $customer = User::factory()->create(['role' => 'user']);
+        $otherCustomer = User::factory()->create(['role' => 'user']);
+        $owned = $this->storedPasskey($customer, 'Laptop');
+        $other = $this->storedPasskey($otherCustomer, 'Phone');
+        $this->actingAs($customer, 'web');
+
+        $this->getJson('/profile/passkeys')
+            ->assertOk()
+            ->assertJsonPath('passkeys.0.name', 'Laptop')
+            ->assertJsonMissingPath('passkeys.0.data')
+            ->assertJsonMissingPath('passkeys.0.credential_id');
+
+        $this->deleteJson('/profile/passkeys/'.$other->getKey())->assertNotFound();
+        $this->deleteJson('/profile/passkeys/'.$owned->getKey())
+            ->assertOk()
+            ->assertJsonPath('message', 'Passkey removed.');
+
+        $this->assertDatabaseMissing('passkeys', ['id' => $owned->getKey()]);
+        $this->assertDatabaseHas('passkeys', ['id' => $other->getKey()]);
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'user.passkey_removed',
+            'user_id' => $customer->user_id,
+        ]);
+    }
+
+    public function test_customer_profile_and_dashboard_offer_passkey_setup_when_needed(): void
+    {
+        $customer = User::factory()->create(['role' => 'user']);
+        $this->actingAs($customer, 'web');
+
+        $this->get('/profile')
+            ->assertOk()
+            ->assertSee('data-passkey-manager', false)
+            ->assertSee('Add passkey');
+
+        $this->get('/my-dashboard')
+            ->assertOk()
+            ->assertSee('Make your next sign-in easier');
+
+        $this->storedPasskey($customer, 'Phone');
+
+        $this->get('/my-dashboard')
+            ->assertOk()
+            ->assertDontSee('Make your next sign-in easier');
+    }
+
+    public function test_a_customer_passkey_login_requires_uv_and_skips_customer_totp_after_success(): void
+    {
+        config(['auth.multi_guard' => true]);
+        Auth::shouldUse('web');
+
+        $customer = User::factory()->create([
+            'role' => 'user',
+            'mfa_enabled' => true,
+            'mfa_secret' => 'test-secret',
+            'mfa_method' => 'totp',
+        ]);
+        $passkey = $this->storedPasskey($customer, 'Phone');
+        $passkey->load('authenticatable');
+        $this->assertSame($customer->user_id, $passkey->authenticatable->user_id);
+        $this->assertSame('user', $passkey->authenticatable->role);
+        $verifier = new FakePasskeyAssertionVerifier($passkey);
+        $this->instance(PasskeyAssertionVerifier::class, $verifier);
+
+        $this->getJson('/auth/passkeys/options')
+            ->assertOk()
+            ->assertJsonPath('userVerification', 'required');
+        $this->assertNotEmpty(session('passkey-authentication-options'));
+        $this->assertNotEmpty(session('passkey-authentication-options-created-at'));
+        $this->assertFalse(Cache::has(
+            'passkeys:used:'.hash('sha256', session('passkey-authentication-options')),
+        ));
+
+        $this->postJson('/auth/passkeys/authenticate', [
+            'start_authentication_response' => '{}',
+        ])->assertOk()
+            ->assertJsonPath('message', 'Logged in successfully!');
+        $this->assertSame(1, $verifier->calls);
+
+        $this->assertAuthenticatedAs($customer, 'customer');
+        $this->assertSame($customer->user_id, (int) session(GuardSessionState::key('mfa_passed_user_id', 'customer')));
+        $this->assertNotNull(session(GuardSessionState::key('mfa_passed_at', 'customer')));
+        $this->assertNotNull($customer->fresh()->last_login_at);
+        $this->assertDatabaseHas('activity_logs', [
+            'action' => 'user.passkey_logged_in',
+            'user_id' => $customer->user_id,
+        ]);
+    }
+
+    public function test_non_customer_or_locked_passkey_accounts_get_the_same_generic_error(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $lockedCustomer = User::factory()->create(['role' => 'user', 'locked_at' => now()]);
+
+        foreach ([$admin, $lockedCustomer] as $user) {
+            $passkey = $this->storedPasskey($user, 'Device');
+            $this->instance(PasskeyAssertionVerifier::class, new FakePasskeyAssertionVerifier($passkey));
+            $this->getJson('/auth/passkeys/options')->assertOk();
+            $this->postJson('/auth/passkeys/authenticate', [
+                'start_authentication_response' => '{}',
+            ])->assertUnprocessable()
+                ->assertJsonPath(
+                    'message',
+                    'Unable to sign in with that passkey. Try your password instead.',
+                );
+            Auth::guard('web')->logout();
+            Auth::guard('customer')->logout();
+        }
+    }
+
+    public function test_login_fails_when_the_assertion_verifier_does_not_confirm_uv(): void
+    {
+        $customer = User::factory()->create(['role' => 'user']);
+        $this->instance(PasskeyAssertionVerifier::class, new FakePasskeyAssertionVerifier(null));
+        $this->getJson('/auth/passkeys/options')->assertOk();
+
+        $this->postJson('/auth/passkeys/authenticate', [
+            'start_authentication_response' => '{}',
+        ])->assertUnprocessable()
+            ->assertJsonPath(
+                'message',
+                'Unable to sign in with that passkey. Try your password instead.',
+            );
+
+        $this->assertGuest('web');
+        $this->assertDatabaseMissing('activity_logs', [
+            'action' => 'user.passkey_logged_in',
+            'user_id' => $customer->user_id,
+        ]);
+    }
+
+    public function test_the_uv_flag_helper_reads_the_current_authenticator_assertion(): void
+    {
+        $verifier = new PasskeyAssertionVerifier;
+        $clientData = CollectedClientData::create('{}', [
+            'type' => 'webauthn.get',
+            'challenge' => 'Y2hhbGxlbmdl',
+            'origin' => 'https://sidehouse.onrender.com',
+        ]);
+        $verifiedResponse = AuthenticatorAssertionResponse::create(
+            $clientData,
+            AuthenticatorData::create('', '', chr(AuthenticatorData::FLAG_UP | AuthenticatorData::FLAG_UV), 0, null, null),
+            'signature',
+        );
+        $unverifiedResponse = AuthenticatorAssertionResponse::create(
+            $clientData,
+            AuthenticatorData::create('', '', chr(AuthenticatorData::FLAG_UP), 0, null, null),
+            'signature',
+        );
+
+        $this->assertTrue($verifier->hasUserVerificationFlag($verifiedResponse));
+        $this->assertFalse($verifier->hasUserVerificationFlag($unverifiedResponse));
+    }
+
+    public function test_login_options_are_throttled(): void
+    {
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->getJson('/auth/passkeys/options')->assertOk();
+        }
+
+        $this->getJson('/auth/passkeys/options')->assertTooManyRequests();
+    }
+
+    public function test_registration_is_limited_to_five_passkeys_per_customer(): void
+    {
+        $customer = User::factory()->create(['role' => 'user']);
+        for ($index = 1; $index <= 5; $index++) {
+            $this->storedPasskey($customer, 'Device '.$index);
+        }
+        $this->actingAs($customer, 'web');
+
+        $this->postJson('/profile/passkeys/options', ['current_password' => 'password'])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'You can save up to five passkeys.');
+    }
+
+    private function storedPasskey(User $user, string $name): Passkey
+    {
+        $id = DB::table('passkeys')->insertGetId([
+            'authenticatable_id' => $user->user_id,
+            'name' => $name,
+            'credential_id' => Str::uuid()->toString(),
+            'data' => '{}',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return Passkey::query()->findOrFail($id);
+    }
+}
+
+class FakePasskeyAssertionVerifier extends PasskeyAssertionVerifier
+{
+    public int $calls = 0;
+
+    public function __construct(private readonly ?Passkey $passkey) {}
+
+    public function verify(string $credentialJson, string $optionsJson): ?Passkey
+    {
+        $this->calls++;
+
+        return $this->passkey;
+    }
+}
+
+class FakeCustomerPasskeyStoreAction extends StorePasskeyAction
+{
+    public function execute(
+        HasPasskeys $authenticatable,
+        string $passkeyJson,
+        string $passkeyOptionsJson,
+        string $hostName,
+        array $additionalProperties = [],
+    ): Passkey {
+        $id = DB::table('passkeys')->insertGetId([
+            'authenticatable_id' => $authenticatable->getAuthIdentifier(),
+            'name' => $additionalProperties['name'],
+            'credential_id' => Str::uuid()->toString(),
+            'data' => '{}',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return Passkey::query()->findOrFail($id);
+    }
+}

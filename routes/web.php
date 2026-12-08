@@ -15,6 +15,7 @@ use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\ViewAsController;
 use App\Http\Controllers\Auth\MfaController;
 use App\Http\Controllers\Auth\CustomerMfaController;
+use App\Http\Controllers\Auth\CustomerPasskeyController;
 use App\Http\Controllers\BookingCronController;
 use App\Http\Controllers\Guest\GuestBookingController;
 use App\Http\Controllers\Guest\GuestBookingSearchController;
@@ -253,6 +254,13 @@ Route::middleware(['auth', 'real-admin.view-as', 'admin.mfa', 'throttle:20,1'])-
     Route::post('/switch-access/reset', [ViewAsController::class, 'reset'])->name('view-as.reset');
 });
 
+
+Route::prefix('/auth/passkeys')->middleware('throttle:5,1')->group(function () {
+    Route::get('/options', [CustomerPasskeyController::class, 'authenticationOptions'])
+        ->name('passkeys.options');
+    Route::post('/authenticate', [CustomerPasskeyController::class, 'authenticate'])
+        ->name('passkeys.login');
+});
 
 // =================================== MFA ROUTES =====================================
 if (! config('auth.multi_guard')) {
@@ -551,6 +559,22 @@ Route::middleware(['auth', 'admin.mfa', 'customer.only', 'customer.mfa', 'thrott
     // let an admin update/delete their own account via the generic
     // /profile endpoints without ever going through /admin/profile.
     Route::get('/profile', [User_UserController::class, 'profile'])->name('user.profile');
+    Route::get('/profile/passkeys', [CustomerPasskeyController::class, 'index'])
+        ->withoutMiddleware('throttle:120,1')
+        ->middleware('throttle:30,1')
+        ->name('user.profile.passkeys.index');
+    Route::post('/profile/passkeys/options', [CustomerPasskeyController::class, 'registrationOptions'])
+        ->withoutMiddleware('throttle:120,1')
+        ->middleware('throttle:5,1')
+        ->name('user.profile.passkeys.options');
+    Route::post('/profile/passkeys', [CustomerPasskeyController::class, 'store'])
+        ->withoutMiddleware('throttle:120,1')
+        ->middleware('throttle:5,1')
+        ->name('user.profile.passkeys.store');
+    Route::delete('/profile/passkeys/{passkey}', [CustomerPasskeyController::class, 'destroy'])
+        ->withoutMiddleware('throttle:120,1')
+        ->middleware('throttle:5,1')
+        ->name('user.profile.passkeys.destroy');
     Route::post('/profile/mfa/setup', [CustomerMfaController::class, 'setup'])
         ->middleware('throttle:5,1')
         ->name('user.profile.mfa.setup');

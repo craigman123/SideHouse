@@ -14,6 +14,7 @@ class UserDashboardController extends Controller
     public function index()
     {
         $userInfo = Auth::user();
+        $hasPasskeys = $userInfo->passkeys()->exists();
 
         $upcomingBookings = Booking::where('user_id', $userInfo->user_id)
             ->where('date', '>=', today()->toDateString())
@@ -83,6 +84,7 @@ class UserDashboardController extends Controller
             'nextBookingEndIso',
             'courts',
             'dashboardAnnouncements',
+            'hasPasskeys',
         ));
     }
 }

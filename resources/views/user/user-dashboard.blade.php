@@ -119,6 +119,16 @@
         </div>
     </section>
 
+    @unless ($hasPasskeys)
+        <section class="passkey-prompt-card" aria-labelledby="passkey-prompt-title">
+            <div>
+                <h2 id="passkey-prompt-title">Make your next sign-in easier</h2>
+                <p>Add a passkey to sign in with your device's fingerprint, face recognition, or screen lock. Your biometric data stays on your device.</p>
+            </div>
+            <a href="{{ route('user.profile') }}#profilePasskeys">Add a passkey</a>
+        </section>
+    @endunless
+
     <div class="card-grid">
         <div class="card has-card-icon">
             <p class="label card-icon-label">Upcoming Bookings<x-card-icon name="calendar" /></p>

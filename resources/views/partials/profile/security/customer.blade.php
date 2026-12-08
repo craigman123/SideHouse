@@ -31,12 +31,39 @@
             </form>
         </div>
     @endif
-    <div class="preference-row mfa-passkey-row">
+    <div
+        class="preference-row mfa-passkey-row passkey-manager"
+        id="profilePasskeys"
+        data-passkey-manager
+        data-list-url="{{ route('user.profile.passkeys.index') }}"
+        data-options-url="{{ route('user.profile.passkeys.options') }}"
+        data-store-url="{{ route('user.profile.passkeys.store') }}"
+        data-delete-url="{{ route('user.profile.passkeys.index') }}"
+    >
         <div>
             <p class="preference-label">Biometrics / Passkey</p>
-            <p class="preference-sub">Coming soon.</p>
+            <p class="preference-sub">Sign in with your device's fingerprint, face recognition, or screen lock. Your biometric data stays on your device.</p>
+            <p class="preference-sub">If you use Google sign-in and have not set a password, use Forgot password? on the login page first.</p>
         </div>
-        <button type="button" class="btn btn-secondary" disabled>Coming soon</button>
+        <div class="passkey-manager-controls">
+            <ul class="passkey-list" data-passkey-list aria-label="Saved passkeys"></ul>
+            <p class="passkey-status" data-passkey-status role="status" aria-live="polite">Loading saved passkeys…</p>
+            <button type="button" class="btn btn-secondary" data-passkey-add-button hidden>Add passkey</button>
+            <form class="passkey-add-form" data-passkey-add-form hidden>
+                <div class="profile-item">
+                    <label for="passkeyName">Passkey name</label>
+                    <input type="text" id="passkeyName" name="name" maxlength="100" autocomplete="off" required>
+                </div>
+                <div class="profile-item">
+                    <label for="passkeyCurrentPassword">Current password</label>
+                    <input type="password" id="passkeyCurrentPassword" name="current_password" autocomplete="current-password" required>
+                </div>
+                <div class="passkey-form-actions">
+                    <button type="button" class="btn btn-secondary" data-passkey-cancel>Cancel</button>
+                    <button type="submit" class="btn btn-primary" data-passkey-submit>Add passkey</button>
+                </div>
+            </form>
+        </div>
     </div>
     @if (session('customer_mfa_recovery_codes'))
         <div class="mfa-recovery-panel">

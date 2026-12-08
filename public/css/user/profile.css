@@ -277,3 +277,75 @@ html[data-theme="light"] .user-profile-page .wt-confirm-actions .wt-confirm-acce
     .user-profile-page :is(.btn, .switch-slider, .switch-slider::before) { transition: none; }
     .user-profile-page .toast { animation: none; }
 }
+
+.user-profile-page .passkey-manager {
+    align-items: flex-start;
+    flex-wrap: wrap;
+}
+
+.user-profile-page .passkey-manager > div:first-child {
+    flex: 1 1 240px;
+    min-width: 0;
+}
+
+.user-profile-page .passkey-manager-controls {
+    display: grid;
+    flex: 1 1 280px;
+    gap: var(--s3);
+    min-width: 0;
+}
+
+.user-profile-page .passkey-list {
+    display: grid;
+    gap: var(--s2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.user-profile-page .passkey-list-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s3);
+    padding: var(--s3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+}
+
+.user-profile-page .passkey-list-details {
+    display: grid;
+    min-width: 0;
+    gap: var(--s1);
+    overflow-wrap: anywhere;
+}
+
+.user-profile-page .passkey-list-details strong { color: var(--text); }
+.user-profile-page .passkey-list-details span,
+.user-profile-page .passkey-status { color: var(--text-muted); font-size: var(--font-size-small); }
+.user-profile-page .passkey-status { margin: 0; }
+.user-profile-page .passkey-status[data-state="error"] { color: var(--danger); }
+.user-profile-page .passkey-status[data-state="success"] { color: var(--brand-hover); }
+
+.user-profile-page .passkey-add-form {
+    display: grid;
+    gap: var(--s3);
+}
+
+.user-profile-page .passkey-add-form[hidden] { display: none; }
+
+.user-profile-page .passkey-form-actions {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: var(--s2);
+}
+
+.user-profile-page .passkey-remove-button { flex: 0 0 auto; }
+
+@media (max-width: 560px) {
+    .user-profile-page .passkey-list-item { align-items: stretch; flex-direction: column; }
+    .user-profile-page .passkey-form-actions { flex-direction: column-reverse; }
+    .user-profile-page .passkey-form-actions .btn { width: 100%; }
+}
