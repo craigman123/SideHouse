@@ -399,6 +399,14 @@
     font-size: 12px;
 }
 
+.user-membership-page .open-play-booked {
+    padding: 1px var(--s2);
+    border: 1px solid var(--brand);
+    border-radius: var(--r-pill);
+    color: var(--brand);
+    font-size: 12px;
+}
+
 .user-membership-page .open-plays-empty {
     margin: 0;
     padding: var(--s5) var(--s3);

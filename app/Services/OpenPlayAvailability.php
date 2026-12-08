@@ -2,30 +2,63 @@
 
 namespace App\Services;
 
+use App\Exceptions\DuplicateOpenPlayBookingException;
 use App\Models\Booking;
 use App\Models\BookingSlot;
 use App\Models\CourtBlock;
 use App\Models\OpenPlayResult;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 
 class OpenPlayAvailability
 {
-    public function forDate(int $courtId, string $date): array
+    public const ALREADY_BOOKED_MESSAGE = "You've already booked this open play session.";
+
+    /**
+     * Statuses that free a player to book the same open play session again.
+     */
+    private const INACTIVE_BOOKING_STATUSES = ['cancelled', 'expired', 'refunded'];
+
+    public static function normalizeEmail(?string $email): ?string
     {
-        return CourtBlock::query()->where('type', 'open_play')->whereDate('block_date', $date)
+        $trimmed = trim((string) $email);
+
+        return $trimmed === '' ? null : mb_strtolower($trimmed);
+    }
+
+    public static function normalizeContactNumber(?string $contactNumber): ?string
+    {
+        $digits = preg_replace('/\D/', '', (string) $contactNumber);
+
+        return $digits === '' ? null : $digits;
+    }
+
+    public function forDate(
+        int $courtId,
+        string $date,
+        ?int $playerUserId = null,
+        ?string $playerEmail = null,
+    ): array {
+        $events = CourtBlock::query()->where('type', 'open_play')->whereDate('block_date', $date)
             ->where(fn ($q) => $q->whereNull('court_id')->orWhere('court_id', $courtId))
-            ->orderBy('start_time')->get()->map(function (CourtBlock $event) use ($courtId) {
-                $start = substr((string) $event->start_time, 0, 5);
-                $end = substr((string) $event->end_time, 0, 5);
-                return [
-                    'id' => $event->id, 'court_id' => $event->court_id,
-                    'start' => $start, 'end' => $end, 'title' => $event->title,
-                    'max_players' => (int) $event->max_players, 'price_per_player' => (float) $event->price_per_player,
-                    'joined' => $this->joined($event, $courtId),
-                ];
-            })->all();
+            ->orderBy('start_time')->get();
+
+        $bookedEventIds = $this->activeOpenPlayIdsForPlayer($events, $playerUserId, $playerEmail);
+
+        return $events->map(function (CourtBlock $event) use ($courtId, $bookedEventIds) {
+            $start = substr((string) $event->start_time, 0, 5);
+            $end = substr((string) $event->end_time, 0, 5);
+
+            return [
+                'id' => $event->id, 'court_id' => $event->court_id,
+                'start' => $start, 'end' => $end, 'title' => $event->title,
+                'max_players' => (int) $event->max_players, 'price_per_player' => (float) $event->price_per_player,
+                'joined' => $this->joined($event, $courtId),
+                'already_booked' => in_array((int) $event->id, $bookedEventIds, true),
+            ];
+        })->all();
     }
 
     public function eventForSlot(int $courtId, string $date, string $start, string $end): ?CourtBlock
@@ -438,5 +471,124 @@ class OpenPlayAvailability
             if ($intervalEnd->lessThanOrEqualTo($intervalStart)) $intervalEnd = $intervalEnd->addDay();
             return $intervalStart->lessThan($eventEnd) && $intervalEnd->greaterThan($eventStart);
         });
+    }
+
+    /**
+     * Enforce one active booking per player for an open play session.
+     * Callers must run this inside a DB transaction; locking the CourtBlock row
+     * serializes concurrent checkouts for the same session.
+     */
+    public function ensurePlayerCanBook(
+        CourtBlock $openPlay,
+        ?int $userId = null,
+        ?string $email = null,
+        ?string $contactNumber = null,
+    ): void {
+        CourtBlock::query()->whereKey($openPlay->id)->lockForUpdate()->first();
+
+        if ($this->playerHasActiveBooking($openPlay, $userId, $email, $contactNumber, true)) {
+            throw new DuplicateOpenPlayBookingException(self::ALREADY_BOOKED_MESSAGE);
+        }
+    }
+
+    public function isDuplicateConstraintException(QueryException $exception): bool
+    {
+        $sqlState = (string) ($exception->errorInfo[0] ?? $exception->getCode());
+
+        return in_array($sqlState, ['23505', '23000'], true)
+            && str_contains($exception->getMessage(), 'bookings_open_play_');
+    }
+
+    public function playerHasActiveBooking(
+        CourtBlock $openPlay,
+        ?int $userId = null,
+        ?string $email = null,
+        ?string $contactNumber = null,
+        bool $lock = false,
+    ): bool {
+        $normalizedEmail = self::normalizeEmail($email);
+        $normalizedPhone = $userId === null ? self::normalizeContactNumber($contactNumber) : null;
+
+        if ($userId === null && $normalizedEmail === null && $normalizedPhone === null) {
+            return false;
+        }
+
+        if ($userId !== null || $normalizedEmail !== null) {
+            $query = Booking::query()
+                ->where('court_block_id', $openPlay->id)
+                ->whereNotIn('status', self::INACTIVE_BOOKING_STATUSES)
+                ->where(function ($identity) use ($userId, $normalizedEmail) {
+                    if ($userId !== null) {
+                        $identity->orWhere('user_id', $userId);
+                    }
+                    if ($normalizedEmail !== null) {
+                        $identity->orWhereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail]);
+                    }
+                });
+
+            if ($lock) {
+                $query->lockForUpdate();
+            }
+
+            if ($query->exists()) {
+                return true;
+            }
+        }
+
+        if ($normalizedPhone !== null) {
+            $phoneQuery = Booking::query()
+                ->where('court_block_id', $openPlay->id)
+                ->whereNull('user_id')
+                ->whereNotIn('status', self::INACTIVE_BOOKING_STATUSES)
+                ->whereNotNull('contact_number');
+
+            if ($lock) {
+                $phoneQuery->lockForUpdate();
+            }
+
+            foreach ($phoneQuery->pluck('contact_number') as $existingContact) {
+                if (self::normalizeContactNumber((string) $existingContact) === $normalizedPhone) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    public function activeOpenPlayIdsForPlayer(
+        Collection $events,
+        ?int $userId = null,
+        ?string $email = null,
+    ): array {
+        if ($events->isEmpty()) {
+            return [];
+        }
+
+        $normalizedEmail = self::normalizeEmail($email);
+        if ($userId === null && $normalizedEmail === null) {
+            return [];
+        }
+
+        $eventIds = $events->map(fn (CourtBlock $event) => (int) $event->getKey())->all();
+
+        return Booking::query()
+            ->whereIn('court_block_id', $eventIds)
+            ->whereNotIn('status', self::INACTIVE_BOOKING_STATUSES)
+            ->where(function ($identity) use ($userId, $normalizedEmail) {
+                if ($userId !== null) {
+                    $identity->orWhere('user_id', $userId);
+                }
+                if ($normalizedEmail !== null) {
+                    $identity->orWhereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail]);
+                }
+            })
+            ->distinct()
+            ->pluck('court_block_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
     }
 }

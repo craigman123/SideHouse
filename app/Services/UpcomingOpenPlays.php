@@ -4,13 +4,14 @@ namespace App\Services;
 
 use App\Models\Court;
 use App\Models\CourtBlock;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 
 class UpcomingOpenPlays
 {
     private const TIMEZONE = 'Asia/Manila';
 
-    public function forNext30Days(): array
+    public function forNext30Days(?User $user = null): array
     {
         $now = CarbonImmutable::now(self::TIMEZONE);
         $until = $now->addDays(30);
@@ -20,15 +21,21 @@ class UpcomingOpenPlays
             ->get(['id', 'name']);
         $availability = app(OpenPlayAvailability::class);
 
-        return CourtBlock::query()
+        $events = CourtBlock::query()
             ->with('court')
             ->where('type', 'open_play')
             ->whereDate('block_date', '>=', $now->toDateString())
             ->whereDate('block_date', '<=', $until->toDateString())
             ->orderBy('block_date')
             ->orderBy('start_time')
-            ->get()
-            ->map(function (CourtBlock $event) use ($availability, $courts, $now, $until): ?array {
+            ->get();
+
+        $bookedEventIds = $user
+            ? $availability->activeOpenPlayIdsForPlayer($events, (int) $user->user_id, $user->email)
+            : [];
+
+        return $events
+            ->map(function (CourtBlock $event) use ($availability, $courts, $now, $until, $bookedEventIds): ?array {
                 $date = $event->block_date->toDateString();
                 $start = CarbonImmutable::parse(
                     $date.' '.substr((string) $event->start_time, 0, 8),
@@ -81,6 +88,7 @@ class UpcomingOpenPlays
                     'spots_left' => $remaining,
                     'max_players' => $maxPlayers,
                     'is_full' => $remaining === 0,
+                    'already_booked' => in_array((int) $event->id, $bookedEventIds, true),
                 ];
             })
             ->filter()

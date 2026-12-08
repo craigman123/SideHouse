@@ -393,6 +393,17 @@ html:not(.admin-layout-shell) body .content {
     color: var(--brand-hover);
 }
 
+.open-play-duplicate-notice {
+    margin: var(--s3) 0 0;
+    padding: var(--s3) var(--s4);
+    border: 1px solid color-mix(in srgb, var(--danger) 55%, var(--border));
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--danger) 10%, var(--surface-2));
+    color: var(--text);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-body);
+}
+
 @media (prefers-reduced-motion: reduce) {
     .google-btn-wrap { transition: none; }
 }

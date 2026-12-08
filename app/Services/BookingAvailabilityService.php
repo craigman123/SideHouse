@@ -7,7 +7,12 @@ use App\Models\BookingSlot;
 
 class BookingAvailabilityService
 {
-    public function forCourtDate(int $courtId, string $date): array
+    public function forCourtDate(
+        int $courtId,
+        string $date,
+        ?int $playerUserId = null,
+        ?string $playerEmail = null,
+    ): array
     {
         $slots = BookingSlot::query()
             ->whereDate('date', $date)
@@ -39,7 +44,7 @@ class BookingAvailabilityService
 
         return [
             'booked' => $booked,
-            'open_play' => app(OpenPlayAvailability::class)->forDate($courtId, $date),
+            'open_play' => app(OpenPlayAvailability::class)->forDate($courtId, $date, $playerUserId, $playerEmail),
             'closed_blocks' => app(CourtBlockClosureAvailability::class)->closedRangesForDate($courtId, $date),
         ];
     }

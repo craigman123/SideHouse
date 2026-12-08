@@ -180,7 +180,7 @@ class MembershipProfileController extends Controller
 
         return view('user.membership.index', [
             'profile' => $profile,
-            'openPlays' => $profile ? $upcomingOpenPlays->forNext30Days() : [],
+            'openPlays' => $profile ? $upcomingOpenPlays->forNext30Days($isAdminViewingAsCustomer ? null : $user) : [],
             'canJoinOpenPlays' => ! $isAdminViewingAsCustomer,
             'cardPlans' => $cardPlans,
             'activeCards' => $activeCards,

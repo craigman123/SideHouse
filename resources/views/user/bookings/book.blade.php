@@ -375,6 +375,8 @@
                 </aside>
             </div>
 
+            <p class="open-play-duplicate-notice" id="userOpenPlayDuplicateNotice" role="alert" hidden></p>
+
             <div class="booking-total-bar booking-summary-total">Total: <strong id="summaryTotal"></strong></div>
 
             <div class="modal-actions">

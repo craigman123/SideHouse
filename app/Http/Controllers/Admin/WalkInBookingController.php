@@ -2,16 +2,20 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\DuplicateOpenPlayBookingException;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\BusinessSetting;
 use App\Models\Court;
+use App\Models\CourtBlock;
 use App\Services\ActivePaymentHoldService;
 use App\Services\AdminCalendarOverrideWarnings;
+use App\Services\OpenPlayAvailability;
 use App\Services\UserAccessService;
 use App\Support\ActivityLogger;
 use App\Support\BookingHours;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -51,7 +55,8 @@ class WalkInBookingController extends Controller
             throw ValidationException::withMessages(['end_time' => "Choose a duration of at least {$step} minutes."]);
         }
 
-        $result = DB::transaction(function () use ($validated, $overrideWarnings, $activePaymentHolds, $start, $end, $step) {
+        try {
+            $result = DB::transaction(function () use ($validated, $overrideWarnings, $activePaymentHolds, $start, $end, $step) {
             $court = Court::query()->whereKey($validated['court_id'])->lockForUpdate()->firstOrFail();
             if ($hold = $activePaymentHolds->firstOverlapping((int) $court->id, $start, $end)) {
                 return ['active_hold' => $hold];
@@ -69,9 +74,22 @@ class WalkInBookingController extends Controller
             } catch (\RuntimeException $exception) {
                 throw ValidationException::withMessages(['start_time' => $exception->getMessage()]);
             }
-            if ($openPlay
-                && $openPlayAvailability->joined($openPlay, (int) $court->id) >= (int) $openPlay->max_players) {
-                throw ValidationException::withMessages(['start_time' => 'Open play is full for the selected time.']);
+            if ($openPlay) {
+                $openPlay = CourtBlock::query()->whereKey($openPlay->id)->lockForUpdate()->first();
+                if (! $openPlay
+                    || $openPlayAvailability->joined($openPlay, (int) $court->id) >= (int) $openPlay->max_players) {
+                    throw ValidationException::withMessages(['start_time' => 'Open play is full for the selected time.']);
+                }
+                try {
+                    $openPlayAvailability->ensurePlayerCanBook(
+                        $openPlay,
+                        null,
+                        $validated['email'] ?? null,
+                        $validated['contact_number'] ?? null,
+                    );
+                } catch (DuplicateOpenPlayBookingException $exception) {
+                    throw ValidationException::withMessages(['start_time' => $exception->getMessage()]);
+                }
             }
             $warnings = $overrideWarnings->forInterval(
                 (int) $court->id,
@@ -135,8 +153,14 @@ class WalkInBookingController extends Controller
                 $cursor = $slotEnd;
             }
 
-            return ['booking' => $booking->load(['court', 'slots']), 'warnings' => $warnings];
-        });
+                return ['booking' => $booking->load(['court', 'slots']), 'warnings' => $warnings];
+            });
+        } catch (QueryException $exception) {
+            if (app(OpenPlayAvailability::class)->isDuplicateConstraintException($exception)) {
+                throw ValidationException::withMessages(['start_time' => OpenPlayAvailability::ALREADY_BOOKED_MESSAGE]);
+            }
+            throw $exception;
+        }
 
         if (isset($result['active_hold'])) {
             return response()->json(['message' => $activePaymentHolds->message($result['active_hold'])], 422);

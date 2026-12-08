@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\User;
 
+use App\Exceptions\DuplicateOpenPlayBookingException;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\BookingSlot;
@@ -28,6 +29,7 @@ use App\Support\BookingHours;
 use App\Support\GuardSessionState;
 use App\Support\PaymentWindows;
 use Carbon\Carbon;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -1313,7 +1315,12 @@ class User_UserController extends Controller
         ]);
 
         return response()->json(app(BookingAvailabilityService::class)
-            ->forCourtDate((int) $validated['court_id'], $validated['date']));
+            ->forCourtDate(
+                (int) $validated['court_id'],
+                $validated['date'],
+                auth()->id() ? (int) auth()->id() : null,
+                auth()->user()?->email,
+            ));
     }
 
     /**
@@ -1474,6 +1481,19 @@ class User_UserController extends Controller
                 $slotWindows,
                 isset($validated['court_block_id']) ? (int) $validated['court_block_id'] : null,
             );
+        } catch (DuplicateOpenPlayBookingException $e) {
+            return response()->json([
+                'code' => 'open_play_already_booked',
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (QueryException $e) {
+            if (app(OpenPlayAvailability::class)->isDuplicateConstraintException($e)) {
+                return response()->json([
+                    'code' => 'open_play_already_booked',
+                    'message' => OpenPlayAvailability::ALREADY_BOOKED_MESSAGE,
+                ], 422);
+            }
+            throw $e;
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -1655,12 +1675,17 @@ class User_UserController extends Controller
                         $legacyConflict = $legacyQuery->exists();
 
                         if ($openPlay) {
-                            if (app(\App\Services\OpenPlayAvailability::class)->joined($openPlay, (int) $court->id) >= (int) $openPlay->max_players) {
+                            if ($openPlayAvailability->joined($openPlay, (int) $court->id) >= (int) $openPlay->max_players) {
                                 throw new \RuntimeException('Open play is full for one of the selected slots. Please choose another time.');
                             }
                             if ($slotConflict || $legacyConflict) {
                                 throw new \RuntimeException('An ordinary booking already overlaps this open play.');
                             }
+                            $openPlayAvailability->ensurePlayerCanBook(
+                                $openPlay,
+                                (int) $user->user_id,
+                                $user->email,
+                            );
                         } elseif ($slotConflict || $legacyConflict) {
                             throw new \RuntimeException('That slot was just taken. Please pick another time.');
                         }
@@ -1915,6 +1940,19 @@ class User_UserController extends Controller
                     'applied_discount' => $appliedDiscount,
                 ];
             });
+        } catch (DuplicateOpenPlayBookingException $e) {
+            return response()->json([
+                'code' => 'open_play_already_booked',
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (QueryException $e) {
+            if (app(OpenPlayAvailability::class)->isDuplicateConstraintException($e)) {
+                return response()->json([
+                    'code' => 'open_play_already_booked',
+                    'message' => OpenPlayAvailability::ALREADY_BOOKED_MESSAGE,
+                ], 422);
+            }
+            throw $e;
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }

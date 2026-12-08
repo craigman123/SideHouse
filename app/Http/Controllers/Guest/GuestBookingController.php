@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Guest;
 
+use App\Exceptions\DuplicateOpenPlayBookingException;
+use App\Services\OpenPlayAvailability;
 use App\Support\PaymentWindows;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
@@ -23,6 +25,7 @@ use App\Models\SpecificDateTimeClosure;
 use App\Support\ActivityLogger;
 use App\Support\BookingHours;
 use Carbon\Carbon;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -337,10 +340,11 @@ class GuestBookingController extends Controller
 
         $date = $validated['date'];
         $closeMinutes = BookingHours::closeHourForDate($validated['date']);
+        $verified = $this->verifiedGuestSession($request);
 
         return response()->json([
             'booked'              => $booked,
-            'open_play'           => app(\App\Services\OpenPlayAvailability::class)->forDate($courtId, $date),
+            'open_play'           => app(OpenPlayAvailability::class)->forDate($courtId, $date, null, $verified['email']),
             'closed_blocks'       => app(\App\Services\CourtBlockClosureAvailability::class)->closedRangesForDate($courtId, $date),
             'closed'              => BookingHours::isClosed($courtId, $date),
             'closed_reason'       => BookingHours::closedReason($courtId, $date),
@@ -594,11 +598,15 @@ class GuestBookingController extends Controller
             );
         };
 
-        $openPlay = app(\App\Services\OpenPlayAvailability::class)->eventForSelection(
+        $openPlayAvailability = app(OpenPlayAvailability::class);
+        $openPlay = $openPlayAvailability->eventForSelection(
             (int) $court->id,
             collect($groups)->flatten(1)->all(),
             isset($validated['court_block_id']) ? (int) $validated['court_block_id'] : null,
         );
+        $verified = $this->verifiedGuestSession($request);
+        $alreadyBookedOpenPlay = $openPlay !== null
+            && $openPlayAvailability->playerHasActiveBooking($openPlay, null, $verified['email']);
         $totalSlotCount = collect($groups)->sum(fn ($windows) => count($windows));
         $courtAmount    = $openPlay
             ? (float) $openPlay->price_per_player
@@ -658,6 +666,8 @@ class GuestBookingController extends Controller
             'waitingUrlTemplate' => route('guest.book.waiting', ['booking' => '__ID__'], false),
             'landingUrl'         => route('landing'),
             'googleClientId'     => config('services.google.client_id'),
+            'alreadyBookedOpenPlay' => $alreadyBookedOpenPlay,
+            'openPlayDuplicateMessage' => OpenPlayAvailability::ALREADY_BOOKED_MESSAGE,
         ]);
     }
 
@@ -699,21 +709,9 @@ class GuestBookingController extends Controller
             'equipment.*.quantity' => ['required_with:equipment', 'integer', 'min:1', 'max:20'],
         ]);
 
-        $verified = $request->session()->get('guest_credit_verified');
-        $guestEmail = null;
-        $creditUser = null;
-        if (is_array($verified) && ! empty($verified['verified_at']) && ! empty($verified['email'])) {
-            $hours = max(1, (int) config('credit.guest_verified_hours', 12));
-            if ((int) $verified['verified_at'] + $hours * 3600 >= now()->timestamp) {
-                $guestEmail = mb_strtolower(trim((string) $verified['email']));
-                if (! empty($verified['user_id']) && ($verified['matched'] ?? true) !== false) {
-                    $creditUser = \App\Models\User::query()
-                        ->whereKey($verified['user_id'])
-                        ->whereRaw('LOWER(email) = LOWER(?)', [$guestEmail])
-                        ->first();
-                }
-            }
-        }
+        $verified = $this->verifiedGuestSession($request);
+        $guestEmail = $verified['email'];
+        $creditUser = $verified['user'];
         if ($guestEmail === null) {
             return response()->json(['message' => 'Sign in with Google to verify your email before booking.'], 422);
         }
@@ -736,6 +734,19 @@ class GuestBookingController extends Controller
             if ($openPlay) {
                 $groups = [$openPlay->block_date->toDateString() => $slotWindows];
             }
+        } catch (DuplicateOpenPlayBookingException $e) {
+            return response()->json([
+                'code' => 'open_play_already_booked',
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (QueryException $e) {
+            if (app(OpenPlayAvailability::class)->isDuplicateConstraintException($e)) {
+                return response()->json([
+                    'code' => 'open_play_already_booked',
+                    'message' => OpenPlayAvailability::ALREADY_BOOKED_MESSAGE,
+                ], 422);
+            }
+            throw $e;
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -837,12 +848,18 @@ class GuestBookingController extends Controller
                         $legacyConflict = $legacyQuery->exists();
 
                         if ($openPlay) {
-                            if (app(\App\Services\OpenPlayAvailability::class)->joined($openPlay, (int) $court->id) >= (int) $openPlay->max_players) {
+                            if ($openPlayAvailability->joined($openPlay, (int) $court->id) >= (int) $openPlay->max_players) {
                                 throw new \RuntimeException('Open play is full for one of the selected slots. Please choose another time.');
                             }
                             if ($slotConflict || $legacyConflict) {
                                 throw new \RuntimeException('An ordinary booking already overlaps this open play.');
                             }
+                            $openPlayAvailability->ensurePlayerCanBook(
+                                $openPlay,
+                                null,
+                                $guestEmail,
+                                $validated['guest_contact'],
+                            );
                         } elseif ($slotConflict || $legacyConflict) {
                             throw new \RuntimeException('That slot was just taken. Please pick another time.');
                         }
@@ -1015,6 +1032,19 @@ class GuestBookingController extends Controller
                     'isPaid'           => $isPaid,
                 ];
             });
+        } catch (DuplicateOpenPlayBookingException $e) {
+            return response()->json([
+                'code' => 'open_play_already_booked',
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (QueryException $e) {
+            if (app(OpenPlayAvailability::class)->isDuplicateConstraintException($e)) {
+                return response()->json([
+                    'code' => 'open_play_already_booked',
+                    'message' => OpenPlayAvailability::ALREADY_BOOKED_MESSAGE,
+                ], 422);
+            }
+            throw $e;
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
@@ -1226,5 +1256,36 @@ class GuestBookingController extends Controller
         }
 
         return $claims['email'];
+    }
+
+    /**
+     * @return array{email: ?string, user: ?\App\Models\User}
+     */
+    private function verifiedGuestSession(Request $request): array
+    {
+        $verified = $request->session()->get('guest_credit_verified');
+        if (! is_array($verified) || empty($verified['verified_at']) || empty($verified['email'])) {
+            return ['email' => null, 'user' => null];
+        }
+
+        $hours = max(1, (int) config('credit.guest_verified_hours', 12));
+        if ((int) $verified['verified_at'] + $hours * 3600 < now()->timestamp) {
+            return ['email' => null, 'user' => null];
+        }
+
+        $email = OpenPlayAvailability::normalizeEmail((string) $verified['email']);
+        if ($email === null) {
+            return ['email' => null, 'user' => null];
+        }
+
+        $creditUser = null;
+        if (! empty($verified['user_id']) && ($verified['matched'] ?? true) !== false) {
+            $creditUser = \App\Models\User::query()
+                ->whereKey($verified['user_id'])
+                ->whereRaw('LOWER(email) = LOWER(?)', [$email])
+                ->first();
+        }
+
+        return ['email' => $email, 'user' => $creditUser];
     }
 }

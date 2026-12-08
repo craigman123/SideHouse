@@ -930,6 +930,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (data.prefill?.phone && !guestContactInput.value.trim()) guestContactInput.value = data.prefill.phone;
                 document.querySelector('.guest-email-block')?.classList.remove('guest-email-block-invalid');
                 window.LandingGuestCredit?.update(data.credit, identity);
+                void refreshOpenPlayAvailability();
             },
             onUnmatched: () => {
                 googleIdToken = null;
@@ -938,6 +939,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const creditWrap = document.getElementById('landingCreditWrap');
                 if (creditWrap) creditWrap.hidden = true;
                 showToast('No registered account or unique credit match was found.', 'success');
+                void refreshOpenPlayAvailability();
             },
             onError: (error) => {
                 showToast(error.message || "Couldn't verify that Google account. Please try again.", 'error');
@@ -1328,6 +1330,32 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    async function refreshOpenPlayAvailability() {
+        if (!selectedDate || !selectedCourt) return;
+        const availability = await fetchAvailability(selectedDate);
+        if (availability.failed) return;
+        bookedRanges = availability.booked;
+        timedClosureRanges = availability.closedBlocks || [];
+        openPlayRanges = availability.open_play || [];
+        openPlayEventsByDate[selectedDate] = openPlayRanges;
+        maintenanceRanges = availability.maintenanceBlocked;
+
+        if (selectedOpenPlayId) {
+            const currentOpenPlay = openPlayRanges.find((ev) => String(ev.id) === String(selectedOpenPlayId));
+            if (currentOpenPlay?.already_booked) {
+                selectedSlots = [];
+                slotSessions.clear();
+                selectedOpenPlayId = null;
+                activeSessionDate = null;
+                showToast("You've already booked this open play session.", 'error');
+            }
+        }
+
+        renderTimeSlots();
+        updateTimePickerFee();
+        updateSelectionSummary();
+    }
+
     function renderTimeSlotSkeleton() {
         timeSlotGrid.innerHTML = '';
 
@@ -1573,11 +1601,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const keys = openPlayKeys(openPlay, sessionDate);
         const isSelected = keys.length > 0 && keys.every((k) => selectedSlots.includes(k));
         if (isSelected) selectedOpenPlayId = String(openPlay.id);
+        const alreadyBooked = Boolean(openPlay.already_booked);
         const full = Number(openPlay.joined) >= Number(openPlay.max_players);
         const past = keys.some((k) => isSlotPastAt(keyDate(k), keyTime(k)));
         const closed = keys.some((k) => isSlotClosedAt(timeToMinutes(keyTime(k))));
         const maint = keys.some((k) => isSlotMaintenanceBlockedAt(timeToMinutes(keyTime(k))));
-        const unavailable = full || past || closed || maint;
+        const unavailable = full || past || closed || maint || alreadyBooked;
         const spotsLeft = Math.max(0, Number(openPlay.max_players) - Number(openPlay.joined));
 
         const fmt = (min) => {
@@ -1591,6 +1620,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const row = document.createElement('div');
         row.className = 'time-slot-row time-slot-row-openplay'
             + (isSelected ? ' selected' : '') + (unavailable ? ' disabled' : '');
+        if (unavailable) {
+            row.dataset.unavailableReason = alreadyBooked ? 'already_booked' : full ? 'full' : past ? 'past' : closed ? 'closed' : 'maintenance';
+        }
 
         const times = document.createElement('div');
         times.className = 'time-slot-openplay-times';
@@ -1619,9 +1651,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const meta = document.createElement('span');
         meta.className = 'time-slot-openplay-meta';
-        meta.textContent = full
-            ? 'Full'
-            : `${spotsLeft} of ${openPlay.max_players} spots left · ₱${Number(openPlay.price_per_player).toLocaleString()} per player`;
+        meta.textContent = alreadyBooked
+            ? "You've already booked this open play session."
+            : full
+                ? 'Full'
+                : `${spotsLeft} of ${openPlay.max_players} spots left · ₱${Number(openPlay.price_per_player).toLocaleString()} per player`;
 
         body.appendChild(title);
         body.appendChild(meta);
@@ -1633,7 +1667,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (unavailable) {
             toggle.disabled = true;
-            const reason = full ? 'This open play is full'
+            const reason = alreadyBooked ? "You've already booked this open play session."
+                : full ? 'This open play is full'
                 : past ? 'This open play has already started'
                 : closed ? 'This open play overlaps a closed time'
                 : 'This open play is unavailable';

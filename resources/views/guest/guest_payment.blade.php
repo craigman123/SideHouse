@@ -41,6 +41,7 @@
         <div class="modal-box modal-box-lg modal-box-scrollable" id="paymentPage" style="margin: auto; z-index: 2;"
             data-court-id="{{ $courtId }}"
             data-court-block-id="{{ $courtBlockId ?? '' }}"
+            data-open-play-already-booked="{{ !empty($alreadyBookedOpenPlay) ? '1' : '0' }}"
             data-date="{{ $date }}"
             data-total-amount="{{ (int) round($totalAmount) }}"
             data-slots='@json($slots)'
@@ -162,6 +163,7 @@
                     <p class="payment-confidence-note">Your slot is held for {{ $paymentHoldMinutes }} minutes while you complete the QR Ph payment.</p>
                 </div>
             </div>
+            <p id="openPlayDuplicateNotice" class="open-play-duplicate-notice" role="alert" @if (empty($alreadyBookedOpenPlay)) hidden @endif>{{ $openPlayDuplicateMessage ?? '' }}</p>
             <div class="booking-total-bar booking-summary-total">
                 <span>Total</span>
                 <strong id="summaryTotal">₱{{ number_format($totalAmount, 2) }}</strong>

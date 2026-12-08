@@ -521,7 +521,8 @@
                     <div class="open-plays-list">
                         @foreach ($openPlays as $openPlay)
                             @php
-                                $canJoinOpenPlay = $canJoinOpenPlays && ! $openPlay['is_full'];
+                                $alreadyBooked = (bool) ($openPlay['already_booked'] ?? false);
+                                $canJoinOpenPlay = $canJoinOpenPlays && ! $openPlay['is_full'] && ! $alreadyBooked;
                                 $bookingParams = [
                                     'date' => $openPlay['date'],
                                     'time' => $openPlay['start_time'],
@@ -529,11 +530,16 @@
                                 if ($openPlay['booking_court_id'] !== null) {
                                     $bookingParams['court'] = (string) $openPlay['booking_court_id'];
                                 }
+                                $disabledReason = $alreadyBooked
+                                    ? "You've already booked this open play session."
+                                    : ($openPlay['is_full']
+                                        ? 'This open play is full.'
+                                        : 'Switch back to your own account to join.');
                             @endphp
                             @if ($canJoinOpenPlay)
                                 <a class="open-play-item open-play-item-link" href="{{ route('book.index', $bookingParams) }}" aria-label="Join {{ $openPlay['title'] }} on {{ $openPlay['date_label'] }} at {{ $openPlay['time_label'] }}, {{ $openPlay['court_label'] }}">
                             @else
-                                <article class="open-play-item open-play-item--disabled" aria-disabled="true" aria-label="{{ $openPlay['title'] }}, {{ $openPlay['date_label'] }}, {{ $openPlay['time_label'] }}, {{ $openPlay['court_label'] }}. {{ $openPlay['is_full'] ? 'This open play is full.' : 'Switch back to your own account to join.' }}">
+                                <article class="open-play-item open-play-item--disabled" aria-disabled="true" aria-label="{{ $openPlay['title'] }}, {{ $openPlay['date_label'] }}, {{ $openPlay['time_label'] }}, {{ $openPlay['court_label'] }}. {{ $disabledReason }}">
                             @endif
                                 <div class="open-play-date">
                                     <span class="open-play-date-icon" aria-hidden="true">
@@ -573,7 +579,9 @@
                                         <dt>Availability</dt>
                                         <dd>
                                             <span>{{ $openPlay['spots_left'] }} of {{ $openPlay['max_players'] }} left</span>
-                                            @if ($openPlay['is_full'])
+                                            @if ($alreadyBooked)
+                                                <span class="open-play-booked" title="You've already booked this open play session.">You've already booked this open play session.</span>
+                                            @elseif ($openPlay['is_full'])
                                                 <span class="open-play-full">Full</span>
                                             @endif
                                         </dd>

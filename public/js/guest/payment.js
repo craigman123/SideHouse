@@ -4,6 +4,8 @@
     const receiptUrlTemplate = box.dataset.receiptUrlTemplate;
     const courtId = box.dataset.courtId;
     const courtBlockId = box.dataset.courtBlockId;
+    const openPlayDuplicateNotice = document.getElementById('openPlayDuplicateNotice');
+    const initialDuplicateOpenPlay = box.dataset.openPlayAlreadyBooked === '1';
     const date = box.dataset.date;
     const slots = JSON.parse(box.dataset.slots || '[]');
     const equipmentPayload = JSON.parse(box.dataset.equipment || '[]');
@@ -37,6 +39,10 @@
     const paymentGrid = document.getElementById('paymentGrid');
     const summaryPayment = document.getElementById('summaryPayment');
     const confirmBtn = document.getElementById('confirmBooking');
+    if (confirmBtn && initialDuplicateOpenPlay) {
+        confirmBtn.disabled = true;
+        confirmBtn.setAttribute('aria-disabled', 'true');
+    }
     const checkoutSteps = document.querySelectorAll('[data-checkout-step]');
 
     const selectedPayment = 'qrph';
@@ -783,6 +789,21 @@
 
                     confirmInFlight = false;
                     setConfirmLocked(false); 
+                    confirmBtn.disabled = false;
+                    confirmBtn.setAttribute('aria-busy', 'false');
+                    confirmBtn.textContent = originalLabel;
+                    return;
+                }
+
+                if (data.code === 'open_play_already_booked' || data.message === "You've already booked this open play session.") {
+                    const dupMsg = data.message || "You've already booked this open play session.";
+                    showToast(dupMsg, 'error');
+                    if (openPlayDuplicateNotice) {
+                        openPlayDuplicateNotice.textContent = dupMsg;
+                        openPlayDuplicateNotice.hidden = false;
+                    }
+                    confirmInFlight = false;
+                    setConfirmLocked(false);
                     confirmBtn.disabled = false;
                     confirmBtn.setAttribute('aria-busy', 'false');
                     confirmBtn.textContent = originalLabel;
