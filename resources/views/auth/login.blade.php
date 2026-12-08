@@ -148,10 +148,22 @@
                     <div class="form-group">
                         <label for="password-reset-new-password">New password</label>
                         <input id="password-reset-new-password" type="password" name="password" autocomplete="new-password" required>
+                        <div class="password-strength" id="passwordResetStrength" data-score="0" role="status" aria-live="polite" aria-atomic="true" hidden>
+                            <div class="password-strength-bars" aria-hidden="true">
+                                <span class="password-strength-segment"></span>
+                                <span class="password-strength-segment"></span>
+                                <span class="password-strength-segment"></span>
+                                <span class="password-strength-segment"></span>
+                                <span class="password-strength-segment"></span>
+                            </div>
+                            <span class="password-strength-label"></span>
+                            <span class="password-strength-helper" hidden>Use at least 12 characters</span>
+                        </div>
                     </div>
                     <div class="form-group">
                         <label for="password-reset-confirmation">Confirm new password</label>
                         <input id="password-reset-confirmation" type="password" name="password_confirmation" autocomplete="new-password" required>
+                        <p class="password-match-hint" id="passwordResetMatch" role="status" aria-live="polite" aria-atomic="true" hidden></p>
                     </div>
                     <button class="btn-primary" type="submit">Reset password</button>
                 </form>
@@ -207,6 +219,7 @@
 
     <script src="{{ asset('js/auth/google-signin.js') }}?v={{ filemtime(public_path('js/auth/google-signin.js')) }}" defer></script>
     <script src="{{ asset('js/auth/six-digit-code-input.js') }}?v={{ filemtime(public_path('js/auth/six-digit-code-input.js')) }}" defer></script>
+    <script src="{{ asset('js/auth/password-strength.js') }}?v={{ filemtime(public_path('js/auth/password-strength.js')) }}" defer></script>
     <script src="{{ asset('js/auth/password-reset.js') }}?v={{ filemtime(public_path('js/auth/password-reset.js')) }}" defer></script>
 
     <div id="flashData"

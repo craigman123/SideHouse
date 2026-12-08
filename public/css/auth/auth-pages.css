@@ -229,6 +229,91 @@ html[data-theme="light"] .auth-page .auth-bubble-layer > .bg-particle {
 .auth-page input[aria-invalid="true"],
 .auth-page input.field-invalid { border-color: var(--danger); }
 
+.auth-page .password-strength {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--s2);
+    min-width: 0;
+    margin-top: var(--s2);
+}
+
+.auth-page .password-strength[hidden],
+.auth-page .password-match-hint[hidden] {
+    display: none;
+}
+
+.auth-page .password-strength-bars {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--s1);
+    min-width: 0;
+}
+
+.auth-page .password-strength-segment {
+    min-width: 0;
+    height: var(--s1);
+    border-radius: var(--r-pill);
+    background: var(--border);
+    transition: background-color 150ms ease;
+}
+
+.auth-page .password-strength-label {
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-small);
+    white-space: nowrap;
+}
+
+.auth-page .password-strength-helper {
+    grid-column: 1 / -1;
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-body);
+}
+
+.auth-page .password-strength[data-score="1"] .password-strength-segment:nth-child(-n+1) {
+    background: var(--danger);
+}
+
+.auth-page .password-strength[data-score="2"] .password-strength-segment:nth-child(-n+2),
+.auth-page .password-strength[data-score="3"] .password-strength-segment:nth-child(-n+3) {
+    background: var(--warning);
+}
+
+.auth-page .password-strength[data-score="4"] .password-strength-segment:nth-child(-n+4),
+.auth-page .password-strength[data-score="5"] .password-strength-segment:nth-child(-n+5) {
+    background: var(--brand);
+}
+
+.auth-page .password-strength[data-score="1"] .password-strength-label {
+    color: var(--danger);
+}
+
+.auth-page .password-strength[data-score="2"] .password-strength-label,
+.auth-page .password-strength[data-score="3"] .password-strength-label {
+    color: var(--warning);
+}
+
+.auth-page .password-strength[data-score="4"] .password-strength-label,
+.auth-page .password-strength[data-score="5"] .password-strength-label {
+    color: var(--brand);
+}
+
+.auth-page .password-match-hint {
+    margin: var(--s2) 0 0;
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-body);
+}
+
+.auth-page .password-match-hint[data-match="true"] {
+    color: var(--brand);
+}
+
+.auth-page .password-match-hint[data-match="false"] {
+    color: var(--danger);
+}
+
 .auth-page .mfa-btn,
 .auth-page #mfa-recovery-continue,
 .auth-page #mfa-recovery-close,
@@ -457,6 +542,7 @@ html[data-theme="light"] .auth-page .auth-bubble-layer > .bg-particle {
     .auth-page .mfa-modal-content { animation: none; }
     .auth-page .google-loading-spinner { display: none; animation: none; }
     html[data-theme="light"] .auth-page .auth-bubble-layer > .bg-particle { animation: none; opacity: 0.07; }
+    .auth-page .password-strength-segment { transition: none; }
     .auth-page *,
     .auth-page *::before,
     .auth-page *::after { scroll-behavior: auto; transition-duration: 0.01ms; }

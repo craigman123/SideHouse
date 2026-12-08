@@ -120,6 +120,7 @@ Signature touch: one key word in each H1 or H2 is colored `--brand` (for example
 - Use the shared action groups in `public/css/app.css`. The focused state must retain the page's standard keyboard ring; do not treat `:focus-visible` as hover.
 
 **Inputs**: `--surface-2` background, 1px `--border`, `--r-md` radius, 48px tall. Focus: 2px `--brand` outline. Error: `--danger` border plus a message under the field.
+**Password strength**: Five token-colored segments with a text label; disable fill transitions for reduced-motion preferences.
 
 **Navbar**: sticky, `--bg` at 85% opacity with a thin bottom `--border`. Logo on the left, links in the middle or right, login/book button on the far right. Collapses to a menu button below 768px.
 
