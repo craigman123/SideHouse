@@ -215,7 +215,7 @@ html[data-theme="light"] .auth-page .auth-bubble-layer > .bg-particle {
     min-height: 56px;
     font-size: 1.25rem;
     font-variant-numeric: tabular-nums;
-    letter-spacing: 0.2em;
+    text-align: center;
 }
 
 .auth-page input::placeholder { color: var(--text-muted); opacity: 1; }
