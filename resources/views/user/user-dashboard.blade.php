@@ -129,7 +129,7 @@
         >
             <div>
                 <h2 id="passkey-prompt-title">Make your next sign-in easier</h2>
-                <p>Add a passkey to sign in with your device's fingerprint, face recognition, or screen lock. Your biometric data stays on your device.</p>
+                <p>Add a passkey to sign in with your device's fingerprint, face recognition, or screen lock. Your biometric data stays on your device. Go to Personal > Profile > Security > Passkey</p>
             </div>
             <div class="passkey-prompt-actions">
                 <button type="button" data-passkey-register hidden>Add a passkey</button>
