@@ -581,7 +581,7 @@ html.admin-layout-shell .customer-booking-qr,
 html.staff-layout-shell .customer-booking-qr {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
     gap: var(--s2);
     padding: var(--s3);
     border: 1px solid var(--border);
