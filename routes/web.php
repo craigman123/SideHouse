@@ -565,27 +565,27 @@ Route::middleware(['auth', 'admin.mfa', 'customer.only', 'customer.mfa', 'thrott
         ->name('user.profile.passkeys.index');
     Route::post('/profile/passkeys/options', [CustomerPasskeyController::class, 'registrationOptions'])
         ->withoutMiddleware('throttle:120,1')
-        ->middleware('throttle:5,1')
+        ->middleware('throttle:20,1')
         ->name('user.profile.passkeys.options');
     Route::post('/profile/passkeys', [CustomerPasskeyController::class, 'store'])
         ->withoutMiddleware('throttle:120,1')
-        ->middleware('throttle:5,1')
+        ->middleware('throttle:20,1')
         ->name('user.profile.passkeys.store');
     Route::delete('/profile/passkeys/{passkey}', [CustomerPasskeyController::class, 'destroy'])
         ->withoutMiddleware('throttle:120,1')
-        ->middleware('throttle:5,1')
+        ->middleware('throttle:20,1')
         ->name('user.profile.passkeys.destroy');
     Route::post('/profile/mfa/setup', [CustomerMfaController::class, 'setup'])
-        ->middleware('throttle:5,1')
+        ->middleware('throttle:20,1')
         ->name('user.profile.mfa.setup');
     Route::post('/profile/mfa/enable', [CustomerMfaController::class, 'enable'])
-        ->middleware('throttle:5,1')
+        ->middleware('throttle:20,1')
         ->name('user.profile.mfa.enable');
     Route::post('/profile/mfa/disable', [CustomerMfaController::class, 'disable'])
-        ->middleware('throttle:5,1')
+        ->middleware('throttle:20,1')
         ->name('user.profile.mfa.disable');
     Route::post('/profile/mfa/recovery-codes', [CustomerMfaController::class, 'regenerateRecoveryCodes'])
-        ->middleware('throttle:5,1')
+        ->middleware('throttle:20,1')
         ->name('user.profile.mfa.recovery-codes');
     Route::put('/profile', [User_UserController::class, 'updateProfile'])
         ->middleware(['throttle:10,1', 'admin.mfa'])
