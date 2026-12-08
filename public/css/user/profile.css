@@ -295,6 +295,8 @@ html[data-theme="light"] .user-profile-page .wt-confirm-actions .wt-confirm-acce
     min-width: 0;
 }
 
+.user-profile-page .passkey-manager [data-passkey-add-button][hidden] { display: none; }
+
 .user-profile-page .passkey-list {
     display: grid;
     gap: var(--s2);
@@ -328,24 +330,9 @@ html[data-theme="light"] .user-profile-page .wt-confirm-actions .wt-confirm-acce
 .user-profile-page .passkey-status[data-state="error"] { color: var(--danger); }
 .user-profile-page .passkey-status[data-state="success"] { color: var(--brand-hover); }
 
-.user-profile-page .passkey-add-form {
-    display: grid;
-    gap: var(--s3);
-}
-
-.user-profile-page .passkey-add-form[hidden] { display: none; }
-
-.user-profile-page .passkey-form-actions {
-    display: flex;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: var(--s2);
-}
-
+.user-profile-page .passkey-manager [data-passkey-register]:disabled { opacity: .5; cursor: wait; }
 .user-profile-page .passkey-remove-button { flex: 0 0 auto; }
 
 @media (max-width: 560px) {
     .user-profile-page .passkey-list-item { align-items: stretch; flex-direction: column; }
-    .user-profile-page .passkey-form-actions { flex-direction: column-reverse; }
-    .user-profile-page .passkey-form-actions .btn { width: 100%; }
 }

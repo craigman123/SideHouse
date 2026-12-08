@@ -1017,6 +1017,8 @@ a.is-cancelling-disabled {
     color: var(--text);
 }
 
+.user-dashboard-page .passkey-prompt-card[hidden] { display: none; }
+
 .user-dashboard-page .passkey-prompt-card h2 {
     margin: 0 0 var(--s1);
     color: var(--text);
@@ -1030,7 +1032,8 @@ a.is-cancelling-disabled {
     line-height: var(--line-height-body);
 }
 
-.user-dashboard-page .passkey-prompt-card a {
+.user-dashboard-page .passkey-prompt-card button {
+    box-sizing: border-box;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1038,19 +1041,40 @@ a.is-cancelling-disabled {
     padding: var(--s2) var(--s4);
     border: 1px solid var(--brand);
     border-radius: var(--r-pill);
+    background: transparent;
     color: var(--confirm-text);
+    font-family: var(--font-family);
     font-size: var(--font-size-button);
     font-weight: var(--font-weight-button);
-    text-decoration: none;
+    cursor: pointer;
 }
 
-.user-dashboard-page .passkey-prompt-card a:focus-visible {
+.user-dashboard-page .passkey-prompt-card button[hidden] { display: none; }
+
+.user-dashboard-page .passkey-prompt-actions {
+    display: grid;
+    flex: 0 0 auto;
+    gap: var(--s2);
+}
+
+.user-dashboard-page .passkey-prompt-status {
+    max-width: 220px;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-body);
+    text-align: center;
+}
+
+.user-dashboard-page .passkey-prompt-status[data-state="error"] { color: var(--danger); }
+
+.user-dashboard-page .passkey-prompt-card button:focus-visible {
     outline: 2px solid var(--brand);
     outline-offset: 2px;
 }
 
 @media (hover: hover) {
-    .user-dashboard-page .passkey-prompt-card a:hover {
+    .user-dashboard-page .passkey-prompt-card button:hover:not(:disabled) {
         background: var(--confirm-hover-bg);
         border-color: var(--confirm-hover-border);
         color: var(--confirm-hover-text);
@@ -1059,5 +1083,6 @@ a.is-cancelling-disabled {
 
 @media (max-width: 560px) {
     .user-dashboard-page .passkey-prompt-card { align-items: stretch; flex-direction: column; padding: var(--s4); }
-    .user-dashboard-page .passkey-prompt-card a { width: 100%; box-sizing: border-box; }
+    .user-dashboard-page .passkey-prompt-card button { width: 100%; }
+    .user-dashboard-page .passkey-prompt-status { max-width: none; }
 }

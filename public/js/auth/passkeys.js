@@ -38,13 +38,49 @@
         return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString();
     }
 
+    async function registerPasskey(root, button, setStatus, onCreated) {
+        const idleLabel = button.textContent;
+        button.disabled = true;
+        button.textContent = 'Waiting for device…';
+        setStatus('Follow your device prompt to create a passkey.');
+
+        try {
+            const optionsResponse = await fetch(root.dataset.optionsUrl, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: requestHeaders(true),
+                body: JSON.stringify({}),
+            });
+            const options = await readJson(optionsResponse);
+            const credential = await webAuthn.startRegistration({ optionsJSON: options });
+            const saveResponse = await fetch(root.dataset.storeUrl, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: requestHeaders(true),
+                body: JSON.stringify({
+                    start_registration_response: JSON.stringify(credential),
+                }),
+            });
+            const result = await readJson(saveResponse);
+            await onCreated(result);
+        } catch (error) {
+            const cancelled = error.name === 'NotAllowedError'
+                || error.name === 'AbortError'
+                || error.code === 'ERROR_CEREMONY_ABORTED';
+            setStatus(
+                cancelled ? 'Passkey setup was cancelled. You can try again.' : error.message,
+                'error'
+            );
+        } finally {
+            button.disabled = false;
+            button.textContent = idleLabel;
+        }
+    }
+
     function initializeManager(manager) {
         const list = manager.querySelector('[data-passkey-list]');
         const status = manager.querySelector('[data-passkey-status]');
         const addButton = manager.querySelector('[data-passkey-add-button]');
-        const form = manager.querySelector('[data-passkey-add-form]');
-        const submitButton = manager.querySelector('[data-passkey-submit]');
-        const cancelButton = manager.querySelector('[data-passkey-cancel]');
         let browserSupported = null;
 
         function setStatus(message, state = '') {
@@ -137,64 +173,10 @@
         }
 
         addButton.addEventListener('click', () => {
-            form.hidden = false;
-            addButton.hidden = true;
-            form.querySelector('input[name="current_password"]').focus();
-        });
-
-        cancelButton.addEventListener('click', () => {
-            form.reset();
-            form.hidden = true;
-            addButton.hidden = false;
-            setStatus('');
-            addButton.focus();
-        });
-
-        form.addEventListener('submit', async (event) => {
-            event.preventDefault();
-            submitButton.disabled = true;
-            submitButton.textContent = 'Waiting for device…';
-            form.setAttribute('aria-busy', 'true');
-            setStatus('Confirm your password, then follow your device prompt.');
-
-            try {
-                const formData = new FormData(form);
-                const optionsResponse = await fetch(manager.dataset.optionsUrl, {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: requestHeaders(true),
-                    body: JSON.stringify({
-                        current_password: formData.get('current_password'),
-                    }),
-                });
-                const options = await readJson(optionsResponse);
-                const credential = await webAuthn.startRegistration({ optionsJSON: options });
-                const saveResponse = await fetch(manager.dataset.storeUrl, {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: requestHeaders(true),
-                    body: JSON.stringify({
-                        name: formData.get('name'),
-                        start_registration_response: JSON.stringify(credential),
-                    }),
-                });
-                const result = await readJson(saveResponse);
-
-                form.reset();
-                form.hidden = true;
-                addButton.hidden = false;
+            registerPasskey(manager, addButton, setStatus, async (result) => {
                 await loadPasskeys();
                 setStatus(result.message || 'Passkey added.', 'success');
-            } catch (error) {
-                const cancelled = error.name === 'NotAllowedError' || error.name === 'AbortError';
-                setStatus(cancelled
-                    ? 'Passkey setup was cancelled. You can try again.'
-                    : error.message, 'error');
-            } finally {
-                form.removeAttribute('aria-busy');
-                submitButton.disabled = false;
-                submitButton.textContent = 'Add passkey';
-            }
+            });
         });
 
         supportsPasskeys().then((supported) => {
@@ -211,6 +193,32 @@
         });
 
         loadPasskeys();
+    }
+
+    function initializePrompt(prompt) {
+        const button = prompt.querySelector('[data-passkey-register]');
+        const status = prompt.querySelector('[data-passkey-prompt-status]');
+
+        function setStatus(message, state = '') {
+            status.textContent = message;
+            status.dataset.state = state;
+        }
+
+        button.addEventListener('click', () => {
+            registerPasskey(prompt, button, setStatus, async () => {
+                prompt.hidden = true;
+            });
+        });
+
+        supportsPasskeys().then((supported) => {
+            button.hidden = !supported;
+            if (!supported) {
+                setStatus('Passkeys are not supported in this browser.');
+            }
+        }).catch(() => {
+            button.hidden = true;
+            setStatus('Passkey support could not be checked.', 'error');
+        });
     }
 
     function initializeLogin(login) {
@@ -298,6 +306,7 @@
 
     document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('[data-passkey-manager]').forEach(initializeManager);
+        document.querySelectorAll('[data-passkey-prompt]').forEach(initializePrompt);
         document.querySelectorAll('[data-passkey-login]').forEach(initializeLogin);
     });
 })();

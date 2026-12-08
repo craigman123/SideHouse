@@ -120,12 +120,21 @@
     </section>
 
     @unless ($hasPasskeys)
-        <section class="passkey-prompt-card" aria-labelledby="passkey-prompt-title">
+        <section
+            class="passkey-prompt-card"
+            aria-labelledby="passkey-prompt-title"
+            data-passkey-prompt
+            data-options-url="{{ route('user.profile.passkeys.options') }}"
+            data-store-url="{{ route('user.profile.passkeys.store') }}"
+        >
             <div>
                 <h2 id="passkey-prompt-title">Make your next sign-in easier</h2>
                 <p>Add a passkey to sign in with your device's fingerprint, face recognition, or screen lock. Your biometric data stays on your device.</p>
             </div>
-            <a href="{{ route('user.profile') }}#profilePasskeys">Add a passkey</a>
+            <div class="passkey-prompt-actions">
+                <button type="button" data-passkey-register hidden>Add a passkey</button>
+                <p class="passkey-prompt-status" data-passkey-prompt-status role="status" aria-live="polite"></p>
+            </div>
         </section>
     @endunless
 

@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsureAccessVersion;
+use App\Mail\PasskeyAddedNoticeMail;
 use App\Models\User;
 use App\Services\Passkeys\PasskeyAssertionVerifier;
 use App\Support\ActivityLogger;
+use App\Support\BrevoMailer;
 use App\Support\GuardSessionState;
 use App\Support\RoleSafeLoginRedirect;
 use Illuminate\Http\JsonResponse;
@@ -14,7 +16,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Spatie\LaravelPasskeys\Actions\GeneratePasskeyRegisterOptionsAction;
 use Spatie\LaravelPasskeys\Actions\StorePasskeyAction;
@@ -123,13 +124,6 @@ class CustomerPasskeyController extends Controller
     public function registrationOptions(Request $request): \Illuminate\Http\Response|JsonResponse
     {
         $user = $this->customer($request);
-        $validated = $request->validate([
-            'current_password' => ['required', 'string'],
-        ]);
-
-        if (! Hash::check($validated['current_password'], $user->password)) {
-            return response()->json(['message' => 'The current password is incorrect.'], 422);
-        }
 
         if ($user->passkeys()->count() >= self::MAX_PASSKEYS) {
             return response()->json(['message' => 'You can save up to five passkeys.'], 422);
@@ -153,7 +147,6 @@ class CustomerPasskeyController extends Controller
     {
         $user = $this->customer($request);
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:100'],
             'start_registration_response' => ['required', 'string', 'json'],
         ]);
 
@@ -164,20 +157,22 @@ class CustomerPasskeyController extends Controller
         }
 
         try {
-            $passkey = DB::transaction(function () use ($user, $validated, $optionsJson): SpatiePasskey {
+            $userAgent = $request->userAgent();
+            $passkey = DB::transaction(function () use ($user, $validated, $optionsJson, $userAgent): SpatiePasskey {
                 $lockedUser = User::query()->lockForUpdate()->findOrFail($user->getKey());
                 if ($lockedUser->role !== 'user' || $lockedUser->passkeys()->count() >= self::MAX_PASSKEYS) {
                     abort(422, 'You can save up to five passkeys.');
                 }
 
                 $action = Config::getAction('store_passkey', StorePasskeyAction::class);
+                $name = $this->passkeyName($userAgent, $lockedUser);
 
                 return $action->execute(
                     $lockedUser,
                     $validated['start_registration_response'],
                     $optionsJson,
                     config('passkeys.relying_party.id'),
-                    ['name' => $validated['name']],
+                    ['name' => $name],
                 );
             });
         } catch (Throwable $exception) {
@@ -195,6 +190,7 @@ class CustomerPasskeyController extends Controller
             subject: $passkey,
             properties: ['passkey_id' => $passkey->getKey()],
         );
+        $this->sendPasskeyAddedEmailAfterResponse($user);
 
         return response()->json([
             'message' => 'Passkey added.',
@@ -229,6 +225,62 @@ class CustomerPasskeyController extends Controller
         abort_unless($user instanceof User && $user->role === 'user', 403);
 
         return $user;
+    }
+
+    private function passkeyName(?string $userAgent, User $user): string
+    {
+        $userAgent ??= '';
+
+        $browser = match (true) {
+            preg_match('/Edg(?:A|iOS)?\//i', $userAgent) === 1 => 'Edge',
+            preg_match('/OPR\//i', $userAgent) === 1 => 'Opera',
+            preg_match('/FxiOS\//i', $userAgent) === 1,
+            preg_match('/Firefox\//i', $userAgent) === 1 => 'Firefox',
+            preg_match('/CriOS\//i', $userAgent) === 1,
+            preg_match('/Chrome\//i', $userAgent) === 1 => 'Chrome',
+            preg_match('/Safari\//i', $userAgent) === 1 => 'Safari',
+            default => null,
+        };
+
+        $platform = match (true) {
+            preg_match('/Android/i', $userAgent) === 1 => 'Android',
+            preg_match('/iPhone|iPod/i', $userAgent) === 1 => 'iPhone',
+            preg_match('/iPad/i', $userAgent) === 1 => 'iPad',
+            preg_match('/Windows NT/i', $userAgent) === 1 => 'Windows',
+            preg_match('/Macintosh|Mac OS X/i', $userAgent) === 1 => 'Mac',
+            preg_match('/Linux/i', $userAgent) === 1 => 'Linux',
+            default => null,
+        };
+
+        if ($browser !== null && $platform !== null) {
+            return "{$browser} on {$platform}";
+        }
+
+        return 'Passkey '.($user->passkeys()->count() + 1);
+    }
+
+    private function sendPasskeyAddedEmailAfterResponse(User $user): void
+    {
+        $sent = false;
+        $email = $user->email;
+        $name = $user->name;
+        $userId = (int) $user->user_id;
+
+        app()->terminating(static function () use (&$sent, $email, $name, $userId): void {
+            if ($sent) {
+                return;
+            }
+            $sent = true;
+
+            try {
+                BrevoMailer::send($email, $name, new PasskeyAddedNoticeMail($name));
+            } catch (Throwable $exception) {
+                Log::error('Passkey-added email could not be sent.', [
+                    'user_id' => $userId,
+                    'exception' => $exception::class,
+                ]);
+            }
+        });
     }
 
     private function validCeremony(mixed $optionsJson, mixed $createdAt): bool

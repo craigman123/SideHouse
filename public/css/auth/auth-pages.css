@@ -547,6 +547,8 @@ html[data-theme="light"] .auth-page .auth-bubble-layer > .bg-particle {
     transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
 }
 
+.auth-page .passkey-login-button[hidden] { display: none; }
+
 .auth-page .passkey-login-button:focus-visible {
     outline: 2px solid var(--brand);
     outline-offset: 2px;

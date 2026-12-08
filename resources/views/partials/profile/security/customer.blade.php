@@ -43,26 +43,11 @@
         <div>
             <p class="preference-label">Biometrics / Passkey</p>
             <p class="preference-sub">Sign in with your device's fingerprint, face recognition, or screen lock. Your biometric data stays on your device.</p>
-            <p class="preference-sub">If you use Google sign-in and have not set a password, use Forgot password? on the login page first.</p>
         </div>
         <div class="passkey-manager-controls">
             <ul class="passkey-list" data-passkey-list aria-label="Saved passkeys"></ul>
             <p class="passkey-status" data-passkey-status role="status" aria-live="polite">Loading saved passkeys…</p>
-            <button type="button" class="btn btn-secondary" data-passkey-add-button hidden>Add passkey</button>
-            <form class="passkey-add-form" data-passkey-add-form hidden>
-                <div class="profile-item">
-                    <label for="passkeyName">Passkey name</label>
-                    <input type="text" id="passkeyName" name="name" maxlength="100" autocomplete="off" required>
-                </div>
-                <div class="profile-item">
-                    <label for="passkeyCurrentPassword">Current password</label>
-                    <input type="password" id="passkeyCurrentPassword" name="current_password" autocomplete="current-password" required>
-                </div>
-                <div class="passkey-form-actions">
-                    <button type="button" class="btn btn-secondary" data-passkey-cancel>Cancel</button>
-                    <button type="submit" class="btn btn-primary" data-passkey-submit>Add passkey</button>
-                </div>
-            </form>
+            <button type="button" class="btn btn-secondary" data-passkey-add-button data-passkey-register hidden>Add passkey</button>
         </div>
     </div>
     @if (session('customer_mfa_recovery_codes'))

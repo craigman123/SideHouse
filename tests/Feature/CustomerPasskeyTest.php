@@ -7,9 +7,11 @@ use App\Models\Passkey;
 use App\Services\Passkeys\PasskeyAssertionVerifier;
 use App\Support\GuardSessionState;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Spatie\LaravelPasskeys\Actions\StorePasskeyAction;
 use Spatie\LaravelPasskeys\Models\Concerns\HasPasskeys;
@@ -28,39 +30,61 @@ class CustomerPasskeyTest extends TestCase
         parent::setUp();
         config([
             'auth.multi_guard' => false,
+            'services.brevo.key' => 'fake-brevo-key',
+            'mail.from.address' => 'test@example.test',
+            'mail.from.name' => 'Side House',
             'passkeys.actions.store_passkey' => FakeCustomerPasskeyStoreAction::class,
+        ]);
+        Http::fake([
+            'https://api.brevo.com/*' => Http::response([], 201),
         ]);
     }
 
-    public function test_registration_requires_password_and_stores_a_named_passkey(): void
+    public function test_registration_needs_no_password_and_names_the_passkey_from_user_agent(): void
     {
-        $customer = User::factory()->create(['role' => 'user', 'password' => 'password']);
+        $customer = User::factory()->create(['role' => 'user']);
         $this->actingAs($customer, 'web');
 
-        $this->postJson('/profile/passkeys/options', ['current_password' => 'wrong-password'])
-            ->assertUnprocessable()
-            ->assertJsonPath('message', 'The current password is incorrect.');
-
-        $options = $this->postJson('/profile/passkeys/options', ['current_password' => 'password'])
-            ->assertOk();
+        $options = $this->postJson('/profile/passkeys/options')->assertOk();
         $this->assertNotEmpty($options->json('user.id'));
         $this->assertNotEmpty(session('passkey-registration-options'));
 
-        $response = $this->postJson('/profile/passkeys', [
-            'name' => 'My phone',
+        $response = $this->withServerVariables([
+            'HTTP_USER_AGENT' => 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/123.0.0.0 Mobile Safari/537.36',
+        ])->postJson('/profile/passkeys', [
             'start_registration_response' => '{}',
         ])->assertCreated();
 
         $this->assertDatabaseHas('passkeys', [
             'authenticatable_id' => $customer->user_id,
-            'name' => 'My phone',
+            'name' => 'Chrome on Android',
         ]);
         $this->assertDatabaseHas('activity_logs', [
             'action' => 'user.passkey_added',
             'user_id' => $customer->user_id,
         ]);
-        $this->assertSame('My phone', $response->json('passkey.name'));
+        $this->assertSame('Chrome on Android', $response->json('passkey.name'));
         $this->assertArrayNotHasKey('data', $response->json('passkey'));
+        Http::assertSent(function (ClientRequest $request) use ($customer): bool {
+            $payload = json_decode($request->body(), true);
+
+            return $request->url() === 'https://api.brevo.com/v3/smtp/email'
+                && ($payload['to'][0]['email'] ?? null) === $customer->email
+                && ($payload['subject'] ?? null) === 'A passkey was added to your account'
+                && str_contains((string) ($payload['htmlContent'] ?? ''), 'A passkey was added to your account.');
+        });
+    }
+
+    public function test_unrecognized_user_agent_uses_sequential_passkey_name(): void
+    {
+        $customer = User::factory()->create(['role' => 'user']);
+        $this->actingAs($customer, 'web');
+        $this->postJson('/profile/passkeys/options')->assertOk();
+
+        $this->withServerVariables(['HTTP_USER_AGENT' => 'UnknownBrowser/1.0'])
+            ->postJson('/profile/passkeys', ['start_registration_response' => '{}'])
+            ->assertCreated()
+            ->assertJsonPath('passkey.name', 'Passkey 1');
     }
 
     public function test_customer_can_list_and_remove_only_their_own_passkeys(): void
@@ -98,11 +122,14 @@ class CustomerPasskeyTest extends TestCase
         $this->get('/profile')
             ->assertOk()
             ->assertSee('data-passkey-manager', false)
-            ->assertSee('Add passkey');
+            ->assertSee('data-passkey-register', false)
+            ->assertDontSee('passkeyCurrentPassword')
+            ->assertDontSee('passkeyName');
 
         $this->get('/my-dashboard')
             ->assertOk()
-            ->assertSee('Make your next sign-in easier');
+            ->assertSee('Make your next sign-in easier')
+            ->assertSee('data-passkey-register', false);
 
         $this->storedPasskey($customer, 'Phone');
 
@@ -236,7 +263,7 @@ class CustomerPasskeyTest extends TestCase
         }
         $this->actingAs($customer, 'web');
 
-        $this->postJson('/profile/passkeys/options', ['current_password' => 'password'])
+        $this->postJson('/profile/passkeys/options')
             ->assertUnprocessable()
             ->assertJsonPath('message', 'You can save up to five passkeys.');
     }
