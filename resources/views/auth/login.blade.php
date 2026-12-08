@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="{{ asset('css/auth/mfa-modal.css') }}">
     <link rel="stylesheet" href="{{ asset('css/guest/theme-toggle.css') }}">
     <link rel="stylesheet" href="{{ asset('css/auth/auth-pages.css') }}?v={{ filemtime(public_path('css/auth/auth-pages.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/auth/password-reset.css') }}?v={{ filemtime(public_path('css/auth/password-reset.css')) }}">
     @if ($christmasThemeEnabled)
         <link rel="stylesheet" href="{{ asset('css/christmas-theme.css') }}?v={{ filemtime(public_path('css/christmas-theme.css')) }}">
     @endif
@@ -93,6 +94,8 @@
                 <button type="submit" class="btn-primary" id="loginSubmitBtn">Log In</button>
             </form>
 
+            <button type="button" class="password-reset-trigger" id="password-reset-open" aria-haspopup="dialog" aria-controls="password-reset-modal">Forgot password?</button>
+
             <div class="auth-footer">
                 @if ($loginLane === 'customer')
                     <br>Don't have an account? <a href="{{ route('register') }}">Register</a>
@@ -100,6 +103,59 @@
                 <p class="auth-footer-back">Book as Guest <a href="{{ route('landing') }}">here</a></p>
             </div>
         </div>
+    </div>
+
+    <div
+        class="password-reset-modal"
+        id="password-reset-modal"
+        data-request-url="{{ route('password.reset.request') }}"
+        data-verify-url="{{ route('password.reset.verify') }}"
+        data-complete-url="{{ route('password.reset.complete') }}"
+        data-login-url="{{ route('login') }}"
+        hidden
+    >
+        <div class="password-reset-backdrop" data-password-reset-close></div>
+        <section class="password-reset-dialog" role="dialog" aria-modal="true" aria-labelledby="password-reset-title" tabindex="-1">
+            <header class="password-reset-header">
+                <h2 id="password-reset-title">Reset your password</h2>
+                <button type="button" class="password-reset-close" data-password-reset-close aria-label="Close password reset">&times;</button>
+            </header>
+
+            <section class="password-reset-step" data-password-reset-step="email">
+                <p>Enter the email address on your account.</p>
+                <form data-password-reset-email-form>
+                    <div class="form-group">
+                        <label for="password-reset-email">Email</label>
+                        <input id="password-reset-email" type="email" name="email" autocomplete="email" required>
+                    </div>
+                    <button class="btn-primary" type="submit">Send code</button>
+                </form>
+            </section>
+
+            <section class="password-reset-step" data-password-reset-step="code" hidden>
+                <p>Enter the six-digit code sent to your email.</p>
+                <form data-password-reset-code-form>
+                    <div class="password-reset-code-inputs" data-password-reset-code-input role="group" aria-label="6-digit verification code"></div>
+                    <button class="btn-primary" type="submit">Verify code</button>
+                </form>
+                <button class="password-reset-resend" type="button" data-password-reset-resend disabled>Resend code (60s)</button>
+            </section>
+
+            <section class="password-reset-step" data-password-reset-step="password" hidden>
+                <p>Choose a new password with at least 12 characters.</p>
+                <form data-password-reset-complete-form>
+                    <div class="form-group">
+                        <label for="password-reset-new-password">New password</label>
+                        <input id="password-reset-new-password" type="password" name="password" autocomplete="new-password" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="password-reset-confirmation">Confirm new password</label>
+                        <input id="password-reset-confirmation" type="password" name="password_confirmation" autocomplete="new-password" required>
+                    </div>
+                    <button class="btn-primary" type="submit">Reset password</button>
+                </form>
+            </section>
+        </section>
     </div>
 
     {{-- ==================== MFA MODAL ==================== --}}
@@ -149,6 +205,8 @@
     </div>
 
     <script src="{{ asset('js/auth/google-signin.js') }}?v={{ filemtime(public_path('js/auth/google-signin.js')) }}" defer></script>
+    <script src="{{ asset('js/auth/six-digit-code-input.js') }}?v={{ filemtime(public_path('js/auth/six-digit-code-input.js')) }}" defer></script>
+    <script src="{{ asset('js/auth/password-reset.js') }}?v={{ filemtime(public_path('js/auth/password-reset.js')) }}" defer></script>
 
     <div id="flashData"
         data-error="{{ $errors->any() ? $errors->first() : '' }}"

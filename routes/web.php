@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\EquipmentAvailabilityController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\ViewAsController;
 use App\Http\Controllers\Auth\MfaController;
 use App\Http\Controllers\Auth\CustomerMfaController;
@@ -236,6 +237,13 @@ if (! config('auth.multi_guard')) {
         }
     }
 }
+
+Route::post('/password-reset/request', [PasswordResetController::class, 'sendCode'])
+    ->name('password.reset.request');
+Route::post('/password-reset/verify', [PasswordResetController::class, 'verifyCode'])
+    ->name('password.reset.verify');
+Route::post('/password-reset/complete', [PasswordResetController::class, 'resetPassword'])
+    ->name('password.reset.complete');
 
 Route::middleware(['auth', 'real-admin.view-as', 'admin.mfa', 'throttle:20,1'])->group(function () {
     Route::post('/switch-access', [ViewAsController::class, 'switch'])->name('view-as.switch');
