@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="{{ asset('css/tokens.css') }}">
     <link rel="stylesheet" href="{{ asset('css/fonts.css') }}">
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/auth/mfa-modal.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/auth/mfa-modal.css') }}?v={{ filemtime(public_path('css/auth/mfa-modal.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/guest/theme-toggle.css') }}">
     <link rel="stylesheet" href="{{ asset('css/auth/auth-pages.css') }}?v={{ filemtime(public_path('css/auth/auth-pages.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/auth/password-reset.css') }}?v={{ filemtime(public_path('css/auth/password-reset.css')) }}">
@@ -20,7 +20,7 @@
     <link rel="icon" type="image/png" href="{{ asset('images/tab_icon.png') }}">
     <script src="{{ asset('js/app.js') }}" defer></script>
     <script src="{{ asset('js/auth/auth-session.js') }}?v={{ filemtime(public_path('js/auth/auth-session.js')) }}" defer></script>
-    <script src="{{ asset('js/auth/mfa-modal.js') }}" defer></script>
+    <script src="{{ asset('js/auth/mfa-modal.js') }}?v={{ filemtime(public_path('js/auth/mfa-modal.js')) }}" defer></script>
     @if ($christmasThemeEnabled)
         <script src="{{ asset('js/christmas-theme.js') }}?v={{ filemtime(public_path('js/christmas-theme.js')) }}" defer></script>
     @endif
@@ -190,9 +190,12 @@
                     <p class="mfa-secret-text">Or enter this code manually:<br><code id="mfa-secret"></code></p>
 
                     <form id="mfa-setup-form">
-                        <input type="text" id="mfa-setup-code" maxlength="6" placeholder="Enter 6-digit code" autocomplete="one-time-code" required>
+                        <div class="mfa-code-entry" data-mfa-code-entry>
+                            <div class="mfa-code-inputs" data-mfa-code-boxes role="group" aria-label="6-digit authenticator code"></div>
+                            <input type="text" id="mfa-setup-code" class="mfa-code-source-input" data-mfa-code-source maxlength="6" placeholder="Enter 6-digit code" autocomplete="one-time-code" required>
+                        </div>
                         <div id="mfa-setup-error" class="mfa-error hidden"></div>
-                        <button type="submit" class="mfa-btn">Enable MFA</button>
+                        <button type="submit" class="mfa-btn" disabled>Enable MFA</button>
                     </form>
                 </div>
 
@@ -200,9 +203,15 @@
                 <div id="mfa-challenge-view" class="hidden">
                     <p>Enter the 6-digit code from your authenticator app<br>(or a recovery code).</p>
                     <form id="mfa-challenge-form">
-                        <input type="text" id="mfa-challenge-code" maxlength="10" placeholder="6-digit code or recovery code" autocomplete="one-time-code" required>
+                        <div class="mfa-code-entry" data-mfa-code-entry>
+                            <div class="mfa-code-inputs" data-mfa-code-boxes role="group" aria-label="6-digit authenticator code"></div>
+                            <label class="mfa-code-recovery-label" data-mfa-recovery-label for="mfa-challenge-code" hidden>Recovery code</label>
+                            <input type="text" id="mfa-challenge-code" class="mfa-code-source-input" data-mfa-code-source maxlength="10" placeholder="6-digit code or recovery code" autocomplete="one-time-code" required>
+                            <button type="button" class="mfa-code-mode-link" data-mfa-use-recovery>Use a recovery code instead</button>
+                            <button type="button" class="mfa-code-mode-link" data-mfa-use-authenticator hidden>Use authenticator code</button>
+                        </div>
                         <div id="mfa-challenge-error" class="mfa-error hidden"></div>
-                        <button type="submit" class="mfa-btn">Verify</button>
+                        <button type="submit" class="mfa-btn" disabled>Verify</button>
                     </form>
                 </div>
 
@@ -219,6 +228,7 @@
 
     <script src="{{ asset('js/auth/google-signin.js') }}?v={{ filemtime(public_path('js/auth/google-signin.js')) }}" defer></script>
     <script src="{{ asset('js/auth/six-digit-code-input.js') }}?v={{ filemtime(public_path('js/auth/six-digit-code-input.js')) }}" defer></script>
+    <script src="{{ asset('js/auth/mfa-code-inputs.js') }}?v={{ filemtime(public_path('js/auth/mfa-code-inputs.js')) }}" defer></script>
     <script src="{{ asset('js/auth/password-strength.js') }}?v={{ filemtime(public_path('js/auth/password-strength.js')) }}" defer></script>
     <script src="{{ asset('js/auth/password-reset.js') }}?v={{ filemtime(public_path('js/auth/password-reset.js')) }}" defer></script>
 

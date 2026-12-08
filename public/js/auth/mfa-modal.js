@@ -5,6 +5,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const setupView   = document.getElementById('mfa-setup-view');
     const challengeView = document.getElementById('mfa-challenge-view');
     const recoveryView  = document.getElementById('mfa-recovery-view');
+    const setupCodeInput = () => window.MfaCodeInputs?.get('mfa-setup-code');
+    const challengeCodeInput = () => window.MfaCodeInputs?.get('mfa-challenge-code');
 
     // Was previously undefined here — only existed inside google-signin.js's
     // own closure. Read it off the same data attribute on the login page.
@@ -119,6 +121,9 @@ document.addEventListener('DOMContentLoaded', () => {
             challengeView.classList.add('hidden');
             recoveryView.classList.add('hidden');
             modal.classList.remove('hidden');
+            setupCodeInput()?.clear();
+            setupCodeInput()?.setError(false);
+            setupCodeInput()?.focus();
         } catch (err) {
             if (!window.SideHouseAuthSession.handleExpired(err)) {
                 console.error(err);
@@ -137,6 +142,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const originalLabel = setupSubmitBtn.textContent;
         setupSubmitBtn.disabled = true;
         setupSubmitBtn.textContent = 'Enabling MFA…';
+        setupCodeInput()?.setBusy(true);
 
         try {
             const res = await fetch(loginForm.dataset.mfaEnableUrl, {
@@ -155,7 +161,12 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!res.ok) {
                 errorEl.textContent = data.message || 'Invalid code';
                 errorEl.classList.remove('hidden');
-                setupSubmitBtn.disabled = false;
+                if (res.status === 422) {
+                    setupCodeInput()?.clear();
+                    setupCodeInput()?.setError(true);
+                    setupCodeInput()?.focus();
+                }
+                setupCodeInput()?.updateButtonState();
                 setupSubmitBtn.textContent = originalLabel;
                 return;
             }
@@ -185,8 +196,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 errorEl.textContent = err.message || 'Unable to enable MFA. Please try again.';
                 errorEl.classList.remove('hidden');
             }
-            setupSubmitBtn.disabled = false;
+            setupCodeInput()?.updateButtonState();
             setupSubmitBtn.textContent = originalLabel;
+        } finally {
+            setupCodeInput()?.setBusy(false);
         }
     });
 
@@ -197,7 +210,9 @@ document.addEventListener('DOMContentLoaded', () => {
         recoveryView.classList.add('hidden');
         challengeView.classList.remove('hidden');
         modal.classList.remove('hidden');
-        document.getElementById('mfa-challenge-code').focus();
+        challengeCodeInput()?.setRecoveryMode(false);
+        challengeCodeInput()?.setError(false);
+        challengeCodeInput()?.focus();
     }
 
     function updateCsrfToken(token) {
@@ -215,6 +230,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const originalLabel = verifyBtn.textContent;
         verifyBtn.disabled = true;
         verifyBtn.textContent = 'Verifying…';
+        challengeCodeInput()?.setBusy(true);
 
         try {
             const res = await fetch(loginForm.dataset.mfaVerifyUrl, {
@@ -233,7 +249,12 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!res.ok) {
                 errorEl.textContent = data.message || 'Invalid code';
                 errorEl.classList.remove('hidden');
-                verifyBtn.disabled = false;
+                if (res.status === 422) {
+                    challengeCodeInput()?.clear();
+                    challengeCodeInput()?.setError(true);
+                    challengeCodeInput()?.focus();
+                }
+                challengeCodeInput()?.updateButtonState();
                 verifyBtn.textContent = originalLabel;
                 return;
             }
@@ -246,8 +267,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 errorEl.textContent = err.message || 'Unable to verify MFA. Please try again.';
                 errorEl.classList.remove('hidden');
             }
-            verifyBtn.disabled = false;
+            challengeCodeInput()?.updateButtonState();
             verifyBtn.textContent = originalLabel;
+        } finally {
+            challengeCodeInput()?.setBusy(false);
         }
     });
 });

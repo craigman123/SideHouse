@@ -110,6 +110,131 @@
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 15%, transparent);
 }
 
+.mfa-code-entry {
+    position: relative;
+    min-width: 0;
+}
+
+.mfa-code-inputs {
+    display: flex;
+    justify-content: center;
+    gap: var(--s3);
+    min-width: 0;
+    margin: 0 0 var(--s3);
+}
+
+.mfa-code-inputs[hidden],
+.mfa-code-recovery-label[hidden],
+.mfa-code-mode-link[hidden] {
+    display: none;
+}
+
+.mfa-modal .mfa-code-inputs input[type="text"],
+.auth-page .mfa-code-inputs input[type="text"] {
+    box-sizing: border-box;
+    flex: 0 1 48px;
+    min-width: 0;
+    width: 48px;
+    height: 52px;
+    min-height: 52px;
+    margin: 0;
+    padding: var(--s2);
+    border: 1px solid var(--brand);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+    color: var(--text);
+    font-family: var(--font-family);
+    font-size: 1.25rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--font-weight-body);
+    letter-spacing: normal;
+    text-align: center;
+}
+
+.mfa-code-inputs input[data-filled="true"] {
+    background: var(--surface);
+}
+
+.mfa-code-inputs input:focus,
+.mfa-code-inputs input:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+    border-color: var(--brand);
+}
+
+.mfa-code-entry[data-error="true"] .mfa-code-inputs input,
+.mfa-code-entry[data-error="true"] .mfa-code-source-visible {
+    border-color: var(--danger);
+}
+
+.mfa-code-entry[data-error="true"] .mfa-code-source-visible {
+    border-color: var(--danger) !important;
+}
+
+.mfa-code-entry .mfa-code-source-input {
+    position: absolute !important;
+    width: 1px !important;
+    min-width: 1px !important;
+    height: 1px !important;
+    min-height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+}
+
+.mfa-code-entry .mfa-code-source-input.mfa-code-source-visible {
+    position: static !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 48px !important;
+    margin: 0 0 var(--s3) !important;
+    padding: var(--s3) var(--s4) !important;
+    overflow: visible !important;
+    clip: auto !important;
+    clip-path: none !important;
+    white-space: normal !important;
+    border: 1px solid var(--border) !important;
+    border-radius: var(--r-md) !important;
+    background: var(--surface-2) !important;
+    color: var(--text) !important;
+    font-size: var(--font-size-body) !important;
+    letter-spacing: normal !important;
+    text-align: left !important;
+}
+
+.mfa-code-recovery-label {
+    display: block;
+    margin: 0 0 var(--s2);
+    color: var(--text);
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-small);
+}
+
+.mfa-code-mode-link {
+    display: block;
+    min-height: 44px;
+    margin: 0 auto var(--s2);
+    padding: var(--s2) var(--s3);
+    border: 0;
+    background: transparent;
+    color: var(--brand);
+    font: inherit;
+    font-size: var(--font-size-small);
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+    cursor: pointer;
+}
+
+.mfa-code-mode-link:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
+
 .mfa-btn {
     width: 100%;
     padding: 13px;
@@ -244,6 +369,10 @@
         padding: 10px 12px;
     }
 
+    .mfa-code-inputs {
+        gap: var(--s1);
+    }
+
     .mfa-btn {
         padding: 12px;
         font-size: 14px;
@@ -267,6 +396,10 @@
 
     .mfa-modal input[type="text"] {
         letter-spacing: 1px;
+    }
+
+    .mfa-code-inputs {
+        gap: var(--s1);
     }
 }
 

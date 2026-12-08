@@ -1,5 +1,5 @@
 (function () {
-    function createSixDigitCodeInput(container) {
+    function createSixDigitCodeInput(container, sourceInput = null) {
         if (!(container instanceof HTMLElement)) {
             throw new TypeError('A container element is required.');
         }
@@ -23,7 +23,16 @@
             return inputs.map((input) => input.value).join('');
         }
 
-        function distribute(digits, startIndex) {
+        function syncSource() {
+            inputs.forEach((input) => {
+                input.dataset.filled = input.value ? 'true' : 'false';
+            });
+            if (sourceInput instanceof HTMLInputElement) {
+                sourceInput.value = value();
+            }
+        }
+
+        function distribute(digits, startIndex, shouldFocus = true) {
             const cleanDigits = String(digits).replace(/\D/g, '');
             let nextIndex = startIndex;
 
@@ -33,8 +42,11 @@
                 nextIndex += 1;
             }
 
-            const focusIndex = Math.min(nextIndex, inputs.length - 1);
-            inputs[focusIndex].focus();
+            syncSource();
+            if (shouldFocus) {
+                const focusIndex = Math.min(nextIndex, inputs.length - 1);
+                inputs[focusIndex].focus();
+            }
         }
 
         inputs.forEach((input, index) => {
@@ -46,6 +58,7 @@
                 }
 
                 input.value = digits.slice(0, 1);
+                syncSource();
                 if (input.value && inputs[index + 1]) inputs[index + 1].focus();
             });
 
@@ -70,22 +83,32 @@
                     event.preventDefault();
                     if (input.value) {
                         input.value = '';
+                        syncSource();
                     } else if (inputs[index - 1]) {
                         inputs[index - 1].focus();
                         inputs[index - 1].value = '';
+                        syncSource();
                     }
                 } else if (event.key === 'Delete') {
                     input.value = '';
+                    syncSource();
                 }
             });
         });
 
         return {
             value,
+            setValue(nextValue, shouldFocus = true) {
+                inputs.forEach((input) => {
+                    input.value = '';
+                });
+                distribute(nextValue, 0, shouldFocus);
+            },
             clear() {
                 inputs.forEach((input) => {
                     input.value = '';
                 });
+                syncSource();
             },
             focus() {
                 inputs[0].focus();
