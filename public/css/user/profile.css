@@ -89,7 +89,7 @@ html.user-profile-page:not([data-theme="light"]) .wt-confirm-overlay {
 @media (hover: hover) {
     .user-profile-page .btn-primary:hover:not(:disabled) { border-color: var(--confirm-hover-border); background: var(--confirm-hover-bg); color: var(--confirm-hover-text); }
 }
-.user-profile-page .btn-change-pass {border-color: var(--brand);  font-size: calc(var(--font-size-button) - var(--s3)); transition: all .3s ease-in-out;}
+.user-profile-page .btn-change-pass {border-color: var(--brand);  font-size: var(--font-size-button); transition: all .3s ease-in-out;}
 .user-profile-page .btn-change-pass:hover:not(:disabled) { border-color: var(--brand-hover); background: var(--bg);}
 .user-profile-page .btn-secondary { border-color: var(--text-muted); background: transparent; color: var(--text); }
 .user-profile-page .btn-secondary:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); }
