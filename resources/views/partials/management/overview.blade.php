@@ -4,22 +4,22 @@
     <div class="card-grid">
         <div class="card has-card-icon overview-gradient-border">
             <p class="label card-icon-label">Total Income<x-card-icon name="trending-up" /></p>
-            <p class="value income">₱{{ number_format($totalIncome, 2) }}</p>
+            <p class="value income" data-count-up>₱{{ number_format($totalIncome, 2) }}</p>
         </div>
 
         <div class="card has-card-icon overview-gradient-border">
             <p class="label card-icon-label">Today's Income<x-card-icon name="peso-coin" /></p>
-            <p class="value income">₱{{ number_format($todayIncome, 2) }}</p>
+            <p class="value income" data-count-up>₱{{ number_format($todayIncome, 2) }}</p>
         </div>
 
         <div class="card has-card-icon overview-gradient-border">
             <p class="label card-icon-label">Total Bookings<x-card-icon name="calendar" /></p>
-            <p class="value bookings">{{ $totalBookings }}</p>
+            <p class="value bookings" data-count-up>{{ $totalBookings }}</p>
         </div>
 
         <div class="card has-card-icon overview-gradient-border">
             <p class="label card-icon-label">Today's Bookings<x-card-icon name="calendar" /></p>
-            <p class="value bookings">{{ $todayBookings }}</p>
+            <p class="value bookings" data-count-up>{{ $todayBookings }}</p>
         </div>
     </div>
 

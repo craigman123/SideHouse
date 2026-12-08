@@ -1,0 +1,46 @@
+[data-count-up],
+.motion-count-value {
+    font-variant-numeric: tabular-nums;
+}
+
+.motion-count-value {
+    display: inline-block;
+    white-space: nowrap;
+}
+
+.motion-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+[data-motion-line] {
+    transition: stroke-dashoffset 500ms ease-out;
+}
+
+[data-motion-heatmap] [data-motion-heat-cell] {
+    opacity: 0;
+    transition: opacity 500ms ease-out;
+}
+
+[data-motion-heatmap].is-motion-grown [data-motion-heat-cell] {
+    opacity: 1;
+}
+
+[data-motion-progress] {
+    transition: width 500ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-motion-heatmap] [data-motion-heat-cell],
+    [data-motion-line],
+    [data-motion-progress] {
+        transition: none;
+    }
+}

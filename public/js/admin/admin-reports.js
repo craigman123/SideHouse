@@ -71,10 +71,26 @@ document.addEventListener('DOMContentLoaded', () => {
         return `${(bytes / Math.pow(1024, i)).toFixed(1)} ${units[i]}`;
     }
 
+    function countUp(element, value) {
+        const text = String(value);
+        if (window.SideHouseMotion) window.SideHouseMotion.countUp(element, text);
+        else element.textContent = text;
+    }
+
+    function growProgress(element, width) {
+        if (window.SideHouseMotion) window.SideHouseMotion.growProgress(element, width);
+        else element.style.width = width;
+    }
+
+    function renderChartOnEntry(canvas, render) {
+        if (window.SideHouseMotion) window.SideHouseMotion.chartGrowIn(canvas, render);
+        else render(false);
+    }
+
     function setProgressBar(barEl, percent) {
         if (!barEl) return;
         const value = percent === null || percent === undefined ? 0 : Math.max(0, Math.min(100, percent));
-        barEl.style.width = `${value}%`;
+        growProgress(barEl, `${value}%`);
         barEl.classList.toggle('is-warning', value >= 70 && value < 90);
         barEl.classList.toggle('is-critical', value >= 90);
     }
@@ -93,18 +109,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const capacity = db.capacity_bytes;
         if (!capacity) {
-            segDatabase.style.width = '0%';
-            segWal.style.width = '0%';
-            segSystem.style.width = '0%';
+            growProgress(segDatabase, '0%');
+            growProgress(segWal, '0%');
+            growProgress(segSystem, '0%');
             return;
         }
 
         const pct = (bytes) => `${Math.max(0, Math.min(100, ((bytes || 0) / capacity) * 100))}%`;
 
-        segDatabase.style.width = pct(db.size_bytes);
-        segWal.style.width = db.wal_bytes != null ? pct(db.wal_bytes) : '0%';
+        growProgress(segDatabase, pct(db.size_bytes));
+        growProgress(segWal, db.wal_bytes != null ? pct(db.wal_bytes) : '0%');
         // No real "system" figure available — kept at 0 on purpose.
-        segSystem.style.width = '0%';
+        growProgress(segSystem, '0%');
     }
 
     function setError(show) {
@@ -131,7 +147,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const data = trend.map((row) => row.total);
 
         trendChart = destroyChart(trendChart);
-        trendChart = new Chart(trendCanvas, {
+        renderChartOnEntry(trendCanvas, (animate) => {
+            trendChart = new Chart(trendCanvas, {
             type: 'bar',
             data: {
                 labels,
@@ -144,6 +161,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }],
             },
             options: {
+                animation: { duration: animate ? 500 : 0 },
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
@@ -168,18 +186,23 @@ document.addEventListener('DOMContentLoaded', () => {
                 },
             },
         });
+        });
     }
 
     // ---------- Pie charts ----------
 
-    function renderPieChart(canvas, labels, data, emptyEl) {
+    function renderPieChart(canvas, labels, data, emptyEl, setChart) {
         const hasData = data.some((v) => v > 0);
         canvas.closest('.report-chart-wrap').hidden = !hasData;
         if (emptyEl) emptyEl.hidden = hasData;
 
-        if (!hasData) return null;
+        if (!hasData) {
+            setChart(null);
+            return;
+        }
 
-        return new Chart(canvas, {
+        renderChartOnEntry(canvas, (animate) => {
+            setChart(new Chart(canvas, {
             type: 'pie',
             data: {
                 labels,
@@ -191,6 +214,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }],
             },
             options: {
+                animation: { duration: animate ? 500 : 0 },
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
@@ -206,46 +230,50 @@ document.addEventListener('DOMContentLoaded', () => {
                     },
                 },
             },
+            }));
         });
     }
 
     function renderPaymentMethodChart(rows) {
         paymentMethodChart = destroyChart(paymentMethodChart);
-        paymentMethodChart = renderPieChart(
+        renderPieChart(
             paymentMethodCanvas,
             rows.map((r) => r.label),
             rows.map((r) => r.total),
-            paymentMethodEmpty
+            paymentMethodEmpty,
+            (chart) => { paymentMethodChart = chart; }
         );
     }
 
     function renderCourtChart(rows) {
         courtChart = destroyChart(courtChart);
-        courtChart = renderPieChart(
+        renderPieChart(
             courtCanvas,
             rows.map((r) => r.name),
             rows.map((r) => r.total),
-            courtEmpty
+            courtEmpty,
+            (chart) => { courtChart = chart; }
         );
     }
 
     function renderSplitChart(split) {
         splitChart = destroyChart(splitChart);
-        splitChart = renderPieChart(
+        renderPieChart(
             splitCanvas,
             ['Court Rental', 'Equipment'],
             [split.court, split.equipment],
-            splitEmpty
+            splitEmpty,
+            (chart) => { splitChart = chart; }
         );
     }
 
     // ---------- Summary cards ----------
 
     function renderSummary(summary) {
-        summaryTotalIncome.textContent = formatCurrency(summary.total_income);
-        summaryMonthIncome.textContent = formatCurrency(summary.month_income);
-        summaryTodayIncome.textContent = formatCurrency(summary.today_income);
-        summaryPaidBookings.textContent = summary.paid_bookings.toLocaleString();
+        countUp(summaryTotalIncome, formatCurrency(summary.total_income));
+        countUp(summaryMonthIncome, formatCurrency(summary.month_income));
+        countUp(summaryTodayIncome, formatCurrency(summary.today_income));
+        countUp(summaryPaidBookings, summary.paid_bookings.toLocaleString());
     }
 
     // ---------- Traffic line chart ----------
@@ -255,7 +283,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const data = trend.map((row) => row.count);
 
         trafficTrendChart = destroyChart(trafficTrendChart);
-        trafficTrendChart = new Chart(trafficTrendCanvas, {
+        renderChartOnEntry(trafficTrendCanvas, (animate) => {
+            trafficTrendChart = new Chart(trafficTrendCanvas, {
             type: 'line',
             data: {
                 labels,
@@ -272,6 +301,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }],
             },
             options: {
+                animation: { duration: animate ? 500 : 0 },
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
@@ -294,16 +324,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 },
             },
         });
+        });
     }
 
     // ---------- System health ----------
 
     function renderSystem(sys) {
         // Traffic + users online
-        summaryUsersOnline.textContent = sys.users_online.toLocaleString();
-        summaryRequestsToday.textContent = sys.traffic.requests_today.toLocaleString();
-        summaryRequestsHour.textContent = sys.traffic.requests_last_hour.toLocaleString();
-        summaryUniqueVisitors.textContent = sys.traffic.unique_visitors_today.toLocaleString();
+        countUp(summaryUsersOnline, sys.users_online.toLocaleString());
+        countUp(summaryRequestsToday, sys.traffic.requests_today.toLocaleString());
+        countUp(summaryRequestsHour, sys.traffic.requests_last_hour.toLocaleString());
+        countUp(summaryUniqueVisitors, sys.traffic.unique_visitors_today.toLocaleString());
         renderTrafficTrendChart(sys.traffic.trend);
         if (trafficPanelTitle) {
             trafficPanelTitle.textContent = `Traffic (${TRAFFIC_RANGE_LABELS[sys.traffic.range] || 'Last 24 Hours'})`;

@@ -152,8 +152,15 @@
 
     const render = (data) => {
         current = data;
-        bookingCount.textContent = Number(data.booking_count || 0).toLocaleString();
-        courtCount.textContent = Number(data.court_count || 0).toLocaleString();
+        const bookingCountText = Number(data.booking_count || 0).toLocaleString();
+        const courtCountText = Number(data.court_count || 0).toLocaleString();
+        if (window.SideHouseMotion) {
+            window.SideHouseMotion.countUp(bookingCount, bookingCountText);
+            window.SideHouseMotion.countUp(courtCount, courtCountText);
+        } else {
+            bookingCount.textContent = bookingCountText;
+            courtCount.textContent = courtCountText;
+        }
         const courtMetrics = new Map((data.metrics?.courts_now || []).map((court) => [String(court.court_id), court]));
         renderRows(courts, data.courts, 'No courts are configured yet.', (court) => {
             const metrics = courtMetrics.get(String(court.court_id));

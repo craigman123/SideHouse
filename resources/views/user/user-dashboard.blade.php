@@ -141,11 +141,11 @@
     <div class="card-grid">
         <div class="card has-card-icon">
             <p class="label card-icon-label">Upcoming Bookings<x-card-icon name="calendar" /></p>
-            <p class="value bookings">{{ $upcomingBookings->count() }}</p>
+            <p class="value bookings" data-count-up>{{ $upcomingBookings->count() }}</p>
         </div>
         <div class="card has-card-icon">
             <p class="label card-icon-label">Hours Played This Month<x-card-icon name="clock" /></p>
-            <p class="value income">{{ number_format($recentBookings->whereBetween('date', [now()->startOfMonth(), now()->endOfMonth()])->count() * 1, 1) }}</p>
+            <p class="value income" data-count-up>{{ number_format($recentBookings->whereBetween('date', [now()->startOfMonth(), now()->endOfMonth()])->count() * 1, 1) }}</p>
         </div>
         <div class="card has-card-icon">
             <p class="label card-icon-label">Favorite Court<x-card-icon name="court" /></p>
@@ -225,7 +225,7 @@
     </div>
 
     <div class="panel has-card-icon">
-        <h2 class="card-icon-label">Available Courts<x-card-icon name="court" /></h2><span class="count-badge">{{ $courts->count() }} Court(s) Available</span>
+        <h2 class="card-icon-label">Available Courts<x-card-icon name="court" /></h2><span class="count-badge" data-count-up>{{ $courts->count() }} Court(s) Available</span>
         <div class="court-grid">
             @forelse ($courts as $court)
                 <a href="{{ route('book.index', ['court' => $court->id]) }}" class="court-card court-card-link">
@@ -320,7 +320,7 @@
         </div>
         <div class="pagination-wrapper">
             <nav aria-label="Booking history pages">
-                <span class="count-badge">{{ $recentBookings->count() }} recent bookings</span>
+                <span class="count-badge" data-count-up>{{ $recentBookings->count() }} recent bookings</span>
             </nav>
         </div>
     </div>

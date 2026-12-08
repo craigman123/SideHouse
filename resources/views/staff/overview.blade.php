@@ -24,8 +24,8 @@
         <p class="staff-overview-error" id="staffOverviewError" role="alert" hidden>Overview could not refresh. <button type="button" id="staffOverviewRetry" class="btn-secondary">Retry</button></p>
         @if ($canViewBookings)
         <div class="card-grid staff-stat-grid">
-            <div class="card has-card-icon"><p class="label card-icon-label">Today's bookings<x-card-icon name="calendar" /></p><p class="value" id="staffTodayBookingCount">{{ $overviewData['booking_count'] }}</p></div>
-            <div class="card has-card-icon"><p class="label card-icon-label">Courts in use<x-card-icon name="gauge" /></p><p class="value" id="staffCourtCount">{{ $overviewData['court_count'] }}</p></div>
+            <div class="card has-card-icon"><p class="label card-icon-label">Today's bookings<x-card-icon name="calendar" /></p><p class="value" id="staffTodayBookingCount" data-count-up>{{ $overviewData['booking_count'] }}</p></div>
+            <div class="card has-card-icon"><p class="label card-icon-label">Courts in use<x-card-icon name="gauge" /></p><p class="value" id="staffCourtCount" data-count-up>{{ $overviewData['court_count'] }}</p></div>
         </div>
         <div class="staff-overview-grid">
             <section class="panel staff-overview-card has-card-icon"><header class="dashboard-panel-header"><h2 class="card-icon-label">Court status<x-card-icon name="court" /></h2></header><div id="staffCourtStatus" class="dashboard-panel-body staff-overview-list staff-court-status-list"><span class="dashboard-skeleton" aria-hidden="true"></span><span class="dashboard-skeleton" aria-hidden="true"></span></div></section>

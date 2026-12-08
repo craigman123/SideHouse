@@ -29,15 +29,28 @@ document.addEventListener('DOMContentLoaded', () => {
     const destroy = (chart) => { chart?.destroy(); return null; };
     const setLoading = (value) => page.classList.toggle('is-loading', value);
 
+    function countUp(element, value) {
+        const text = String(value);
+        if (window.SideHouseMotion) window.SideHouseMotion.countUp(element, text);
+        else element.textContent = text;
+    }
+
+    function renderChartOnEntry(canvas, render) {
+        if (window.SideHouseMotion) window.SideHouseMotion.chartGrowIn(canvas, render);
+        else render(false);
+    }
+
     function pie(canvas, labels, values, emptyNote) {
         const hasData = values.some((value) => value > 0);
         canvas.closest('.report-chart-wrap').hidden = !hasData;
         if (emptyNote) emptyNote.hidden = hasData;
         if (!hasData) return null;
-        return new Chart(canvas, {
+        renderChartOnEntry(canvas, (animate) => {
+            const chart = new Chart(canvas, {
             type: 'pie',
             data: { labels, datasets: [{ data: values, backgroundColor: labels.map((_, index) => palette[index % palette.length]), borderWidth: 2, borderColor: '#fff' }] },
             options: {
+                animation: { duration: animate ? 500 : 0 },
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
@@ -49,20 +62,27 @@ document.addEventListener('DOMContentLoaded', () => {
                     } } },
                 },
             },
+            });
+
+            if (canvas === canvases.payment) charts.payment = chart;
+            if (canvas === canvases.court) charts.court = chart;
+            if (canvas === canvases.split) charts.split = chart;
         });
     }
 
     function render(data) {
-        summary.total.textContent = currency(data.summary.total_income);
-        summary.month.textContent = currency(data.summary.month_income);
-        summary.today.textContent = currency(data.summary.today_income);
-        summary.bookings.textContent = Number(data.summary.paid_bookings || 0).toLocaleString();
+        countUp(summary.total, currency(data.summary.total_income));
+        countUp(summary.month, currency(data.summary.month_income));
+        countUp(summary.today, currency(data.summary.today_income));
+        countUp(summary.bookings, Number(data.summary.paid_bookings || 0).toLocaleString());
 
         charts.trend = destroy(charts.trend);
-        charts.trend = new Chart(canvases.trend, {
+        renderChartOnEntry(canvases.trend, (animate) => {
+            charts.trend = new Chart(canvases.trend, {
             type: 'bar',
             data: { labels: data.trend.map((row) => row.label), datasets: [{ label: 'Income', data: data.trend.map((row) => row.total), backgroundColor: '#2563eb', borderRadius: 4, maxBarThickness: 36 }] },
             options: {
+                animation: { duration: animate ? 500 : 0 },
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => currency(ctx.parsed.y) } } },
@@ -72,13 +92,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 },
             },
         });
+        });
 
         charts.payment = destroy(charts.payment);
-        charts.payment = pie(canvases.payment, data.by_payment_method.map((row) => row.label), data.by_payment_method.map((row) => row.total), empty.payment);
+        pie(canvases.payment, data.by_payment_method.map((row) => row.label), data.by_payment_method.map((row) => row.total), empty.payment);
         charts.court = destroy(charts.court);
-        charts.court = pie(canvases.court, data.by_court.map((row) => row.name), data.by_court.map((row) => row.total), empty.court);
+        pie(canvases.court, data.by_court.map((row) => row.name), data.by_court.map((row) => row.total), empty.court);
         charts.split = destroy(charts.split);
-        charts.split = pie(canvases.split, ['Court Rental', 'Equipment'], [data.income_split.court, data.income_split.equipment], empty.split);
+        pie(canvases.split, ['Court Rental', 'Equipment'], [data.income_split.court, data.income_split.equipment], empty.split);
     }
 
     async function load(period) {

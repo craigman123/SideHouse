@@ -12,6 +12,7 @@
     <script src="{{ asset('js/guest/theme-toggle.js') }}"></script>
     <script src="{{ asset('js/user/sidebar-collapse.js') }}"></script>
     <link rel="stylesheet" href="{{ asset('css/tokens.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/shared/motion.css') . '?v=' . filemtime(public_path('css/shared/motion.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/fonts.css') }}">
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
     <link rel="stylesheet" href="{{ asset('css/shared/card-icons.css') . '?v=' . filemtime(public_path('css/shared/card-icons.css')) }}">
@@ -23,6 +24,7 @@
     <link rel="stylesheet" href="{{ asset('css/guest/theme-toggle.css') }}">
     <link rel="icon" type="image/png" href="{{ asset('images/tab_icon.png') }}">
     <script src="{{ asset('js/app.js') }}" defer></script>
+    <script src="{{ asset('js/shared/motion.js') . '?v=' . filemtime(public_path('js/shared/motion.js')) }}" defer></script>
     <script src="{{ asset('js/shared/card-icons.js') . '?v=' . filemtime(public_path('js/shared/card-icons.js')) }}" defer></script>
     <script src="{{ asset('js/shared/switch-access.js') . '?v=' . filemtime(public_path('js/shared/switch-access.js')) }}" defer></script>
     @push('scripts')

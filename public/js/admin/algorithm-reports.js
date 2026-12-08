@@ -50,6 +50,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let calendarNavigationLoading = false;
     let calendarLoadingStartedAt = 0;
     let monthFocusTarget = null;
+    let hasRenderedInitialReport = false;
 
     function currentManilaMonth() {
         const parts = new Intl.DateTimeFormat('en', {
@@ -112,14 +113,16 @@ document.addEventListener('DOMContentLoaded', () => {
         tableBody.appendChild(row);
     }
 
-    function renderSummary(summary, period) {
+    function renderSummary(summary, period, animate) {
         summaryGrid.replaceChildren();
         summaryPeriod.textContent = `Current: ${period.range}. Previous: ${period.previous_from} to ${period.previous_to}.`;
         summaryMetrics.forEach((metric) => {
             const card = makeElement('article', 'algorithm-summary-card');
+            const value = makeElement('strong', 'algorithm-summary-value', formatMetric(summary.current[metric.key], metric.kind));
+            if (animate) value.setAttribute('data-count-up', '');
             card.append(
                 makeElement('span', 'algorithm-summary-label', metric.label),
-                makeElement('strong', 'algorithm-summary-value', formatMetric(summary.current[metric.key], metric.kind)),
+                value,
                 makeElement('span', 'algorithm-comparison', formatDifference(
                     summary.current[metric.key],
                     summary.previous[metric.key],
@@ -127,6 +130,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ))
             );
             summaryGrid.appendChild(card);
+            if (animate) window.SideHouseMotion?.countUp(value, value.textContent);
         });
     }
 
@@ -159,8 +163,15 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function renderOccupancy(summary) {
-        occupancyValue.textContent = `${formatPercent(summary.current.occupancy_percent)} (${formatHours(summary.current.booked_hours)} / ${formatHours(summary.current.available_hours)})`;
+    function renderOccupancy(summary, animate) {
+        occupancyValue.replaceChildren();
+        const percentage = makeElement('span', 'algorithm-occupancy-percent', formatPercent(summary.current.occupancy_percent));
+        if (animate) percentage.setAttribute('data-count-up', '');
+        occupancyValue.append(
+            percentage,
+            makeElement('span', '', ` (${formatHours(summary.current.booked_hours)} / ${formatHours(summary.current.available_hours)})`)
+        );
+        if (animate) window.SideHouseMotion?.countUp(percentage, percentage.textContent);
         occupancyComparison.textContent = formatDifference(
             summary.current.occupancy_percent,
             summary.previous.occupancy_percent,
@@ -489,6 +500,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderPeakHours(rows) {
         peakHoursGrid.replaceChildren();
+        const animate = Boolean(window.SideHouseMotion && !hasRenderedInitialReport);
+        if (animate) peakHoursGrid.setAttribute('data-motion-heatmap', '');
         const cells = new Map((rows || []).map((cell) => [`${cell.weekday}:${cell.hour}`, cell]));
 
         const headingRow = makeElement('div', 'algorithm-peak-grid-row');
@@ -514,6 +527,7 @@ document.addEventListener('DOMContentLoaded', () => {
             for (let hour = 0; hour < 24; hour += 1) {
                 const cell = cells.get(`${weekday}:${hour}`);
                 const cellElement = makeElement('span', 'algorithm-heat-cell');
+                if (animate) cellElement.setAttribute('data-motion-heat-cell', '');
                 cellElement.setAttribute('role', 'gridcell');
 
                 if (!cell) {
@@ -559,14 +573,19 @@ document.addEventListener('DOMContentLoaded', () => {
             if (keepCalendarSkeleton) await waitForCalendarSkeletonMinimum();
             if (currentRequest !== requestId) return;
 
+            const animateInitialData = !hasRenderedInitialReport;
             renderCalendar(data.calendar);
             renderWeekdayAverages(data.weekday_average);
             renderPeakHours(data.peak_hours);
-            renderSummary(data.summary, data.period);
+            renderSummary(data.summary, data.period, animateInitialData);
             renderPlayers(data.players);
-            renderOccupancy(data.summary);
+            renderOccupancy(data.summary, animateInitialData);
             renderRevenue(data.summary);
             renderCancellations(data.cancellations);
+            if (animateInitialData) {
+                window.SideHouseMotion?.growIn(peakHoursGrid, 'heatmap');
+                hasRenderedInitialReport = true;
+            }
             calendarDetails.textContent = 'Select a day or week to see its booking counts and booked hours.';
         } catch (error) {
             if (keepCalendarSkeleton) await waitForCalendarSkeletonMinimum();

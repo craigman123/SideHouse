@@ -56,8 +56,8 @@
                 <x-card-icon name="gauge" aria-hidden="true" />
             </div>
             <div class="system-integrity-summary-counts">
-                <div><strong>{{ number_format($systemIntegrity['summary']['critical_count']) }}</strong><span>Critical</span></div>
-                <div><strong>{{ number_format($systemIntegrity['summary']['warning_count']) }}</strong><span>Warnings</span></div>
+                <div><strong data-count-up>{{ number_format($systemIntegrity['summary']['critical_count']) }}</strong><span>Critical</span></div>
+                <div><strong data-count-up>{{ number_format($systemIntegrity['summary']['warning_count']) }}</strong><span>Warnings</span></div>
             </div>
             <div class="system-integrity-summary-actions">
                 <p>Updated at <time datetime="{{ $systemIntegrity['updated_at'] }}">{{ \Illuminate\Support\Carbon::parse($systemIntegrity['updated_at'])->format('M j, Y g:i:s A') }}</time></p>
@@ -73,7 +73,7 @@
                     <span class="system-integrity-eyebrow">Requests / min</span>
                     <x-card-icon name="trending-up" aria-hidden="true" />
                 </div>
-                <strong>{{ $systemIntegrity['traffic']['available'] ? number_format($systemIntegrity['traffic']['requests_per_minute'], 2) : 'Unavailable' }}</strong>
+                <strong @if ($systemIntegrity['traffic']['available']) data-count-up @endif>{{ $systemIntegrity['traffic']['available'] ? number_format($systemIntegrity['traffic']['requests_per_minute'], 2) : 'Unavailable' }}</strong>
                 <span>15-minute average</span>
             </a>
             <a class="system-integrity-kpi system-integrity-link-card has-card-icon" href="{{ $reportsUrl }}" aria-label="Open Reports: Error rate">
@@ -81,7 +81,7 @@
                     <span class="system-integrity-eyebrow">Error rate</span>
                     <x-card-icon name="alert" aria-hidden="true" />
                 </div>
-                <strong>{{ $systemIntegrity['traffic']['available'] ? number_format($systemIntegrity['traffic']['error_rate'], 1).'%' : 'Unavailable' }}</strong>
+                <strong @if ($systemIntegrity['traffic']['available']) data-count-up @endif>{{ $systemIntegrity['traffic']['available'] ? number_format($systemIntegrity['traffic']['error_rate'], 1).'%' : 'Unavailable' }}</strong>
                 <span>4xx + 5xx in the last 15 minutes</span>
             </a>
             <a class="system-integrity-kpi system-integrity-link-card has-card-icon" href="{{ $customersUrl }}" aria-label="Open Customers: users online">
@@ -89,14 +89,14 @@
                     <span class="system-integrity-eyebrow">Users online</span>
                     <x-card-icon name="people" aria-hidden="true" />
                 </div>
-                <strong>{{ $systemIntegrity['users_online']['available'] ? number_format($systemIntegrity['users_online']['total']) : 'Unavailable' }}</strong>
+                <strong @if ($systemIntegrity['users_online']['available']) data-count-up @endif>{{ $systemIntegrity['users_online']['available'] ? number_format($systemIntegrity['users_online']['total']) : 'Unavailable' }}</strong>
                 <span>Active in the last 5 minutes</span>
                 @if ($systemIntegrity['users_online']['available'])
                     <small class="system-integrity-kpi-breakdown">
-                        Customers {{ number_format($systemIntegrity['users_online']['roles']['customer']) }}
-                        · Staff {{ number_format($systemIntegrity['users_online']['roles']['staff']) }}
-                        · Admins {{ number_format($systemIntegrity['users_online']['roles']['admin']) }}
-                        · Owners {{ number_format($systemIntegrity['users_online']['roles']['owner']) }}
+                        Customers <span data-count-up>{{ number_format($systemIntegrity['users_online']['roles']['customer']) }}</span>
+                        · Staff <span data-count-up>{{ number_format($systemIntegrity['users_online']['roles']['staff']) }}</span>
+                        · Admins <span data-count-up>{{ number_format($systemIntegrity['users_online']['roles']['admin']) }}</span>
+                        · Owners <span data-count-up>{{ number_format($systemIntegrity['users_online']['roles']['owner']) }}</span>
                     </small>
                 @else
                     <small class="system-integrity-kpi-unavailable">Couldn't check users online.</small>
@@ -107,7 +107,7 @@
                     <span class="system-integrity-eyebrow">Mean response · 5 min</span>
                     <x-card-icon name="clock" aria-hidden="true" />
                 </div>
-                <strong>{{ $systemIntegrity['metrics']['average_response_time_ms'] !== null ? number_format($systemIntegrity['metrics']['average_response_time_ms'], 1).' ms' : 'Unavailable' }}</strong>
+                <strong @if ($systemIntegrity['metrics']['average_response_time_ms'] !== null) data-count-up @endif>{{ $systemIntegrity['metrics']['average_response_time_ms'] !== null ? number_format($systemIntegrity['metrics']['average_response_time_ms'], 1).' ms' : 'Unavailable' }}</strong>
                 <span>Arithmetic mean of recent application requests</span>
             </a>
         </section>
@@ -136,7 +136,7 @@
                 @endif
 
                 <div class="system-integrity-traffic-total">
-                    <strong>{{ number_format($systemIntegrity['traffic']['total_15m']) }}</strong>
+                    <strong data-count-up>{{ number_format($systemIntegrity['traffic']['total_15m']) }}</strong>
                     <span>requests in the last 15 minutes</span>
                 </div>
 
@@ -147,8 +147,8 @@
                                 <span>{{ $method }}</span>
                                 <x-card-icon name="bar-chart" class="icon-chip--compact" aria-hidden="true" />
                             </div>
-                            <strong>{{ number_format($stats['per_minute'], 2) }}<small>/min</small></strong>
-                            <span>{{ number_format($stats['share'], 1) }}% of traffic</span>
+                            <strong><span data-count-up>{{ number_format($stats['per_minute'], 2) }}</span><small>/min</small></strong>
+                            <span><span data-count-up>{{ number_format($stats['share'], 1) }}%</span> of traffic</span>
                         </a>
                     @endforeach
                 </div>
@@ -160,7 +160,7 @@
                             <x-card-icon name="pie" class="icon-chip--compact" aria-hidden="true" />
                         </div>
                         @foreach ($systemIntegrity['traffic']['status_classes'] as $class => $stats)
-                            <div class="system-integrity-status-share"><span>{{ $class }}</span><strong>{{ number_format($stats['share'], 1) }}%</strong></div>
+                            <div class="system-integrity-status-share"><span>{{ $class }}</span><strong data-count-up>{{ number_format($stats['share'], 1) }}%</strong></div>
                         @endforeach
                     </a>
                     <a class="system-integrity-sparkline system-integrity-link-card" href="{{ $reportsUrl }}" aria-label="Open Reports: Requests per minute trend">
@@ -174,7 +174,7 @@
                         @if ($systemIntegrity['traffic']['has_data'])
                             <svg viewBox="0 0 600 84" role="img" aria-label="Request volume over the last 60 minutes">
                                 <line x1="0" y1="78" x2="600" y2="78"></line>
-                                <polyline points="{{ $trendPoints }}"></polyline>
+                                <polyline points="{{ $trendPoints }}" data-motion-line></polyline>
                             </svg>
                             <div class="system-integrity-sparkline-labels"><span>60 min ago</span><span>Now</span></div>
                         @else
@@ -191,10 +191,10 @@
                 <p>Read-only snapshot</p>
             </div>
             <div class="system-integrity-metric-grid">
-                <div><span>Database connections</span><strong>{{ $systemIntegrity['metrics']['active_connections'] !== null ? number_format($systemIntegrity['metrics']['active_connections']) : 'Unavailable' }}</strong></div>
-                <div><span>Queries / min</span><strong>{{ $systemIntegrity['metrics']['queries_per_minute'] !== null ? number_format($systemIntegrity['metrics']['queries_per_minute']) : 'Unavailable' }}</strong></div>
-                <div><span>PHP memory</span><strong>{{ $systemIntegrity['metrics']['php_memory_bytes'] !== null ? number_format($systemIntegrity['metrics']['php_memory_bytes'] / 1048576, 1).' MB' : 'Unavailable' }}</strong></div>
-                <div><span>Server load</span><strong>{{ $systemIntegrity['metrics']['server_load'] !== null ? number_format($systemIntegrity['metrics']['server_load'], 2) : 'Unavailable' }}</strong></div>
+                <div><span>Database connections</span><strong @if ($systemIntegrity['metrics']['active_connections'] !== null) data-count-up @endif>{{ $systemIntegrity['metrics']['active_connections'] !== null ? number_format($systemIntegrity['metrics']['active_connections']) : 'Unavailable' }}</strong></div>
+                <div><span>Queries / min</span><strong @if ($systemIntegrity['metrics']['queries_per_minute'] !== null) data-count-up @endif>{{ $systemIntegrity['metrics']['queries_per_minute'] !== null ? number_format($systemIntegrity['metrics']['queries_per_minute']) : 'Unavailable' }}</strong></div>
+                <div><span>PHP memory</span><strong @if ($systemIntegrity['metrics']['php_memory_bytes'] !== null) data-count-up @endif>{{ $systemIntegrity['metrics']['php_memory_bytes'] !== null ? number_format($systemIntegrity['metrics']['php_memory_bytes'] / 1048576, 1).' MB' : 'Unavailable' }}</strong></div>
+                <div><span>Server load</span><strong @if ($systemIntegrity['metrics']['server_load'] !== null) data-count-up @endif>{{ $systemIntegrity['metrics']['server_load'] !== null ? number_format($systemIntegrity['metrics']['server_load'], 2) : 'Unavailable' }}</strong></div>
             </div>
         </section>
 
@@ -217,10 +217,10 @@
                             @endif
                                 <div class="system-integrity-check-heading"><h3>{{ $check['name'] }}</h3><span class="system-integrity-severity"><x-card-icon name="alert" class="icon-chip--compact" aria-hidden="true" />{{ ucfirst($check['severity']) }}</span></div>
                                 <p>{{ $check['message'] }}</p>
-                                <dl class="system-integrity-details"><div><dt>Count</dt><dd>{{ number_format($check['count']) }}</dd></div><div><dt>Window</dt><dd>{{ $check['window'] }}</dd></div></dl>
+                                <dl class="system-integrity-details"><div><dt>Count</dt><dd data-count-up>{{ number_format($check['count']) }}</dd></div><div><dt>Window</dt><dd>{{ $check['window'] }}</dd></div></dl>
                                 @if (! empty($check['roles']))
                                     <p class="system-integrity-role-counts">By role:
-                                        @foreach ($check['roles'] as $role => $count)<span>{{ ucfirst($role) }} {{ number_format($count) }}{{ ! $loop->last ? ',' : '' }}</span>@endforeach
+                                        @foreach ($check['roles'] as $role => $count)<span>{{ ucfirst($role) }} <span data-count-up>{{ number_format($count) }}</span>{{ ! $loop->last ? ',' : '' }}</span>@endforeach
                                     </p>
                                 @endif
                             @if ($checkLink)
@@ -256,7 +256,7 @@
                             @endif
                                 <div class="system-integrity-check-heading"><h3>{{ $check['name'] }}</h3><span class="system-integrity-severity"><x-card-icon name="alert" class="icon-chip--compact" aria-hidden="true" />{{ ucfirst($check['severity']) }}</span></div>
                                 <p>{{ $check['message'] }}</p>
-                                <dl class="system-integrity-details"><div><dt>Count</dt><dd>{{ number_format($check['count']) }}</dd></div><div><dt>Window</dt><dd>{{ $check['window'] }}</dd></div></dl>
+                                <dl class="system-integrity-details"><div><dt>Count</dt><dd data-count-up>{{ number_format($check['count']) }}</dd></div><div><dt>Window</dt><dd>{{ $check['window'] }}</dd></div></dl>
                                 @if (! empty($check['payments']))
                                     <div class="system-integrity-identifiers"><h4>Payment and booking IDs</h4><ul>
                                         @foreach ($check['payments'] as $payment)<li>Payment: {{ $payment['payment_id'] ?: 'Unavailable' }}; bookings: {{ $payment['booking_ids'] ? implode(', ', $payment['booking_ids']) : 'None linked' }}</li>@endforeach
@@ -284,10 +284,10 @@
                 <x-card-icon name="alert" aria-hidden="true" />
             </div>
             <div class="system-integrity-error-counts">
-                <a class="system-integrity-link-card" href="{{ $activityLogsUrl }}" aria-label="Open Activity Logs: 4xx responses in the last 15 minutes"><div class="{{ $systemIntegrity['errors']['available'] ? '' : 'system-integrity-not-available' }}"><span>4xx · 15 min</span><strong>{{ $systemIntegrity['errors']['available'] ? number_format($systemIntegrity['errors']['4xx_15m']) : 'Unavailable' }}</strong></div></a>
-                <a class="system-integrity-link-card" href="{{ $activityLogsUrl }}" aria-label="Open Activity Logs: 5xx responses in the last 15 minutes"><div class="{{ $systemIntegrity['errors']['available'] ? '' : 'system-integrity-not-available' }}"><span>5xx · 15 min</span><strong>{{ $systemIntegrity['errors']['available'] ? number_format($systemIntegrity['errors']['5xx_15m']) : 'Unavailable' }}</strong></div></a>
-                <a class="system-integrity-link-card" href="{{ $activityLogsUrl }}" aria-label="Open Activity Logs: 4xx responses in the last 24 hours"><div class="{{ $systemIntegrity['errors']['available'] && $systemIntegrity['errors']['24h_available'] ? '' : 'system-integrity-not-available' }}"><span>4xx · 24 hr</span><strong>{{ $systemIntegrity['errors']['available'] && $systemIntegrity['errors']['24h_available'] ? number_format($systemIntegrity['errors']['4xx_24h']) : 'Unavailable' }}</strong></div></a>
-                <a class="system-integrity-link-card" href="{{ $activityLogsUrl }}" aria-label="Open Activity Logs: 5xx responses in the last 24 hours"><div class="{{ $systemIntegrity['errors']['available'] && $systemIntegrity['errors']['24h_available'] ? '' : 'system-integrity-not-available' }}"><span>5xx · 24 hr</span><strong>{{ $systemIntegrity['errors']['available'] && $systemIntegrity['errors']['24h_available'] ? number_format($systemIntegrity['errors']['5xx_24h']) : 'Unavailable' }}</strong></div></a>
+                <a class="system-integrity-link-card" href="{{ $activityLogsUrl }}" aria-label="Open Activity Logs: 4xx responses in the last 15 minutes"><div class="{{ $systemIntegrity['errors']['available'] ? '' : 'system-integrity-not-available' }}"><span>4xx · 15 min</span><strong @if ($systemIntegrity['errors']['available']) data-count-up @endif>{{ $systemIntegrity['errors']['available'] ? number_format($systemIntegrity['errors']['4xx_15m']) : 'Unavailable' }}</strong></div></a>
+                <a class="system-integrity-link-card" href="{{ $activityLogsUrl }}" aria-label="Open Activity Logs: 5xx responses in the last 15 minutes"><div class="{{ $systemIntegrity['errors']['available'] ? '' : 'system-integrity-not-available' }}"><span>5xx · 15 min</span><strong @if ($systemIntegrity['errors']['available']) data-count-up @endif>{{ $systemIntegrity['errors']['available'] ? number_format($systemIntegrity['errors']['5xx_15m']) : 'Unavailable' }}</strong></div></a>
+                <a class="system-integrity-link-card" href="{{ $activityLogsUrl }}" aria-label="Open Activity Logs: 4xx responses in the last 24 hours"><div class="{{ $systemIntegrity['errors']['available'] && $systemIntegrity['errors']['24h_available'] ? '' : 'system-integrity-not-available' }}"><span>4xx · 24 hr</span><strong @if ($systemIntegrity['errors']['available'] && $systemIntegrity['errors']['24h_available']) data-count-up @endif>{{ $systemIntegrity['errors']['available'] && $systemIntegrity['errors']['24h_available'] ? number_format($systemIntegrity['errors']['4xx_24h']) : 'Unavailable' }}</strong></div></a>
+                <a class="system-integrity-link-card" href="{{ $activityLogsUrl }}" aria-label="Open Activity Logs: 5xx responses in the last 24 hours"><div class="{{ $systemIntegrity['errors']['available'] && $systemIntegrity['errors']['24h_available'] ? '' : 'system-integrity-not-available' }}"><span>5xx · 24 hr</span><strong @if ($systemIntegrity['errors']['available'] && $systemIntegrity['errors']['24h_available']) data-count-up @endif>{{ $systemIntegrity['errors']['available'] && $systemIntegrity['errors']['24h_available'] ? number_format($systemIntegrity['errors']['5xx_24h']) : 'Unavailable' }}</strong></div></a>
             </div>
             @if ($systemIntegrity['errors']['available'] && $systemIntegrity['errors']['24h_available'] && $systemIntegrity['errors']['24h_since'])
                 <p class="system-integrity-retention-note">Hourly response totals since {{ \Illuminate\Support\Carbon::parse($systemIntegrity['errors']['24h_since'])->format('M j, Y g:i A') }} ({{ $systemIntegrity['traffic']['errors_24h']['hours'] }} recorded hour{{ $systemIntegrity['traffic']['errors_24h']['hours'] === 1 ? '' : 's' }}).</p>

@@ -13,11 +13,23 @@
     const count = (value) => Number(value || 0).toLocaleString();
     const setValue = (key, value) => {
         const target = root.querySelector(`[data-metric-value="${key}"]`);
-        if (target) target.textContent = String(value);
+        if (!target) return;
+        if (target.hasAttribute('data-count-up')) {
+            if (window.SideHouseMotion) window.SideHouseMotion.countUp(target, String(value));
+            else target.textContent = String(value);
+        } else {
+            target.textContent = String(value);
+        }
     };
     const setDetail = (key, value) => {
         const target = root.querySelector(`[data-metric-detail="${key}"]`);
-        if (target) target.textContent = value;
+        if (!target) return;
+        if (target.hasAttribute('data-count-up')) {
+            if (window.SideHouseMotion) window.SideHouseMotion.countUp(target, value);
+            else target.textContent = value;
+        } else {
+            target.textContent = value;
+        }
     };
     const bookingsUrl = (query) => {
         if (!root.dataset.bookingsUrl) return '';
