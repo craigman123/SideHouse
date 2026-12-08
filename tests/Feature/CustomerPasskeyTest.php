@@ -40,7 +40,7 @@ class CustomerPasskeyTest extends TestCase
         ]);
     }
 
-    public function test_registration_needs_no_password_and_names_the_passkey_from_user_agent(): void
+    public function test_registration_accepts_only_webauthn_payload_and_names_the_passkey_from_user_agent(): void
     {
         $customer = User::factory()->create(['role' => 'user']);
         $this->actingAs($customer, 'web');

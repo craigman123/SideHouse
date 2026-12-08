@@ -176,8 +176,10 @@ class CustomerPasskeyController extends Controller
                 );
             });
         } catch (Throwable $exception) {
+            $reason = $exception->getPrevious() ?? $exception;
             Log::notice('Passkey registration failed.', [
-                'exception_type' => $exception::class,
+                'exception_type' => $reason::class,
+                'exception_message' => $reason->getMessage(),
             ]);
 
             return response()->json(['message' => 'Unable to add this passkey. Please try again.'], 422);
