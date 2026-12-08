@@ -159,6 +159,11 @@ document.addEventListener('DOMContentLoaded', () => {
             updateCsrfToken(data.csrf_token);
 
             if (!res.ok) {
+                if (data.code === 'mfa_challenge_expired' && data.redirect) {
+                    window.location.href = safeRedirectPath(data.redirect, redirectFallback);
+                    return;
+                }
+
                 errorEl.textContent = data.message || 'Invalid code';
                 errorEl.classList.remove('hidden');
                 if (res.status === 422) {

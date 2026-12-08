@@ -249,7 +249,7 @@
     @endif
 
     <div id="flashData"
-        data-error="{{ $errors->any() ? $errors->first() : '' }}"
+        data-error="{{ session('error') ?: ($errors->any() ? $errors->first() : '') }}"
         data-success="{{ session('success') }}"
         style="display:none">
     </div>

@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Support\GuardSessionState;
+use App\Support\MfaChallengeSettings;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -34,6 +35,8 @@ class EnsureCustomerMfa
             GuardSessionState::key('mfa_passed_at'),
             GuardSessionState::key('mfa_passed_user_id'),
         ]);
+
+        app(MfaChallengeSettings::class)->ensurePendingChallenge($request, $user);
 
         return redirect()->to(role_route('customer.mfa.challenge'));
     }

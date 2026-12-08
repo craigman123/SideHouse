@@ -8,6 +8,7 @@ use App\Services\CustomerMfaService;
 use App\Services\PrivilegedMfaService;
 use App\Support\ActivityLogger;
 use App\Support\GuardSessionState;
+use App\Support\MfaChallengeSettings;
 use App\Support\RoleSafeLoginRedirect;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -236,9 +237,14 @@ class MfaController extends Controller
             ->with('recovery_codes', $recoveryCodes);
     }
 
-    public function challenge(Request $request, PrivilegedMfaService $privilegedMfa)
+    public function challenge(
+        Request $request,
+        PrivilegedMfaService $privilegedMfa,
+        MfaChallengeSettings $challengeSettings,
+    )
     {
         $user = $request->user();
+        abort_unless($user instanceof User, 401);
         if ($user?->requiresMfa()) {
             if ($privilegedMfa->isTemporarilyDisabled($user)) {
                 return redirect($this->homePath($user));
@@ -247,6 +253,23 @@ class MfaController extends Controller
             if ($privilegedMfa->isReenrollmentRequired($user)) {
                 return redirect()->route(mfa_route_name('mfa.setup'));
             }
+        }
+
+        $staffViewAs = $this->isStaffViewAs($request);
+        if (
+            ! $staffViewAs
+            && $user->hasMfaEnabled()
+            && GuardSessionState::hasFreshMfaPass($request, (int) $user->user_id, 60 * 60 * 8)
+        ) {
+            return redirect($this->homePath($user));
+        }
+
+        if ($staffViewAs && $user->hasMfaEnabled()) {
+            $challengeSettings->ensurePendingChallenge($request, $user);
+        }
+
+        if ($user->hasMfaEnabled() && $challengeSettings->challengeExpired($request, $user)) {
+            return $this->expiredChallengeResponse($request);
         }
 
         return view('auth.mfa-challenge', [
@@ -259,12 +282,12 @@ class MfaController extends Controller
     public function verify(
         Request $request,
         CustomerMfaService $customerMfa,
-        PrivilegedMfaService $privilegedMfa
+        PrivilegedMfaService $privilegedMfa,
+        MfaChallengeSettings $challengeSettings,
     )
     {
-        $request->validate(['code' => 'required|string']);
-
         $user = $request->user();
+        abort_unless($user instanceof User, 401);
         if ($user->requiresMfa()) {
             if ($privilegedMfa->isTemporarilyDisabled($user)) {
                 if ($request->expectsJson()) {
@@ -287,6 +310,20 @@ class MfaController extends Controller
 
                 return redirect()->route(mfa_route_name('mfa.setup'));
             }
+        }
+
+        if (
+            $user->hasMfaEnabled()
+            && ! GuardSessionState::hasFreshMfaPass($request, (int) $user->user_id, 60 * 60 * 8)
+            && $challengeSettings->challengeExpired($request, $user)
+        ) {
+            return $this->expiredChallengeResponse($request);
+        }
+
+        $request->validate(['code' => 'required|string']);
+
+        if (($retryAfter = $challengeSettings->retryAfter($request, $user)) !== null) {
+            return $this->tooManyAttemptsResponse($request, $retryAfter);
         }
 
         $google2fa = new Google2FA();
@@ -336,6 +373,8 @@ class MfaController extends Controller
         }
 
         if (!$valid) {
+            $challengeSettings->recordWrongCode($request, $user);
+
             if ($request->expectsJson()) {
                 return response()->json(['message' => 'Invalid authentication code.'], 422);
             }
@@ -355,6 +394,8 @@ class MfaController extends Controller
             );
         }
 
+        $challengeSettings->clearWrongCodes($request, $user);
+        $challengeSettings->clearPendingChallenge($request);
         session([
             GuardSessionState::key('mfa_passed_at') => now()->timestamp,
             GuardSessionState::key('mfa_passed_user_id') => $user->user_id,
@@ -380,6 +421,40 @@ class MfaController extends Controller
     private function homePath(User $user): string
     {
         return app(RoleSafeLoginRedirect::class)->homePath($user);
+    }
+
+    private function expiredChallengeResponse(Request $request)
+    {
+        GuardSessionState::logoutCurrentGuard($request);
+        $message = 'Your MFA challenge expired. Please sign in again.';
+        $request->session()->flash('error', $message);
+        $redirect = route('login', absolute: false);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $message,
+                'code' => 'mfa_challenge_expired',
+                'redirect' => $redirect,
+            ], 409);
+        }
+
+        return redirect()->to($redirect);
+    }
+
+    private function tooManyAttemptsResponse(Request $request, int $retryAfter)
+    {
+        $headers = ['Retry-After' => (string) $retryAfter];
+
+        return $request->expectsJson()
+            ? response()->json(['message' => 'Too Many Attempts.'], 429, $headers)
+            : response('Too Many Attempts.', 429, $headers);
+    }
+
+    private function isStaffViewAs(Request $request): bool
+    {
+        $guard = config('auth.multi_guard') ? 'admin' : null;
+
+        return $request->session()->get(GuardSessionState::key('view_as', $guard)) === 'staff';
     }
 
     /**

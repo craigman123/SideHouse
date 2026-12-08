@@ -232,7 +232,7 @@ if (! config('auth.multi_guard')) {
             ['POST', 'mfa/setup/init', [MfaController::class, 'initSetup'], ['auth', 'throttle:5,1'], 'mfa.setup.init'],
             ['POST', 'mfa/enable', [MfaController::class, 'enable'], ['auth', 'throttle:5,1'], 'mfa.enable'],
             ['GET', 'mfa/challenge', [MfaController::class, 'challenge'], ['auth', 'throttle:20,1'], 'mfa.challenge'],
-            ['POST', 'mfa/verify', [MfaController::class, 'verify'], ['auth', 'throttle:5,1'], 'mfa.verify'],
+            ['POST', 'mfa/verify', [MfaController::class, 'verify'], ['auth'], 'mfa.verify'],
         ] as [$method, $uri, $action, $middleware, $suffix]) {
             $registerLaneRoute($method, $path($uri), $action, $middleware, $name($suffix), $guard);
         }
@@ -278,7 +278,6 @@ if (! config('auth.multi_guard')) {
             ->middleware('throttle:20,1')
             ->name('mfa.challenge');
         Route::post('/mfa/verify', [MfaController::class, 'verify'])
-            ->middleware('throttle:5,1')
             ->name('mfa.verify');
         Route::post('/mfa/setup/cancel', [CustomerMfaController::class, 'cancelSetup'])
             ->middleware('throttle:5,1')
@@ -436,6 +435,8 @@ Route::middleware(['auth', 'admin', 'admin.mfa', 'throttle.admin-management:120,
     Route::get('/admin/configuration', [ConfigurationController::class, 'index'])->middleware('owner.page.redirect')->name('admin.configuration.index');
     Route::put('/admin/configuration/hours', [ConfigurationController::class, 'updateHours'])->name('admin.configuration.hours.update');
     Route::put('/admin/configuration/pricing', [ConfigurationController::class, 'updatePricing'])->name('admin.configuration.pricing.update');
+    Route::put('/admin/configuration/mfa-challenge', [ConfigurationController::class, 'updateMfaChallenge'])
+        ->name('admin.configuration.mfa-challenge.update');
 
     //Equipment
     Route::get('/admin/equipment/availability', [EquipmentAvailabilityController::class, 'index'])->middleware('owner.page.redirect')->name('admin.equipment.availability');

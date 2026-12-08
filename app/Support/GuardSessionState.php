@@ -13,6 +13,8 @@ class GuardSessionState
         'access_version',
         'mfa_passed_at',
         'mfa_passed_user_id',
+        'mfa_pending_at',
+        'mfa_pending_user_id',
         'mfa_temp_secret',
         'mfa_temp_secret_user_id',
         'mfa_setup_voluntary',

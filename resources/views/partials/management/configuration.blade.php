@@ -185,6 +185,73 @@
             </form>
         </div>
 
+        @isset($mfaChallengeSettings)
+            @unless ($ownerView ?? false)
+                <div class="schedule-panel mfa-challenge-settings">
+                    <div class="schedule-panel-header">
+                        <h2>MFA challenge</h2>
+                        <p class="schedule-panel-note">Tune challenge lockout and expiry. MFA remains required for the same accounts and roles.</p>
+                    </div>
+
+                    <form method="POST" action="{{ role_route('admin.configuration.mfa-challenge.update') }}" class="schedule-hours-form">
+                        @csrf
+                        @method('PUT')
+
+                        <div class="schedule-field-grid">
+                            <div class="schedule-field">
+                                <label for="mfa_max_wrong_codes">Max wrong codes</label>
+                                <input
+                                    type="number"
+                                    name="max_wrong_codes"
+                                    id="mfa_max_wrong_codes"
+                                    min="3"
+                                    max="10"
+                                    value="{{ old('max_wrong_codes', $mfaChallengeSettings['max_wrong_codes']) }}"
+                                    required
+                                >
+                                <p class="schedule-panel-note">Default: 5. Allowed: 3 to 10.</p>
+                                @error('max_wrong_codes') <span class="schedule-field-error">{{ $message }}</span> @enderror
+                            </div>
+
+                            <div class="schedule-field">
+                                <label for="mfa_lockout_minutes">Lockout (minutes)</label>
+                                <input
+                                    type="number"
+                                    name="lockout_minutes"
+                                    id="mfa_lockout_minutes"
+                                    min="1"
+                                    max="60"
+                                    value="{{ old('lockout_minutes', $mfaChallengeSettings['lockout_minutes']) }}"
+                                    required
+                                >
+                                <p class="schedule-panel-note">Default: 1. Allowed: 1 to 60.</p>
+                                @error('lockout_minutes') <span class="schedule-field-error">{{ $message }}</span> @enderror
+                            </div>
+
+                            <div class="schedule-field">
+                                <label for="mfa_timeout_minutes">MFA step duration (minutes)</label>
+                                <input
+                                    type="number"
+                                    name="timeout_minutes"
+                                    id="mfa_timeout_minutes"
+                                    min="2"
+                                    max="15"
+                                    value="{{ old('timeout_minutes', $mfaChallengeSettings['timeout_minutes']) }}"
+                                    required
+                                >
+                                <p class="schedule-panel-note">Default: 5. Allowed: 2 to 15.</p>
+                                @error('timeout_minutes') <span class="schedule-field-error">{{ $message }}</span> @enderror
+                            </div>
+                        </div>
+
+                        <div class="schedule-form-actions">
+                            <button type="submit" class="btn btn-primary">Save MFA settings</button>
+                        </div>
+                    </form>
+                </div>
+            @endunless
+        @endisset
+
         <div class="schedule-panel christmas-theme-settings">
             <div class="schedule-panel-header">
                 <h2>Christmas theme</h2>

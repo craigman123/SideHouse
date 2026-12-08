@@ -178,7 +178,10 @@ class CustomerMfaTest extends TestCase
             'mfa_secret' => $secret,
             'mfa_recovery_codes' => [$plaintext],
         ]);
-        $this->actingAs($customer, 'customer');
+        $this->actingAs($customer, 'customer')->withSession([
+            'mfa_pending_at' => now()->timestamp,
+            'mfa_pending_user_id' => $customer->user_id,
+        ]);
 
         $first = $this->postJson('/mfa/verify', ['code' => $plaintext])->assertOk();
         $first->assertJsonPath('redirect', '/my-dashboard');

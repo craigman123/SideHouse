@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\User;
 use App\Services\PrivilegedMfaService;
 use App\Support\GuardSessionState;
+use App\Support\MfaChallengeSettings;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -64,6 +65,8 @@ class EnsureAdminMfa
         ]);
 
         if ($user->hasMfaEnabled()) {
+            app(MfaChallengeSettings::class)->ensurePendingChallenge($request, $user);
+
             return redirect()->route(mfa_route_name('mfa.challenge'));
         }
 

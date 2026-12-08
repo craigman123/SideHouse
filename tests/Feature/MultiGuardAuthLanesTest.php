@@ -440,6 +440,8 @@ class MultiGuardAuthLanesTest extends TestCase
             ->withSession([
                 'access_version_user_id_owner' => $owner->user_id,
                 'access_version_owner' => 1,
+                'mfa_pending_at_owner' => now()->timestamp,
+                'mfa_pending_user_id_owner' => $owner->user_id,
             ])
             ->get('/owner/mfa/challenge')
             ->assertOk()

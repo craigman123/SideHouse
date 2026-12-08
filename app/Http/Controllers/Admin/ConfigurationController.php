@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BusinessSetting;
 use App\Services\UserAccessService;
 use App\Support\ActivityLogger;
+use App\Support\MfaChallengeSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -13,11 +14,22 @@ use Illuminate\View\View;
 class ConfigurationController extends Controller
 {
     /** Shows the current operating-hours and peak-pricing settings. */
-    public function index(): View
+    public function index(
+        Request $request,
+        UserAccessService $access,
+        MfaChallengeSettings $mfaChallengeSettings,
+    ): View
     {
         $settings = BusinessSetting::current();
+        $viewData = ['settings' => $settings];
+        if (
+            $request->user()?->role === 'admin'
+            && $access->effectiveRole($request->user(), $request) === 'admin'
+        ) {
+            $viewData['mfaChallengeSettings'] = $mfaChallengeSettings->current();
+        }
 
-        return view('admin.configuration.index', compact('settings'));
+        return view('admin.configuration.index', $viewData);
     }
 
     /**
@@ -92,6 +104,53 @@ class ConfigurationController extends Controller
         return redirect()
             ->route('admin.configuration.index')
             ->with('success', 'Peak pricing updated.');
+    }
+
+    public function updateMfaChallenge(
+        Request $request,
+        UserAccessService $access,
+        MfaChallengeSettings $mfaChallengeSettings,
+    ): RedirectResponse {
+        $actor = $request->user();
+        abort_unless(
+            $actor?->role === 'admin' && $access->effectiveRole($actor, $request) === 'admin',
+            403,
+        );
+
+        $validated = $request->validate([
+            'max_wrong_codes' => ['required', 'integer', 'between:3,10'],
+            'lockout_minutes' => ['required', 'integer', 'between:1,60'],
+            'timeout_minutes' => ['required', 'integer', 'between:2,15'],
+        ]);
+        $newValues = array_map('intval', $validated);
+        $oldValues = $mfaChallengeSettings->current();
+        $changedOldValues = [];
+        $changedNewValues = [];
+
+        foreach ($newValues as $key => $value) {
+            if ($oldValues[$key] !== $value) {
+                $changedOldValues[$key] = $oldValues[$key];
+                $changedNewValues[$key] = $value;
+            }
+        }
+
+        if ($changedNewValues !== []) {
+            $mfaChallengeSettings->save($changedNewValues, (int) $actor->user_id);
+
+            ActivityLogger::log(
+                'configuration.mfa_challenge_updated',
+                $actor->name.' updated the MFA challenge settings.',
+                actor: $actor,
+                properties: [
+                    'old_values' => $changedOldValues,
+                    'new_values' => $changedNewValues,
+                ],
+            );
+        }
+
+        return redirect()
+            ->route('admin.configuration.index')
+            ->with('success', 'MFA challenge settings updated.');
     }
 
     public function updateChristmasTheme(Request $request, UserAccessService $access): RedirectResponse

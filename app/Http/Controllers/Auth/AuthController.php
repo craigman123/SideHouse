@@ -10,6 +10,7 @@ use App\Services\PrivilegedMfaService;
 use App\Support\ActivityLogger;
 use App\Support\GuardSessionState;
 use App\Support\GoogleIdentity;
+use App\Support\MfaChallengeSettings;
 use App\Support\RoleSafeLoginRedirect;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -79,6 +80,9 @@ class AuthController extends Controller
     {
         $mfaType = $this->privilegedMfaResponseType($user);
         $guard = $user->role;
+        if ($mfaType === 'challenge') {
+            app(MfaChallengeSettings::class)->startPendingChallenge($request, $user, $guard);
+        }
         $routeName = mfa_route_name('mfa.'.$mfaType, config('auth.multi_guard') ? $guard : null);
 
         if (! $request->expectsJson()) {
@@ -147,6 +151,9 @@ class AuthController extends Controller
             }
 
             $mfaType = $this->privilegedMfaResponseType($user);
+            if ($mfaType === 'challenge') {
+                app(MfaChallengeSettings::class)->startPendingChallenge($request, $user, $guard);
+            }
             // Tell the frontend to show the correct MFA modal
             if ($request->expectsJson()) {
                 return response()->json([
@@ -390,6 +397,9 @@ class AuthController extends Controller
             }
 
             $mfaType = $this->privilegedMfaResponseType($user);
+            if ($mfaType === 'challenge') {
+                app(MfaChallengeSettings::class)->startPendingChallenge($request, $user, $guard);
+            }
             if ($request->expectsJson()) {
                 return response()->json([
                     'mfa_required' => true,
@@ -571,6 +581,12 @@ class AuthController extends Controller
 
     private function customerMfaResponse(Request $request)
     {
+        app(MfaChallengeSettings::class)->startPendingChallenge(
+            $request,
+            $request->user(),
+            config('auth.multi_guard') ? 'customer' : null,
+        );
+
         if (!$request->expectsJson()) {
             return redirect()->to(role_route('customer.mfa.challenge'));
         }
