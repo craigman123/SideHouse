@@ -27,9 +27,11 @@
         <script src="{{ asset('js/christmas-theme.js') . '?v=' . filemtime(public_path('js/christmas-theme.js')) }}" defer></script>
         <script src="{{ asset('js/christmas-pickleball.js') . '?v=' . filemtime(public_path('js/christmas-pickleball.js')) }}" defer></script>
     @endif
+    <link rel="preconnect" href="https://accounts.google.com">
+    <script id="googleIdentityServicesScript" src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="{{ asset('js/auth/google-gsi-ready.js') }}?v={{ filemtime(public_path('js/auth/google-gsi-ready.js')) }}"></script>
     <script src="{{ asset('js/shared/google-button-renderer.js') }}?v={{ filemtime(public_path('js/shared/google-button-renderer.js')) }}"></script>
     <script src="{{ asset('js/guest/google-credit-account.js') }}?v={{ filemtime(public_path('js/guest/google-credit-account.js')) }}"></script>
-    <script id="googleIdentityServicesScript" src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body class="guest-landing-page{{ $christmasThemeEnabled ? ' christmas-theme' : '' }}">
 

@@ -16,6 +16,7 @@
     @if ($christmasThemeEnabled)
         <link rel="stylesheet" href="{{ asset('css/christmas-theme.css') }}?v={{ filemtime(public_path('css/christmas-theme.css')) }}">
     @endif
+    <link rel="preconnect" href="https://accounts.google.com">
     <link rel="icon" type="image/png" href="{{ asset('images/tab_icon.png') }}">
     <script src="{{ asset('js/app.js') }}" defer></script>
     @if ($christmasThemeEnabled)
@@ -166,6 +167,7 @@
 
     <script src="{{ asset('js/auth/auth-session.js') }}?v={{ filemtime(public_path('js/auth/auth-session.js')) }}" defer></script>
     <script src="{{ asset('js/payment/register-form.js') }}" defer></script>
+    <script src="{{ asset('js/auth/google-gsi-ready.js') }}?v={{ filemtime(public_path('js/auth/google-gsi-ready.js')) }}" defer></script>
     <script src="{{ asset('js/auth/google-signin.js') }}?v={{ filemtime(public_path('js/auth/google-signin.js')) }}" defer></script>
     <script src="{{ asset('js/auth/six-digit-code-input.js') }}?v={{ filemtime(public_path('js/auth/six-digit-code-input.js')) }}" defer></script>
     <script src="{{ asset('js/auth/password-strength.js') }}?v={{ filemtime(public_path('js/auth/password-strength.js')) }}" defer></script>

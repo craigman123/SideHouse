@@ -2,32 +2,74 @@ document.addEventListener('DOMContentLoaded', function () {
     var btnEl = document.getElementById('googleSignInBtn');
     if (!btnEl) return;
     var loadingShell = btnEl.closest('.google-signin-shell') || btnEl.parentElement;
+    var googleSlot = btnEl.closest('.google-slot') || btnEl;
 
     var clientId = btnEl.dataset.googleClientId;
     var authUrl = btnEl.dataset.googleAuthUrl;
     var authBox = btnEl.closest('.auth-box');
     var errorMessage = authBox ? authBox.querySelector('.google-signin-error') : null;
-    var gsiScript = document.querySelector('script[src^="https://accounts.google.com/gsi/client"]');
-    var googleWaitTimer = null;
     var googleInitializationStarted = false;
     var googleLoadFailed = false;
+    var hasRetried = false;
+    var waitingNotice = null;
+    var retryButton = null;
 
-    function clearGoogleLoadWait() {
-        if (googleWaitTimer) {
-            clearInterval(googleWaitTimer);
-            googleWaitTimer = null;
+    function showWaitingState() {
+        if (errorMessage) errorMessage.hidden = true;
+        if (retryButton && retryButton.parentNode) {
+            retryButton.parentNode.removeChild(retryButton);
+            retryButton = null;
         }
-        if (gsiScript) {
-            gsiScript.removeEventListener('load', handleGoogleScriptLoad);
-            gsiScript.removeEventListener('error', handleGoogleScriptError);
+        if (googleSlot && googleSlot !== btnEl) {
+            googleSlot.hidden = true;
+        }
+        if (!waitingNotice) {
+            waitingNotice = document.createElement('p');
+            waitingNotice.className = 'google-signin-loading';
+            waitingNotice.textContent = 'Loading Google sign-in…';
+        }
+        if (loadingShell && !waitingNotice.parentNode) {
+            loadingShell.appendChild(waitingNotice);
         }
     }
 
-    function showGoogleLoadFailure(reason) {
+    function clearWaitingState() {
+        if (waitingNotice && waitingNotice.parentNode) {
+            waitingNotice.parentNode.removeChild(waitingNotice);
+        }
+        if (googleSlot && googleSlot !== btnEl) {
+            googleSlot.hidden = false;
+        }
+    }
+
+    function showGoogleLoadFailure(reason, allowRetry) {
         if (googleLoadFailed) return;
         googleLoadFailed = true;
-        clearGoogleLoadWait();
-        if (errorMessage) errorMessage.hidden = false;
+        clearWaitingState();
+        if (googleSlot && googleSlot !== btnEl) {
+            googleSlot.hidden = true;
+        }
+        if (errorMessage) {
+            errorMessage.textContent = (hasRetried || !allowRetry)
+                ? "Google sign-in couldn't load. Refresh the page."
+                : 'Google sign-in could not load.';
+            errorMessage.hidden = false;
+        }
+        if (allowRetry && !hasRetried && loadingShell) {
+            if (!retryButton) {
+                retryButton = document.createElement('button');
+                retryButton.type = 'button';
+                retryButton.className = 'btn btn-link google-signin-retry';
+                retryButton.textContent = 'Try again';
+                retryButton.addEventListener('click', function () {
+                    hasRetried = true;
+                    startGoogleLoadAttempt();
+                }, { once: true });
+            }
+            if (!retryButton.parentNode) {
+                loadingShell.appendChild(retryButton);
+            }
+        }
         console.error('Google sign-in could not be initialized:', reason);
     }
 
@@ -38,7 +80,13 @@ document.addEventListener('DOMContentLoaded', function () {
     function initializeAndRenderGoogleButton() {
         if (googleInitializationStarted || !isGoogleIdentityServicesReady()) return;
         googleInitializationStarted = true;
-        clearGoogleLoadWait();
+        googleLoadFailed = false;
+        clearWaitingState();
+        if (errorMessage) errorMessage.hidden = true;
+        if (retryButton && retryButton.parentNode) {
+            retryButton.parentNode.removeChild(retryButton);
+            retryButton = null;
+        }
 
         try {
             window.google.accounts.id.initialize({
@@ -53,41 +101,37 @@ document.addEventListener('DOMContentLoaded', function () {
                 shape: 'circle',
             });
         } catch (error) {
-            showGoogleLoadFailure(error);
+            googleInitializationStarted = false;
+            showGoogleLoadFailure(error, true);
         }
     }
 
-    function handleGoogleScriptLoad() {
-        initializeAndRenderGoogleButton();
+    function startGoogleLoadAttempt() {
+        googleLoadFailed = false;
+        if (!clientId || !authUrl) {
+            showGoogleLoadFailure(new Error('Google sign-in configuration is missing.'), false);
+            return;
+        }
+
+        if (isGoogleIdentityServicesReady()) {
+            initializeAndRenderGoogleButton();
+            return;
+        }
+
+        showWaitingState();
+
+        var waitReady = typeof window.SideHouseGoogleReady === 'function'
+            ? window.SideHouseGoogleReady()
+            : Promise.reject(new Error('Google sign-in helper is unavailable.'));
+
+        waitReady.then(function () {
+            initializeAndRenderGoogleButton();
+        }).catch(function (error) {
+            showGoogleLoadFailure(error, true);
+        });
     }
 
-    function handleGoogleScriptError() {
-        showGoogleLoadFailure(new Error('Google Identity Services script failed to load.'));
-    }
-
-    if (!clientId || !authUrl) {
-        showGoogleLoadFailure(new Error('Google sign-in configuration is missing.'));
-        return;
-    }
-
-    if (gsiScript) {
-        gsiScript.addEventListener('load', handleGoogleScriptLoad);
-        gsiScript.addEventListener('error', handleGoogleScriptError);
-    }
-
-    if (isGoogleIdentityServicesReady()) {
-        initializeAndRenderGoogleButton();
-    } else {
-        var attempts = 0;
-        googleWaitTimer = setInterval(function () {
-            attempts += 1;
-            if (isGoogleIdentityServicesReady()) {
-                initializeAndRenderGoogleButton();
-            } else if (attempts >= 100) {
-                showGoogleLoadFailure(new Error('Google Identity Services did not load within 10 seconds.'));
-            }
-        }, 100);
-    }
+    startGoogleLoadAttempt();
 
     function getCookie(name) {
         var match = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));

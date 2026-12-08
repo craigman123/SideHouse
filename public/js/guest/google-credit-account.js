@@ -1,13 +1,5 @@
 (function (global) {
     const identityKey = 'sidehouse_guest_google_identity';
-    const googleScript = document.getElementById('googleIdentityServicesScript');
-    let googleScriptFailure = null;
-
-    if (googleScript) {
-        googleScript.addEventListener('error', () => {
-            googleScriptFailure = makeError('Google sign-in could not load.', 'google-script-unavailable');
-        }, { once: true });
-    }
 
     function makeError(message, code) {
         const error = new Error(message);
@@ -91,48 +83,49 @@
         }
     }
 
-    function waitForGoogleIdentityServices(timeoutMs) {
-        if (global.google?.accounts?.id) return Promise.resolve(global.google.accounts.id);
-        if (googleScriptFailure) return Promise.reject(googleScriptFailure);
-        if (!googleScript) {
-            return Promise.reject(makeError('Google sign-in is unavailable on this page.', 'google-script-missing'));
+    function waitForGoogleIdentityServices() {
+        if (typeof global.SideHouseGoogleReady === 'function') {
+            return global.SideHouseGoogleReady();
+        }
+        if (global.google?.accounts?.id) {
+            return Promise.resolve(global.google.accounts.id);
+        }
+        return Promise.reject(makeError('Google sign-in is unavailable on this page.', 'google-script-missing'));
+    }
+
+    function renderLoadingState(container) {
+        const doc = global.document;
+        if (!doc) return;
+        const status = doc.createElement('span');
+        status.className = 'google-signin-loading';
+        status.textContent = 'Loading Google sign-in…';
+        container.replaceChildren(status);
+    }
+
+    function renderLoadFailureState(container, error, onRetry, canRetry) {
+        const doc = global.document;
+        if (!doc) return;
+        const wrap = doc.createElement('div');
+        wrap.className = 'google-signin-fallback';
+        wrap.setAttribute('role', 'status');
+
+        const messageEl = doc.createElement('span');
+        messageEl.className = 'google-signin-fallback-text';
+        messageEl.textContent = error?.message || 'Google sign-in could not load.';
+        wrap.appendChild(messageEl);
+
+        if (canRetry && typeof onRetry === 'function') {
+            const retryBtn = doc.createElement('button');
+            retryBtn.type = 'button';
+            retryBtn.className = 'btn btn-link google-signin-retry';
+            retryBtn.textContent = 'Try again';
+            retryBtn.addEventListener('click', () => {
+                onRetry();
+            }, { once: true });
+            wrap.appendChild(retryBtn);
         }
 
-        return new Promise((resolve, reject) => {
-            let settled = false;
-            const timer = setTimeout(() => {
-                finish(reject, makeError(
-                    'Google sign-in could not load. Check your connection or content blocker and try again.',
-                    'google-script-unavailable'
-                ));
-            }, timeoutMs || 10000);
-
-            function finish(callback, value) {
-                if (settled) return;
-                settled = true;
-                clearTimeout(timer);
-                googleScript.removeEventListener('load', onLoad);
-                googleScript.removeEventListener('error', onError);
-                callback(value);
-            }
-
-            function onLoad() {
-                if (global.google?.accounts?.id) finish(resolve, global.google.accounts.id);
-                else finish(reject, makeError('Google sign-in did not initialize correctly.', 'google-script-unavailable'));
-            }
-
-            function onError() {
-                finish(reject, googleScriptFailure || makeError(
-                    'Google sign-in could not load. Check your connection or content blocker and try again.',
-                    'google-script-unavailable'
-                ));
-            }
-
-            googleScript.addEventListener('load', onLoad, { once: true });
-            googleScript.addEventListener('error', onError, { once: true });
-
-            if (global.google?.accounts?.id) finish(resolve, global.google.accounts.id);
-        });
+        container.replaceChildren(wrap);
     }
 
     async function requestNonce(url, csrfToken) {
@@ -186,7 +179,13 @@
         }
 
         global.GoogleButtonRenderer.dispose(container);
-        container.replaceChildren();
+        if (!options.silentLoading) {
+            renderLoadingState(container);
+        } else {
+            container.replaceChildren();
+        }
+
+        const canRetry = !options._retried;
 
         return Promise.all([
             waitForGoogleIdentityServices(),
@@ -264,9 +263,34 @@
             }, {
                 isActive,
                 onReady,
+                onError: (error) => {
+                    if (!isActive || isActive()) {
+                        if (options.handleLoadFailure === false) {
+                            onError?.(error);
+                        } else {
+                            renderLoadFailureState(
+                                container,
+                                error,
+                                () => renderVerifiedButton({ ...options, _retried: true }),
+                                canRetry
+                            );
+                        }
+                    }
+                },
             });
         }).catch((error) => {
-            if (!isActive || isActive()) onError?.(error);
+            if (!isActive || isActive()) {
+                if (options.handleLoadFailure === false) {
+                    onError?.(error);
+                } else {
+                    renderLoadFailureState(
+                        container,
+                        error,
+                        () => renderVerifiedButton({ ...options, _retried: true }),
+                        canRetry
+                    );
+                }
+            }
         });
     }
 

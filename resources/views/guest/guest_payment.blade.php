@@ -17,12 +17,14 @@
     <link rel="stylesheet" href="{{ asset('css/auth/mfa-modal.css') }}">
     <link rel="stylesheet" href="{{ asset('css/guest/guest-payment.css') }}">
     <link rel="stylesheet" href="{{ asset('css/guest/theme-toggle.css') }}">
+    <link rel="preconnect" href="https://accounts.google.com">
     <link rel="stylesheet" href="{{ asset('css/shared/page-glow.css') }}">
+    <script id="googleIdentityServicesScript" src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="{{ asset('js/auth/google-gsi-ready.js') }}?v={{ filemtime(public_path('js/auth/google-gsi-ready.js')) }}"></script>
     <script src="{{ asset('js/shared/google-button-renderer.js') }}?v={{ filemtime(public_path('js/shared/google-button-renderer.js')) }}"></script>
     <script src="{{ asset('js/guest/google-credit-account.js') }}?v={{ filemtime(public_path('js/guest/google-credit-account.js')) }}"></script>
     <script src="{{ asset('js/guest/payment.js') }}" defer></script>
     <link rel="icon" type="image/png" href="{{ asset('images/tab_icon.png') }}">
-    <script id="googleIdentityServicesScript" src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body class="guest-payment-page">
     @include('partials.guest.theme-toggle', ['placement' => 'corner'])

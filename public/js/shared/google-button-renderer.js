@@ -26,6 +26,15 @@
         container.style.setProperty('--google-button-radius', `${height / 2}px`);
     }
 
+    function showWaitingState(container) {
+        const doc = global.document;
+        if (!doc) return;
+        const status = doc.createElement('span');
+        status.className = 'google-signin-loading';
+        status.textContent = 'Loading Google sign-in…';
+        container.replaceChildren(status);
+    }
+
     function render(container, draw, options) {
         dispose(container);
         container.classList.add('google-signin-responsive');
@@ -33,12 +42,14 @@
         let lastWidth = 0;
         let lastScheme = '';
         let rendered = false;
+        let disposed = false;
         let resizeTimer = 0;
         let resizeObserver = null;
         let themeObserver = null;
         let buttonObserver = null;
 
         function stop() {
+            disposed = true;
             if (resizeTimer) global.clearTimeout(resizeTimer);
             resizeObserver?.disconnect();
             themeObserver?.disconnect();
@@ -47,12 +58,17 @@
             global.removeEventListener('orientationchange', schedule);
         }
 
+        function isGsiReady() {
+            return Boolean(global.google && global.google.accounts && global.google.accounts.id);
+        }
+
         function update() {
             resizeTimer = 0;
-            if (options?.isActive && !options.isActive()) {
+            if (disposed || (options?.isActive && !options.isActive())) {
                 dispose(container);
                 return;
             }
+            if (!isGsiReady()) return;
 
             const scheme = currentScheme();
             container.style.colorScheme = scheme;
@@ -99,6 +115,19 @@
         global.addEventListener('orientationchange', schedule);
         renderers.set(container, { dispose: stop });
         container.style.colorScheme = currentScheme();
+
+        if (!isGsiReady() && typeof global.SideHouseGoogleReady === 'function') {
+            showWaitingState(container);
+            global.SideHouseGoogleReady().then(() => {
+                if (!disposed) update();
+            }).catch((error) => {
+                if (!disposed && (!options?.isActive || options.isActive())) {
+                    options?.onError?.(error);
+                }
+            });
+            return;
+        }
+
         update();
     }
 

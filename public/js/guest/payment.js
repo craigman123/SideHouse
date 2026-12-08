@@ -509,7 +509,11 @@
     }
 
     function accountSwitchErrorMessage(error) {
-        if (error?.code === 'google-script-unavailable' || error?.code === 'google-script-missing') {
+        if (
+            error?.code === 'google-script-unavailable' ||
+            error?.code === 'google-script-missing' ||
+            error?.code === 'google-script-timeout'
+        ) {
             return 'Google sign-in could not load. Check your connection or content blocker and try again.';
         }
         if (error?.code === 'client-id-missing') {
@@ -518,62 +522,117 @@
         return error?.message || 'Could not prepare Google account switching. Please try again.';
     }
 
-    function configureGoogleButton(container, isActive, isSwitch = false) {
+    function renderGoogleLoadFallback(container, isActive, error, canRetry) {
+        const wrap = document.createElement('div');
+        wrap.className = 'google-signin-fallback';
+        wrap.setAttribute('role', 'status');
+
+        const messageEl = document.createElement('span');
+        messageEl.className = 'google-signin-fallback-text';
+        messageEl.textContent = accountSwitchErrorMessage(error);
+        wrap.appendChild(messageEl);
+
+        if (canRetry) {
+            const retryBtn = document.createElement('button');
+            retryBtn.type = 'button';
+            retryBtn.className = 'btn btn-link google-signin-retry';
+            retryBtn.textContent = 'Try again';
+            retryBtn.addEventListener('click', () => {
+                configureGoogleButton(container, isActive, false, true);
+            }, { once: true });
+            wrap.appendChild(retryBtn);
+        }
+
+        container.replaceChildren(wrap);
+    }
+
+    let switchRetried = false;
+
+    function configureGoogleButton(container, isActive, isSwitch = false, isRetry = false) {
         const helper = window.GuestGoogleAccount;
         if (!helper) {
-            const error = new Error('Google sign-in could not load. Refresh the page and try again.');
+            const error = new Error('Google sign-in could not load. Check your connection or content blocker and try again.');
             error.code = 'google-script-unavailable';
             if (isSwitch) {
                 guestEmailSwitchStatus.textContent = accountSwitchErrorMessage(error);
                 guestEmailSwitchStatus.dataset.state = 'error';
                 guestEmailSwitchStatus.hidden = false;
-                guestEmailSwitchRetry.hidden = false;
+                guestEmailSwitchRetry.hidden = switchRetried;
             } else {
-                showToast(error.message, 'error');
+                renderGoogleLoadFallback(container, isActive, error, !isRetry);
             }
             return;
         }
 
-        helper.renderVerifiedButton({
-            container,
-            clientId: googleClientId,
-            nonceUrl: creditNonceUrl,
-            verifyUrl: creditVerifyUrl,
-            csrfToken: document.querySelector('meta[name="csrf-token"]')?.content || '',
-            isActive,
-            onVerifying: () => setSigningIn(true),
-            onReady: () => {
-                if (!isSwitch || !isActive()) return;
-                guestEmailSwitchStatus.hidden = true;
-                guestEmailSwitchStatus.dataset.state = '';
-                guestEmailSwitchRetry.hidden = true;
-            },
-            onVerified: (data, identity) => {
-                handleVerifiedGoogleAccount(data, identity);
-                setSigningIn(false);
-                if (isSwitch && guestEmailSwitchDialog.open) guestEmailSwitchDialog.close();
-            },
-            onUnmatched: async () => {
-                setSigningIn(false);
-                await clearGoogleSignIn();
-                if (isSwitch && guestEmailSwitchDialog.open) guestEmailSwitchDialog.close();
-                showToast('Google sign-in is verified, but no registered account or unique credit match was found.', 'error');
-            },
-            onError: (error) => {
-                setSigningIn(false);
-                if (isSwitch && isActive()) {
-                    guestEmailSwitchStatus.textContent = accountSwitchErrorMessage(error);
-                    guestEmailSwitchStatus.hidden = false;
-                    guestEmailSwitchRetry.hidden = false;
-                    return;
-                }
-                if (!isSwitch) showToast(error.message || "Couldn't verify that Google account. Please try again.", 'error');
-            },
-        }).catch(() => {});
+        const waitReady = typeof window.SideHouseGoogleReady === 'function'
+            ? window.SideHouseGoogleReady()
+            : Promise.resolve();
+
+        if (!isSwitch && !(window.google && window.google.accounts && window.google.accounts.id)) {
+            const loading = document.createElement('span');
+            loading.className = 'google-signin-loading';
+            loading.textContent = 'Loading Google sign-in…';
+            container.replaceChildren(loading);
+        }
+
+        waitReady.then(() => {
+            if (isActive && !isActive()) return;
+            return helper.renderVerifiedButton({
+                container,
+                clientId: googleClientId,
+                nonceUrl: creditNonceUrl,
+                verifyUrl: creditVerifyUrl,
+                csrfToken: document.querySelector('meta[name="csrf-token"]')?.content || '',
+                isActive,
+                silentLoading: isSwitch,
+                handleLoadFailure: !isSwitch,
+                _retried: isRetry,
+                onVerifying: () => setSigningIn(true),
+                onReady: () => {
+                    if (!isSwitch || !isActive()) return;
+                    guestEmailSwitchStatus.hidden = true;
+                    guestEmailSwitchStatus.dataset.state = '';
+                    guestEmailSwitchRetry.hidden = true;
+                },
+                onVerified: (data, identity) => {
+                    handleVerifiedGoogleAccount(data, identity);
+                    setSigningIn(false);
+                    if (isSwitch && guestEmailSwitchDialog.open) guestEmailSwitchDialog.close();
+                },
+                onUnmatched: async () => {
+                    setSigningIn(false);
+                    await clearGoogleSignIn();
+                    if (isSwitch && guestEmailSwitchDialog.open) guestEmailSwitchDialog.close();
+                    showToast('Google sign-in is verified, but no registered account or unique credit match was found.', 'error');
+                },
+                onError: (error) => {
+                    setSigningIn(false);
+                    if (isSwitch && isActive()) {
+                        guestEmailSwitchStatus.textContent = accountSwitchErrorMessage(error);
+                        guestEmailSwitchStatus.dataset.state = 'error';
+                        guestEmailSwitchStatus.hidden = false;
+                        guestEmailSwitchRetry.hidden = switchRetried;
+                        return;
+                    }
+                    if (!isSwitch) showToast(error.message || "Couldn't verify that Google account. Please try again.", 'error');
+                },
+            });
+        }).catch((error) => {
+            if (isActive && !isActive()) return;
+            if (isSwitch) {
+                guestEmailSwitchStatus.textContent = accountSwitchErrorMessage(error);
+                guestEmailSwitchStatus.dataset.state = 'error';
+                guestEmailSwitchStatus.hidden = false;
+                guestEmailSwitchRetry.hidden = switchRetried;
+                return;
+            }
+            renderGoogleLoadFallback(container, isActive, error, !isRetry);
+        });
     }
 
     function openAccountSwitchDialog() {
         if (!guestIdentityVerified || !googleEmail || guestEmailSwitchDialog.open) return;
+        switchRetried = false;
         guestEmailSwitchMessage.textContent = `Credits are tied to ${googleEmail}. Switching to another account will use that account's credits.`;
         guestEmailSwitchStatus.textContent = 'Loading Google sign-in…';
         guestEmailSwitchStatus.dataset.state = 'loading';
@@ -590,7 +649,8 @@
     }
 
     function retryAccountSwitch() {
-        if (!guestEmailSwitchDialog.open) return;
+        if (!guestEmailSwitchDialog.open || switchRetried) return;
+        switchRetried = true;
         const requestId = ++switchRequest;
         guestEmailSwitchStatus.textContent = 'Loading Google sign-in…';
         guestEmailSwitchStatus.dataset.state = 'loading';
