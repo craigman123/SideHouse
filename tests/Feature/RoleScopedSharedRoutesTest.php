@@ -76,6 +76,8 @@ class RoleScopedSharedRoutesTest extends TestCase
         'admin.users.mfa.owner-request' => ['admin'],
         'admin.users.mfa.owner-approve' => ['admin'],
         'admin.reports.data' => ['admin', 'owner'],
+        'admin.algorithm-reports.index' => ['admin', 'owner'],
+        'admin.algorithm-reports.data' => ['admin', 'owner'],
         'admin.customer-credits.lookup' => ['admin', 'owner'],
         'admin.customer-credits.store' => ['admin', 'owner'],
     ];

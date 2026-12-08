@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AlgorithmReportsController;
 use App\Http\Controllers\Admin\BookingController;
 use App\Http\Controllers\Admin\CourtBlockController;
 use App\Http\Controllers\Admin\CustomerController;
@@ -654,6 +655,22 @@ return [
         'action' => [PrivilegedMfaController::class, 'approveOwnerChange'],
         'middleware' => ['auth', 'admin.mfa', 'real-admin', 'throttle:5,1'],
         'roles' => ['admin'],
+    ],
+    [
+        'name' => 'admin.algorithm-reports.index',
+        'method' => 'GET',
+        'legacy_uri' => 'algorithm-reports',
+        'action' => [AlgorithmReportsController::class, 'index'],
+        'middleware' => ['auth', 'admin.or.owner', 'admin.mfa', 'throttle.admin-management:120,1'],
+        'roles' => ['admin', 'owner'],
+    ],
+    [
+        'name' => 'admin.algorithm-reports.data',
+        'method' => 'GET',
+        'legacy_uri' => 'algorithm-reports/data',
+        'action' => [AlgorithmReportsController::class, 'data'],
+        'middleware' => ['auth', 'admin.or.owner', 'admin.mfa', 'throttle.admin-management:60,1'],
+        'roles' => ['admin', 'owner'],
     ],
     [
         'name' => 'admin.reports.data',

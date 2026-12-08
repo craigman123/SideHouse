@@ -17,6 +17,7 @@
             ['section' => 'Users', 'label' => 'User Ranks', 'icon' => 'ranks', 'route' => 'admin.user-ranks.index', 'active' => ['admin.user-ranks.*', 'owner.user-ranks.*', 'staff.user-ranks.*'], 'permission' => 'calendar_events.open_play'],
             ['section' => 'Users', 'label' => 'User access', 'icon' => 'access', 'route' => 'admin.user-access.page', 'active' => 'admin.user-access.*', 'permission' => 'user_access.manage'],
             ['section' => 'Users', 'label' => 'Announcements', 'icon' => 'announcements', 'route' => 'admin.announcements.index', 'active' => 'admin.announcements.*'],
+            ['section' => 'Analytics', 'label' => 'Algorithm Reports', 'icon' => 'reports', 'route' => 'admin.algorithm-reports.index', 'active' => ['admin.algorithm-reports.*', 'owner.algorithm-reports.*']],
             ['section' => 'Audit Logs', 'label' => 'Reports', 'icon' => 'reports', 'route' => 'admin.reports.index', 'active' => 'admin.reports.*'],
             ['section' => 'Audit Logs', 'label' => 'Activity Logs', 'icon' => 'activity', 'route' => 'activity_logs.index', 'active' => 'activity_logs.*'],
         ],

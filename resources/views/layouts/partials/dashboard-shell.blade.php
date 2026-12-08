@@ -57,7 +57,7 @@
             @foreach ($visibleMenu->groupBy('section') as $section => $items)
                 <label class="nav-label">{{ $section }}</label>
                 @foreach ($items as $item)
-                    @php($menuUrl = in_array($item['route'], ['admin.dashboard', 'admin.user-access.page', 'admin.user-ranks.index'], true) ? role_route($item['route']) : route($item['route']))
+                    @php($menuUrl = in_array($item['route'], ['admin.dashboard', 'admin.user-access.page', 'admin.user-ranks.index', 'admin.algorithm-reports.index'], true) ? role_route($item['route']) : route($item['route']))
                     <a href="{{ $menuUrl }}" @class(['active' => request()->routeIs($item['active'] ?? $item['route'])]) aria-label="{{ $item['label'] }}" title="{{ $item['label'] }}">
                         <svg class="sidebar-nav-icon" @if(in_array($item['icon'], ['bookings', 'configuration', 'customers', 'access'], true)) data-sidebar-icon="{{ $item['icon'] }}" @endif viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#shell-icon-{{ $item['icon'] }}"></use></svg>
                         <span class="admin-nav-text {{ ($item['icon'] ?? '') === 'equipment' ? 'equipment-availability-nav-text' : '' }}">{{ $item['label'] }}</span>
