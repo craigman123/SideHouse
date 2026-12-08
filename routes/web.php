@@ -239,11 +239,14 @@ if (! config('auth.multi_guard')) {
 }
 
 Route::post('/password-reset/request', [PasswordResetController::class, 'sendCode'])
-    ->name('password.reset.request');
+    ->name('password.reset.request')
+    ->middleware('throttle:20,1');
 Route::post('/password-reset/verify', [PasswordResetController::class, 'verifyCode'])
-    ->name('password.reset.verify');
+    ->name('password.reset.verify')
+    ->middleware('throttle:20,1');
 Route::post('/password-reset/complete', [PasswordResetController::class, 'resetPassword'])
-    ->name('password.reset.complete');
+    ->name('password.reset.complete')
+    ->middleware('throttle:20,1');
 
 Route::middleware(['auth', 'real-admin.view-as', 'admin.mfa', 'throttle:20,1'])->group(function () {
     Route::post('/switch-access', [ViewAsController::class, 'switch'])->name('view-as.switch');
