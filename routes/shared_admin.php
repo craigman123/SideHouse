@@ -74,6 +74,21 @@ return [
         'roles' => ['admin', 'owner', 'staff'],
     ],
     [
+        'name' => 'admin.customers.booking-details',
+        'method' => 'GET',
+        'legacy_uri' => 'customers/bookings/{booking}',
+        'action' => [CustomerController::class, 'bookingDetails'],
+        'middleware' => [
+            'auth',
+            'admin.mfa',
+            'throttle.admin-management:120,1',
+            'can.access:customers.view',
+            'staff.redact',
+            'throttle:30,1,customer-booking-details',
+        ],
+        'roles' => ['admin', 'owner', 'staff'],
+    ],
+    [
         'name' => 'admin.user-ranks.index',
         'method' => 'GET',
         'legacy_uri' => 'user-ranks',

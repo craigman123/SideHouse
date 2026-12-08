@@ -209,7 +209,7 @@
                         <button type="button" class="court-board-nav" data-month-nav="previous" aria-label="Previous month">‹</button>
                         <input type="month" id="courtMonthInput" value="{{ \Carbon\CarbonImmutable::parse($businessSettings->today, 'Asia/Manila')->format('Y-m') }}">
                         <button type="button" class="court-board-nav" data-month-nav="next" aria-label="Next month">›</button>
-                        <button type="button" class="btn-clear court-board-today" data-month-nav="today">This month</button>
+                        <button type="button" class="btn-click-moth court-board-today" data-month-nav="today">This month</button>
                     </div>
                 </div>
 

@@ -29,6 +29,7 @@ class RoleScopedSharedRoutesTest extends TestCase
         'admin.bookings.walk-in.store' => ['admin', 'owner'],
         'admin.blocks.store' => ['admin', 'owner', 'staff'],
         'admin.customers.data' => ['admin', 'owner', 'staff'],
+        'admin.customers.booking-details' => ['admin', 'owner', 'staff'],
         'admin.user-ranks.index' => ['admin', 'owner', 'staff'],
         'admin.user-ranks.data' => ['admin', 'owner', 'staff'],
         'admin.user-ranks.open-plays' => ['admin', 'owner', 'staff'],

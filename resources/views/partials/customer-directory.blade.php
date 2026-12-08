@@ -8,7 +8,7 @@
     $roleGuard = \Illuminate\Support\Facades\Auth::getDefaultDriver();
     $creditRoutesAvailable = ! config('auth.multi_guard') || in_array($roleGuard, ['admin', 'owner'], true);
 @endphp
-<div class="customers-page is-loading" id="customersPage" data-customers-url="{{ role_route('admin.customers.data') }}" data-credit-lookup-url="{{ $creditRoutesAvailable ? role_route('admin.customer-credits.lookup') : '' }}" data-credit-store-url="{{ $creditRoutesAvailable ? role_route('admin.customer-credits.store') : '' }}" data-credit-giver="{{ $creditGiver ? 'true' : 'false' }}" data-credit-max="{{ (int) config('credit.max_amount', 10000) }}" data-show-financials="{{ $showFinancials ? 'true' : 'false' }}">
+<div class="customers-page is-loading" id="customersPage" data-customers-url="{{ role_route('admin.customers.data') }}" data-booking-details-url="{{ role_route('admin.customers.booking-details', ['booking' => '__BOOKING__']) }}" data-credit-lookup-url="{{ $creditRoutesAvailable ? role_route('admin.customer-credits.lookup') : '' }}" data-credit-store-url="{{ $creditRoutesAvailable ? role_route('admin.customer-credits.store') : '' }}" data-credit-giver="{{ $creditGiver ? 'true' : 'false' }}" data-credit-max="{{ (int) config('credit.max_amount', 10000) }}" data-show-financials="{{ $showFinancials ? 'true' : 'false' }}">
 
         <div class="customers-header">
             <div>
@@ -87,6 +87,16 @@
             <div class="modal-body">
                 <div id="customerBookingsList" class="customer-bookings-list"></div>
             </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay customer-booking-details-overlay" id="customerBookingDetailsModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="customerBookingDetailsModalLabel" hidden>
+        <div class="modal-box customer-booking-details-box" role="document">
+            <div class="modal-header">
+                <h3 id="customerBookingDetailsModalLabel">Booking details</h3>
+                <button type="button" class="modal-close btn-ghost-danger" id="customerBookingDetailsModalClose" aria-label="Close">&times;</button>
+            </div>
+            <div class="customer-booking-details-content" id="customerBookingDetailsContent" tabindex="-1" aria-live="polite" aria-busy="false"></div>
         </div>
     </div>
 

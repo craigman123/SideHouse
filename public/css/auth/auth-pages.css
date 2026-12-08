@@ -260,7 +260,7 @@ html[data-theme="light"] .auth-page .auth-bubble-layer > .bg-particle {
 }
 
 .auth-page .btn-primary {
-    border: 1px solid transparent;
+    border: 1px solid var(--border);
     background: transparent;
     color: var(--confirm-text);
 }

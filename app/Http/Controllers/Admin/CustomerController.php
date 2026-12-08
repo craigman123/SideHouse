@@ -3,8 +3,12 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\Booking;
+use App\Services\UserAccessService;
+use App\Support\QrCodeGenerator;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
@@ -58,6 +62,166 @@ class CustomerController extends Controller
             });
 
         return response()->json(['customers' => $sorted]);
+    }
+
+    public function bookingDetails(Request $request, Booking $booking, UserAccessService $access): JsonResponse
+    {
+        $booking->load(['court', 'slots', 'equipment.equipment', 'paymentReference.receipt']);
+
+        $slots = $booking->slots
+            ->sortBy([['date', 'asc'], ['start_time', 'asc']])
+            ->values()
+            ->map(fn ($slot) => [
+                'date' => $slot->date?->toDateString(),
+                'start_time' => substr((string) $slot->start_time, 0, 8),
+                'end_time' => substr((string) $slot->end_time, 0, 8),
+            ]);
+
+        if ($slots->isEmpty()) {
+            $slots = collect([[
+                'date' => $booking->date?->toDateString(),
+                'start_time' => substr((string) $booking->start_time, 0, 8),
+                'end_time' => substr((string) $booking->end_time, 0, 8),
+            ]]);
+        }
+
+        $durationMinutes = $slots->sum(function (array $slot): int {
+            $start = Carbon::parse($slot['date'].' '.$slot['start_time'], 'Asia/Manila');
+            $end = Carbon::parse($slot['date'].' '.$slot['end_time'], 'Asia/Manila');
+            if ($end->lessThanOrEqualTo($start)) {
+                $end->addDay();
+            }
+
+            return (int) $start->diffInMinutes($end);
+        });
+
+        $user = $request->user();
+        $canViewPaymentDetails = in_array($access->effectiveRole($user, $request), ['admin', 'owner'], true)
+            || $access->allows($user, 'customers.view_spending', $request);
+        $canViewBookingDetails = $access->allows($user, 'bookings.view', $request);
+        $canViewActivityActors = in_array($access->effectiveRole($user, $request), ['admin', 'owner'], true)
+            || $access->allows($user, 'activity_logs.view', $request);
+
+        $historyLogs = ActivityLog::query()
+            ->where('subject_type', 'Booking')
+            ->where('subject_id', (string) $booking->getKey())
+            ->whereIn('action', ['booking.rescheduled', 'calendar.admin_override'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get(['action', 'user_name', 'created_at', 'properties']);
+
+        $scheduleHistory = $historyLogs->map(function (ActivityLog $log) use ($canViewActivityActors): array {
+            $properties = $log->properties ?? [];
+            $isCreation = $log->action === 'calendar.admin_override'
+                && empty($properties['old_time']);
+
+            if ($log->action === 'booking.rescheduled') {
+                $old = [
+                    'date' => $properties['old_date'] ?? null,
+                    'start_time' => $properties['old_start_time'] ?? null,
+                    'end_time' => $properties['old_end_time'] ?? null,
+                ];
+                $new = [
+                    'date' => $properties['new_date'] ?? null,
+                    'start_time' => $properties['new_start_time'] ?? null,
+                    'end_time' => $properties['new_end_time'] ?? null,
+                ];
+                $event = 'rescheduled';
+            } else {
+                $old = $this->scheduleFromOverride($properties['old_time'] ?? null);
+                $new = $this->scheduleFromOverride($properties['new_time'] ?? null);
+                $event = $isCreation ? 'created' : 'admin_override';
+            }
+
+            return [
+                'event' => $event,
+                'occurred_at' => $log->created_at?->toIso8601String(),
+                ...($canViewActivityActors ? ['actor' => $log->user_name] : []),
+                'old' => $old,
+                'new' => $new,
+            ];
+        })->all();
+
+        $paymentReference = $booking->paymentReference;
+        $responseBooking = [
+            'id' => $booking->getKey(),
+            'court' => $booking->court?->name,
+            'slots' => $slots->all(),
+            'duration_minutes' => $durationMinutes,
+            'status' => $booking->status,
+            'hold_expires_at' => $booking->status === 'pending'
+                ? $booking->expires_at?->toIso8601String()
+                : null,
+            'payment_status' => $paymentReference?->confirmed_at !== null
+                ? 'paid'
+                : ($booking->status === 'pending' ? 'pending' : $booking->status),
+            'payment_method' => $paymentReference?->payment_method ?? $booking->payment_method,
+            'amount' => (float) $booking->amount,
+            'equipment' => $booking->equipment->map(fn ($line) => [
+                'name' => $line->equipment?->name,
+                'quantity' => $line->quantity,
+            ])->values(),
+            'notes' => $booking->notes,
+            'source' => $booking->source,
+            'created_at' => $booking->created_at?->toIso8601String(),
+            'schedule_history' => $scheduleHistory,
+        ];
+
+        if ($canViewPaymentDetails) {
+            $responseBooking['payment_reference'] = $paymentReference?->payment_reference ?? $paymentReference?->id;
+        }
+
+        $qr = null;
+        if (
+            $canViewPaymentDetails
+            && $booking->status === 'pending'
+            && $paymentReference?->qr_image_url
+            && $paymentReference->qr_code_expires_at?->isFuture()
+            && $this->isHttpsUrl($paymentReference->qr_image_url)
+        ) {
+            $qr = [
+                'label' => 'Payment QR',
+                'image_url' => $paymentReference->qr_image_url,
+                'expires_at' => $paymentReference->qr_code_expires_at->toIso8601String(),
+            ];
+        } elseif (
+            $canViewPaymentDetails
+            && $canViewBookingDetails
+            && $booking->status === 'paid'
+            && $paymentReference?->receipt?->receipt_token
+        ) {
+            $svg = QrCodeGenerator::svg($paymentReference->receipt->receipt_token);
+            $qr = [
+                'label' => 'Receipt verification QR',
+                'image_data' => 'data:image/svg+xml;base64,'.base64_encode($svg),
+            ];
+        }
+
+        if ($qr !== null) {
+            $responseBooking['qr'] = $qr;
+        }
+
+        return response()->json(['booking' => $responseBooking]);
+    }
+
+    private function scheduleFromOverride(mixed $schedule): array
+    {
+        if (! is_array($schedule)) {
+            return ['date' => null, 'start_time' => null, 'end_time' => null];
+        }
+
+        return [
+            'date' => $schedule['date'] ?? null,
+            'start_time' => $schedule['start'] ?? null,
+            'end_time' => $schedule['end'] ?? null,
+        ];
+    }
+
+    private function isHttpsUrl(string $value): bool
+    {
+        return filter_var($value, FILTER_VALIDATE_URL) !== false
+            && strtolower((string) parse_url($value, PHP_URL_SCHEME)) === 'https';
     }
 
     private function normalizeEmail(?string $value): ?string

@@ -225,6 +225,12 @@ html[data-theme="light"] .admin-bookings-page .btn-filter {
         background: var(--hover-bg);
         color: var(--danger-text);
     }
+
+    .admin-bookings-page .btn-click-month:hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--hover-bg);
+        color: var(--brand-hover);
+    }
 }
 
 .admin-bookings-page .btn-clear.btn-ghost-danger {

@@ -270,7 +270,82 @@ html.admin-layout-shell .customers-page:not(.is-loading) .customers-skeleton-row
     100% { background-position: 0 50%; }
 }
 
+html.staff-layout-shell #customerBookingsModal,
+html.staff-layout-shell #customerBookingDetailsModal {
+    position: fixed;
+    z-index: 1000;
+    inset: 0;
+    align-items: center;
+    justify-content: center;
+    padding: var(--s4);
+    background: color-mix(in srgb, var(--bg) 70%, transparent);
+}
+
+html[data-theme="light"].staff-layout-shell #customerBookingsModal,
+html[data-theme="light"].staff-layout-shell #customerBookingDetailsModal {
+    background: color-mix(in srgb, var(--text) 65%, transparent);
+}
+
+html.staff-layout-shell #customerBookingsModal .modal-box,
+html.staff-layout-shell #customerBookingDetailsModal .modal-box {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 520px;
+    max-height: calc(100dvh - 2 * var(--s4));
+    overflow-y: auto;
+    padding: var(--s5);
+    border: 1px solid transparent;
+    border-radius: var(--r-lg);
+    background-image: linear-gradient(var(--surface), var(--surface)), var(--brand-grad);
+    background-origin: border-box;
+    background-clip: padding-box, border-box;
+    color: var(--text);
+    box-shadow: var(--shadow-card);
+}
+
+html.staff-layout-shell #customerBookingsModal .modal-header,
+html.staff-layout-shell #customerBookingDetailsModal .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s3);
+    margin-bottom: var(--s4);
+    padding-bottom: var(--s3);
+    border-bottom: 1px solid var(--border);
+}
+
+html.staff-layout-shell #customerBookingsModal .modal-header h3,
+html.staff-layout-shell #customerBookingDetailsModal .modal-header h3 {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--font-size-h3);
+}
+
+html.staff-layout-shell #customerBookingsModal .modal-close,
+html.staff-layout-shell #customerBookingDetailsModal .modal-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    min-width: 44px;
+    min-height: 44px;
+    border: 1px solid transparent;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    cursor: pointer;
+}
+
+html.staff-layout-shell #customerBookingDetailsModal .modal-close:hover {
+    background: transparent;
+}
+
 html.admin-layout-shell #customerBookingsModal:not([hidden]) {
+    display: flex;
+}
+
+html.staff-layout-shell #customerBookingsModal:not([hidden]) {
     display: flex;
 }
 
@@ -278,7 +353,15 @@ html.admin-layout-shell #customerBookingsModal .modal-box {
     max-width: 600px;
 }
 
+html.staff-layout-shell #customerBookingsModal .modal-box {
+    max-width: 600px;
+}
+
 html.admin-layout-shell #customerBookingsModal .modal-header {
+    flex: 0 0 auto;
+}
+
+html.staff-layout-shell #customerBookingsModal .modal-header {
     flex: 0 0 auto;
 }
 
@@ -288,7 +371,19 @@ html.admin-layout-shell #customerBookingsModal .modal-body {
     overflow-y: auto;
 }
 
+html.staff-layout-shell #customerBookingsModal .modal-body {
+    min-height: 0;
+    padding-top: var(--s3);
+    overflow-y: auto;
+}
+
 html.admin-layout-shell .customer-bookings-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s3);
+}
+
+html.staff-layout-shell .customer-bookings-list {
     display: flex;
     flex-direction: column;
     gap: var(--s3);
@@ -305,8 +400,42 @@ html.admin-layout-shell .customer-booking-row {
     background: var(--surface-2);
 }
 
+html.staff-layout-shell .customer-booking-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s4);
+    padding: var(--s3);
+    border: 1px solid var(--text-muted);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+}
+
+html.admin-layout-shell button.customer-booking-row,
+html.staff-layout-shell button.customer-booking-row {
+    width: 100%;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+html.admin-layout-shell button.customer-booking-row:hover,
+html.staff-layout-shell button.customer-booking-row:hover {
+    border-color: var(--brand);
+}
+
+html.admin-layout-shell button.customer-booking-row:focus-visible,
+html.staff-layout-shell button.customer-booking-row:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
+
 html.admin-layout-shell .customer-booking-main,
-html.admin-layout-shell .customer-booking-side {
+html.admin-layout-shell .customer-booking-side,
+html.staff-layout-shell .customer-booking-main,
+html.staff-layout-shell .customer-booking-side {
     display: flex;
     min-width: 0;
     flex-direction: column;
@@ -314,20 +443,206 @@ html.admin-layout-shell .customer-booking-side {
 }
 
 html.admin-layout-shell .customer-booking-court,
-html.admin-layout-shell .customer-booking-amount {
+html.admin-layout-shell .customer-booking-amount,
+html.staff-layout-shell .customer-booking-court,
+html.staff-layout-shell .customer-booking-amount {
     color: var(--text);
     font-size: var(--font-size-body);
     font-weight: var(--font-weight-button);
 }
 
-html.admin-layout-shell .customer-booking-datetime {
+html.admin-layout-shell .customer-booking-datetime,
+html.staff-layout-shell .customer-booking-datetime {
     color: var(--text-muted);
     font-size: var(--font-size-small);
 }
 
-html.admin-layout-shell .customer-booking-side {
+html.admin-layout-shell .customer-booking-side,
+html.staff-layout-shell .customer-booking-side {
     flex: 0 0 auto;
     align-items: flex-end;
+}
+
+html.admin-layout-shell #customerBookingDetailsModal:not([hidden]),
+html.staff-layout-shell #customerBookingDetailsModal:not([hidden]) {
+    display: flex;
+}
+
+html.admin-layout-shell #customerBookingDetailsModal,
+html.staff-layout-shell #customerBookingDetailsModal {
+    z-index: 1420;
+}
+
+html.staff-layout-shell #customerBookingDetailsModal .customer-booking-details-box {
+    max-width: 720px;
+    max-height: calc(100dvh - var(--s8));
+    overflow: hidden;
+}
+
+html.admin-layout-shell #customerBookingDetailsModal .modal-close:hover,
+html.staff-layout-shell #customerBookingDetailsModal .modal-close:hover {
+    background: transparent;
+}
+
+html.admin-layout-shell .customer-booking-details-box,
+html.staff-layout-shell .customer-booking-details-box {
+    display: flex;
+    width: min(100%, 720px);
+    max-width: 720px;
+    max-height: calc(100dvh - var(--s8));
+    flex-direction: column;
+    overflow: hidden;
+}
+
+html.admin-layout-shell .customer-booking-details-box .modal-header,
+html.staff-layout-shell .customer-booking-details-box .modal-header {
+    flex: 0 0 auto;
+}
+
+html.admin-layout-shell .customer-booking-details-content,
+html.staff-layout-shell .customer-booking-details-content {
+    min-height: 0;
+    padding: var(--s3) var(--s4) var(--s4);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+html.admin-layout-shell .customer-detail-section,
+html.staff-layout-shell .customer-detail-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+    margin-bottom: var(--s4);
+}
+
+html.admin-layout-shell .customer-detail-heading,
+html.staff-layout-shell .customer-detail-heading {
+    margin: 0;
+    color: var(--brand-hover);
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-button);
+}
+
+html.admin-layout-shell .customer-detail-row,
+html.staff-layout-shell .customer-detail-row {
+    display: grid;
+    grid-template-columns: minmax(100px, 0.35fr) minmax(0, 1fr);
+    gap: var(--s3);
+    padding: var(--s2) var(--s3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    background: var(--surface-2);
+}
+
+html.admin-layout-shell .customer-detail-label,
+html.staff-layout-shell .customer-detail-label {
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+}
+
+html.admin-layout-shell .customer-detail-value,
+html.staff-layout-shell .customer-detail-value {
+    min-width: 0;
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+
+html.admin-layout-shell .customer-detail-schedules,
+html.staff-layout-shell .customer-detail-schedules {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s1);
+}
+
+html.admin-layout-shell .customer-detail-status,
+html.staff-layout-shell .customer-detail-status {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--s1);
+}
+
+html.admin-layout-shell .customer-detail-hold,
+html.staff-layout-shell .customer-detail-hold,
+html.admin-layout-shell .customer-schedule-history-meta,
+html.staff-layout-shell .customer-schedule-history-meta,
+html.admin-layout-shell .customer-schedule-history-note,
+html.staff-layout-shell .customer-schedule-history-note {
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+}
+
+html.admin-layout-shell .customer-detail-notes .customer-detail-value,
+html.staff-layout-shell .customer-detail-notes .customer-detail-value {
+    white-space: pre-wrap;
+}
+
+html.admin-layout-shell .customer-booking-qr,
+html.staff-layout-shell .customer-booking-qr {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--s2);
+    padding: var(--s3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+}
+
+html.admin-layout-shell .customer-booking-qr-label,
+html.staff-layout-shell .customer-booking-qr-label {
+    margin: 0;
+    color: var(--text);
+    font-weight: var(--font-weight-button);
+}
+
+html.admin-layout-shell .customer-booking-qr img,
+html.staff-layout-shell .customer-booking-qr img {
+    width: min(100%, 220px);
+    aspect-ratio: 1;
+    object-fit: contain;
+    background: var(--text);
+}
+
+html.admin-layout-shell .customer-schedule-history-item,
+html.staff-layout-shell .customer-schedule-history-item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s1);
+    padding: var(--s3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+}
+
+html.admin-layout-shell .customer-schedule-history-item strong,
+html.staff-layout-shell .customer-schedule-history-item strong {
+    color: var(--text);
+}
+
+html.admin-layout-shell .customer-schedule-history-change,
+html.staff-layout-shell .customer-schedule-history-change,
+html.admin-layout-shell .customer-schedule-history-note,
+html.staff-layout-shell .customer-schedule-history-note {
+    margin: 0;
+}
+
+html.admin-layout-shell .customer-booking-details-skeleton,
+html.staff-layout-shell .customer-booking-details-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s3);
+}
+
+html.admin-layout-shell .customer-booking-details-skeleton .skeleton,
+html.staff-layout-shell .customer-booking-details-skeleton .skeleton {
+    display: block;
+    width: 100%;
+    height: var(--s5);
+    border-radius: var(--r-sm);
+    background: linear-gradient(90deg, var(--surface-2) 25%, var(--text-muted) 37%, var(--surface-2) 63%);
+    background-size: 400% 100%;
+    animation: admin-customer-skeleton-shimmer 1.4s ease infinite;
 }
 
 html.admin-layout-shell #sendCreditModal:not([hidden]) {
@@ -553,8 +868,25 @@ html.admin-layout-shell .send-credit-confirm-actions {
         flex-direction: column;
     }
 
-    html.admin-layout-shell .customer-booking-side {
+    html.staff-layout-shell .customer-booking-row {
         align-items: flex-start;
+        flex-direction: column;
+    }
+
+    html.admin-layout-shell .customer-booking-side,
+    html.staff-layout-shell .customer-booking-side {
+        align-items: flex-start;
+    }
+
+    html.admin-layout-shell .customer-booking-details-content,
+    html.staff-layout-shell .customer-booking-details-content {
+        padding-inline: var(--s3);
+    }
+
+    html.admin-layout-shell .customer-detail-row,
+    html.staff-layout-shell .customer-detail-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--s1);
     }
 }
 
@@ -572,6 +904,10 @@ html.admin-layout-shell .send-credit-confirm-actions {
     html.admin-layout-shell .customers-skeleton-row .skeleton {
         animation: none;
         transition: none;
+    }
+    html.admin-layout-shell .customer-booking-details-skeleton .skeleton,
+    html.staff-layout-shell .customer-booking-details-skeleton .skeleton {
+        animation: none;
     }
 }
 

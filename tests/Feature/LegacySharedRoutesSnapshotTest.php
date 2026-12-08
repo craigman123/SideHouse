@@ -49,6 +49,11 @@ class LegacySharedRoutesSnapshotTest extends TestCase
             ['GET', 'HEAD'],
             ['web', 'auth', 'admin.mfa', 'throttle.admin-management:120,1', 'can.access:customers.view', 'staff.redact'],
         ],
+        'admin.customers.booking-details' => [
+            'customers/bookings/{booking}',
+            ['GET', 'HEAD'],
+            ['web', 'auth', 'admin.mfa', 'throttle.admin-management:120,1', 'can.access:customers.view', 'staff.redact', 'throttle:30,1,customer-booking-details'],
+        ],
         'admin.specific-closures.store' => [
             'admin/specific-closures',
             ['POST'],
