@@ -192,9 +192,9 @@
     </div>
 
         <section class="hero">
-            <img src="{{ asset('images/logo.png') }}" alt="Side House" class="hero-logo">
             <h1>Book Your Court. <span>Play Your Game.</span></h1>
-            <p>Reserve a court at Side House in seconds — no account needed. Pick your date, time, and court, and you're set.</p>
+            <h1>MERRY CHRISTMAS!</h1>
+            <p><strong>Feliz Navidad. </strong>Reserve a court at Side House in seconds — no account needed. Pick your date, time, and court, and you're set.</p>
 
             <div class="hero-actions">
                 <a href="#bookNow" class="btn-hero-primary">Book Now</a>

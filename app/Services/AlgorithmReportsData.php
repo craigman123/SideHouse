@@ -290,26 +290,45 @@ class AlgorithmReportsData
 
         $booked = DB::select($sql, [$from->toDateString(), $to->toDateString()]);
         $available = $this->availableHoursGrid($from, $to);
-        $availableByCell = [];
-        foreach ($available['grid'] as $cell) {
-            $availableByCell[$cell['weekday'].':'.$cell['hour']] = $cell['available_hours'];
+        $bookedByCell = [];
+        foreach ($booked as $row) {
+            $bookedByCell[(int) $row->weekday.':'.(int) $row->hour] = $row;
         }
 
-        return array_map(static function ($row) use ($availableByCell): array {
-            $key = ((int) $row->weekday).':'.((int) $row->hour);
-            $availableHours = (float) ($availableByCell[$key] ?? 0);
+        $grid = $available['grid'];
+        $availableKeys = [];
+        foreach ($grid as $cell) {
+            $availableKeys[$cell['weekday'].':'.$cell['hour']] = true;
+        }
+        foreach ($booked as $row) {
+            $key = (int) $row->weekday.':'.(int) $row->hour;
+            if (!isset($availableKeys[$key])) {
+                $grid[] = [
+                    'weekday' => (int) $row->weekday,
+                    'hour' => (int) $row->hour,
+                    'available_hours' => 0.0,
+                ];
+            }
+        }
+        usort($grid, static fn (array $left, array $right): int => [$left['weekday'], $left['hour']] <=> [$right['weekday'], $right['hour']]);
+
+        return array_map(static function (array $cell) use ($bookedByCell): array {
+            $key = $cell['weekday'].':'.$cell['hour'];
+            $row = $bookedByCell[$key] ?? null;
+            $bookedHours = (float) ($row->booked_hours ?? 0);
+            $availableHours = (float) $cell['available_hours'];
 
             return [
-                'weekday' => (int) $row->weekday,
-                'hour' => (int) $row->hour,
-                'booked_hours' => round((float) $row->booked_hours, 2),
+                'weekday' => $cell['weekday'],
+                'hour' => $cell['hour'],
+                'booked_hours' => round($bookedHours, 2),
                 'available_hours' => round($availableHours, 2),
                 'fill_rate' => $availableHours > 0
-                    ? round(min(1, (float) $row->booked_hours / $availableHours), 4)
+                    ? round(min(1, $bookedHours / $availableHours), 4)
                     : 0,
-                'level' => (int) $row->level,
+                'level' => (int) ($row->level ?? 0),
             ];
-        }, $booked);
+        }, $available['grid']);
     }
 
     private function summary(CarbonImmutable $from, CarbonImmutable $to): array

@@ -43,6 +43,7 @@
         <symbol id="shell-icon-access" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a7 7 0 0 1 14 0v1M19 8v6M16 11h6"/></symbol>
         <symbol id="shell-icon-announcements" viewBox="0 0 24 24"><path d="m3 11 18-5-5 18-4-8-9-5Z"/><path d="M12 16 3 11m9 5 2-6"/></symbol>
         <symbol id="shell-icon-reports" viewBox="0 0 24 24"><path d="M3 3v18h18M18 17V9M13 17V5M8 17v-3"/></symbol>
+        <symbol id="shell-icon-algorithm-reports" viewBox="0 0 24 24"><!--Boxicons v4.0.0 https://boxicons.com | License https://docs.boxicons.com/free--><path fill="currentColor" stroke="none" d="m19.79 14.12-1.54-5.4A2.99 2.99 0 0 0 20 6c0-1.65-1.35-3-3-3-1.26 0-2.34.79-2.78 1.89L7.85 4.1C7.46 2.89 6.34 2 5 2 3.35 2 2 3.35 2 5c0 1.3.84 2.4 2 2.82v8.36C2.84 16.6 2 17.7 2 19c0 1.65 1.35 3 3 3 1.36 0 2.5-.91 2.86-2.15l8.38-1.68A3 3 0 0 0 19 20c1.65 0 3-1.35 3-3 0-1.38-.94-2.53-2.21-2.88m-3.65 2.03-8.38 1.68c-.33-.77-.97-1.36-1.76-1.65V7.82c.81-.29 1.46-.92 1.78-1.71l6.37.79a2.99 2.99 0 0 0 2.06 1.98l1.54 5.4a2.97 2.97 0 0 0-1.61 1.87M17 5c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1M5 4c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 1-1 1-1m0 16c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1m14-2c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1"/></symbol>
         <symbol id="shell-icon-activity" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
     </svg>
 
@@ -59,7 +60,7 @@
                 @foreach ($items as $item)
                     @php($menuUrl = in_array($item['route'], ['admin.dashboard', 'admin.user-access.page', 'admin.user-ranks.index', 'admin.algorithm-reports.index'], true) ? role_route($item['route']) : route($item['route']))
                     <a href="{{ $menuUrl }}" @class(['active' => request()->routeIs($item['active'] ?? $item['route'])]) aria-label="{{ $item['label'] }}" title="{{ $item['label'] }}">
-                        <svg class="sidebar-nav-icon" @if(in_array($item['icon'], ['bookings', 'configuration', 'customers', 'access'], true)) data-sidebar-icon="{{ $item['icon'] }}" @endif viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="#shell-icon-{{ $item['icon'] }}"></use></svg>
+                        <svg class="sidebar-nav-icon" @if(in_array($item['icon'], ['bookings', 'configuration', 'customers', 'access'], true)) data-sidebar-icon="{{ $item['icon'] }}" @endif viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" @if($item['icon'] === 'algorithm-reports') focusable="false" @endif><use href="#shell-icon-{{ $item['icon'] }}"></use></svg>
                         <span class="admin-nav-text {{ ($item['icon'] ?? '') === 'equipment' ? 'equipment-availability-nav-text' : '' }}">{{ $item['label'] }}</span>
                     </a>
                 @endforeach

@@ -55,7 +55,12 @@ class AlgorithmReportsTest extends TestCase
         $this->get($dataUrl)->assertRedirect();
 
         foreach ([$admin, $owner] as $allowed) {
-            $this->signIn($allowed)->get(role_route('admin.algorithm-reports.index'))->assertOk();
+            $page = $this->signIn($allowed)->get(role_route('admin.algorithm-reports.index'))->assertOk();
+            $page->assertSee('id="algorithmCalendarGrid"', false)
+                ->assertSee('id="algorithmWeekdayGrid"', false)
+                ->assertSee('id="algorithmPeakHoursGrid"', false)
+                ->assertSee('href="#shell-icon-algorithm-reports"', false)
+                ->assertSee('focusable="false"', false);
             $this->getJson(role_route('admin.algorithm-reports.data'))->assertOk();
         }
 
@@ -100,6 +105,12 @@ class AlgorithmReportsTest extends TestCase
         self::assertSame(4, $days['2026-12-08']['level']);
         self::assertSame(0.5, $days['2026-12-08']['booked_hours']);
         self::assertSame(0.5, $days['2026-12-09']['booked_hours']);
+        $peakCells = collect($data['peak_hours'])->keyBy(
+            fn ($cell) => $cell['weekday'].':'.$cell['hour']
+        );
+        self::assertEquals(0, $peakCells['2:22']['booked_hours']);
+        self::assertGreaterThan(0, $peakCells['2:22']['available_hours']);
+        self::assertSame(0, $peakCells['2:22']['level']);
         self::assertSame(36, $data['summary']['current']['paid_bookings']);
         self::assertSame(1, $data['summary']['current']['pending_bookings']);
         self::assertSame(1, $data['summary']['current']['cancelled_bookings']);
