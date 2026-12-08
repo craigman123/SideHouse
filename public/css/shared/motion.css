@@ -26,7 +26,7 @@
 
 [data-motion-heatmap] [data-motion-heat-cell] {
     opacity: 0;
-    transition: opacity 500ms ease-out;
+    transition: opacity 1000ms ease-out;
 }
 
 [data-motion-heatmap].is-motion-grown [data-motion-heat-cell] {

@@ -50,7 +50,7 @@ document.addEventListener('DOMContentLoaded', () => {
             type: 'pie',
             data: { labels, datasets: [{ data: values, backgroundColor: labels.map((_, index) => palette[index % palette.length]), borderWidth: 2, borderColor: '#fff' }] },
             options: {
-                animation: { duration: animate ? 500 : 0 },
+                animation: { duration: animate ? 1000 : 0 },
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
@@ -82,7 +82,7 @@ document.addEventListener('DOMContentLoaded', () => {
             type: 'bar',
             data: { labels: data.trend.map((row) => row.label), datasets: [{ label: 'Income', data: data.trend.map((row) => row.total), backgroundColor: '#2563eb', borderRadius: 4, maxBarThickness: 36 }] },
             options: {
-                animation: { duration: animate ? 500 : 0 },
+                animation: { duration: animate ? 1000 : 0 },
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => currency(ctx.parsed.y) } } },

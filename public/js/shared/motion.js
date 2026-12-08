@@ -30,7 +30,7 @@ if (typeof module !== 'undefined' && module.exports) {
 (() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
-    const duration = 500;
+    const duration = 1000;
     const countStates = new WeakMap();
     const chartStates = new WeakMap();
     const growStates = new WeakMap();

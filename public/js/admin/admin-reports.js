@@ -161,7 +161,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }],
             },
             options: {
-                animation: { duration: animate ? 500 : 0 },
+                animation: { duration: animate ? 1000 : 0 },
                 responsive: true,
                 maintainAspectRatio: false,
                 plugins: {
