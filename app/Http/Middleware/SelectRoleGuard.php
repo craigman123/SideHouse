@@ -120,26 +120,8 @@ class SelectRoleGuard
             return $guard;
         }
 
-        if ($guard === 'customer' && $route->getName() === 'user.dashboard.view-as') {
-            $admin = Auth::guard('admin')->user();
-            $viewAs = $request->hasSession()
-                ? $request->session()->get(GuardSessionState::key('view_as', 'admin'))
-                : null;
-
-            if ($admin?->role === 'admin' && $viewAs === 'customer') {
-                return 'admin';
-            }
-        }
-
-        if ($guard === 'staff') {
-            $admin = Auth::guard('admin')->user();
-            $viewAs = $request->hasSession()
-                ? $request->session()->get(GuardSessionState::key('view_as', 'admin'))
-                : null;
-
-            if ($admin?->role === 'admin' && $viewAs === 'staff') {
-                return 'admin';
-            }
+        if (in_array($guard, ['customer', 'staff'], true) && $this->isAdminViewingAs($request, $guard)) {
+            return 'admin';
         }
 
         if (Auth::guard($guard)->check()) {
@@ -154,6 +136,16 @@ class SelectRoleGuard
         }
 
         return $guard;
+    }
+
+    private function isAdminViewingAs(Request $request, string $targetGuard): bool
+    {
+        $admin = Auth::guard('admin')->user();
+        $viewAs = $request->hasSession()
+            ? $request->session()->get(GuardSessionState::key('view_as', 'admin'))
+            : null;
+
+        return $admin?->role === 'admin' && $viewAs === $targetGuard;
     }
 
     private function middlewareNames(array $middleware): array

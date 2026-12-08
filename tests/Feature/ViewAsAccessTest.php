@@ -303,8 +303,8 @@ class ViewAsAccessTest extends TestCase
         config(['auth.multi_guard' => true]);
         $google2fa = new \PragmaRX\Google2FA\Google2FA();
         $secret = $google2fa->generateSecretKey();
-        $admin = $this->user('admin', ['mfa_enabled' => true, 'mfa_secret' => $secret]);
-        $customer = $this->user('user');
+        $admin = $this->user('admin', ['name' => 'AdminLaneTester', 'mfa_enabled' => true, 'mfa_secret' => $secret]);
+        $customer = $this->user('user', ['name' => 'CustomerLaneTester']);
 
         // Also sign in a customer account first (multi-guard browser session with an existing customer lane).
         $this->postJson('/login', [
@@ -331,8 +331,47 @@ class ViewAsAccessTest extends TestCase
             $page = $this->followingRedirects()->get($path)->assertOk();
             $page->assertSee('data-switch-access', false)
                 ->assertSee('<small>Viewing as Customer</small>', false)
-                ->assertSee('<strong>Viewing as Customer</strong>', false);
+                ->assertSee('<strong>Viewing as Customer</strong>', false)
+                ->assertSee($admin->name)
+                ->assertDontSee($customer->name);
         }
+
+        // After Return to Admin, view_as_admin is cleared and the customer guard behaves normally again.
+        $this->post('/switch-access/reset')
+            ->assertRedirect('/dashboard')
+            ->assertSessionMissing(GuardSessionState::key('view_as', 'admin'));
+
+        $customerPage = $this->get('/my-dashboard')->assertOk();
+        $customerPage->assertSee($customer->name)
+            ->assertDontSee($admin->name)
+            ->assertDontSee('data-switch-access')
+            ->assertDontSee('view-as-banner');
+
+        // A customer with only a customer guard session never reaches privileged dashboards or sees switcher.
+        $onlyCustomer = $this->user('user');
+        $this->signIn($onlyCustomer);
+        $this->get('/my-dashboard')->assertOk()->assertDontSee('data-switch-access')->assertDontSee('view-as-banner');
+        $this->get('/dashboard')->assertRedirect('/admin/login');
+        $this->get('/owner/dashboard')->assertRedirect('/owner/login');
+        $this->get('/staff/dashboard')->assertRedirect('/staff/login');
+
+        // A non-elevated account cannot use a forged view_as_admin session value to gain admin access or see switcher.
+        $this->actingAs($onlyCustomer, 'customer')->withSession([
+            GuardSessionState::key('access_version_user_id', 'customer') => $onlyCustomer->user_id,
+            GuardSessionState::key('access_version', 'customer') => (int) $onlyCustomer->access_version,
+            GuardSessionState::key('view_as', 'admin') => 'customer',
+        ]);
+        $this->get('/my-dashboard')->assertOk()
+            ->assertDontSee('data-switch-access')
+            ->assertDontSee('view-as-banner');
+        $this->get('/dashboard')->assertRedirect('/admin/login');
+
+        $staff = $this->user('staff');
+        $this->signIn($staff, [GuardSessionState::key('view_as', 'admin') => 'customer']);
+        $this->get('/staff/dashboard')->assertOk()
+            ->assertDontSee('data-switch-access')
+            ->assertDontSee('view-as-banner');
+        $this->get('/dashboard')->assertRedirect('/admin/login');
     }
 
     public function test_real_login_and_switch_to_customer_persists_across_sidebar_routes_with_multi_guard_off(): void
@@ -341,7 +380,7 @@ class ViewAsAccessTest extends TestCase
         Auth::shouldUse('web');
         $google2fa = new \PragmaRX\Google2FA\Google2FA();
         $secret = $google2fa->generateSecretKey();
-        $admin = $this->user('admin', ['mfa_enabled' => true, 'mfa_secret' => $secret]);
+        $admin = $this->user('admin', ['name' => 'AdminSingleGuard', 'mfa_enabled' => true, 'mfa_secret' => $secret]);
 
         $this->postJson('/login', [
             'username' => $admin->username,
@@ -361,8 +400,13 @@ class ViewAsAccessTest extends TestCase
             $page = $this->followingRedirects()->get($path)->assertOk();
             $page->assertSee('data-switch-access', false)
                 ->assertSee('<small>Viewing as Customer</small>', false)
-                ->assertSee('<strong>Viewing as Customer</strong>', false);
+                ->assertSee('<strong>Viewing as Customer</strong>', false)
+                ->assertSee($admin->name);
         }
+
+        $this->post('/switch-access/reset')
+            ->assertRedirect('/admin/dashboard')
+            ->assertSessionMissing('view_as');
     }
 
     private function signIn(User $user, array $extra = []): self

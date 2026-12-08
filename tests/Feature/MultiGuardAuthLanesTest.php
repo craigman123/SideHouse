@@ -152,6 +152,14 @@ class MultiGuardAuthLanesTest extends TestCase
             ->assertSee('This is your own admin account.')
             ->assertDontSee('Good Day, User');
         $this->get('/my-dashboard')->assertOk()
+            ->assertSee('Good Day, Admin')
+            ->assertSee('This is your own admin account.')
+            ->assertDontSee('Good Day, User');
+
+        $this->post('/switch-access/reset')
+            ->assertRedirect('/dashboard')
+            ->assertSessionMissing(GuardSessionState::key('view_as', 'admin'));
+        $this->get('/my-dashboard')->assertOk()
             ->assertSee('Good Day, User')
             ->assertDontSee('Good Day, Admin');
     }
