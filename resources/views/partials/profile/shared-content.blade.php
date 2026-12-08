@@ -141,7 +141,7 @@
                             <p class="field-state" id="profilePasswordDisabledReason">Password changes are unavailable while switched access is active.</p>
                         @endunless
                     </div>
-                    <button type="button" class="btn btn-secondary" id="profilePasswordButton" aria-haspopup="dialog" aria-controls="profilePasswordModal" @unless ($canChangePassword) disabled aria-describedby="profilePasswordDisabledReason" @endunless>Change password</button>
+                    <button type="button" class="btn btn-secondary btn-change-pass" id="profilePasswordButton" aria-haspopup="dialog" aria-controls="profilePasswordModal" @unless ($canChangePassword) disabled aria-describedby="profilePasswordDisabledReason" @endunless>Change password</button>
                 </div>
                 @include($profileSecurityView)
             </div>
