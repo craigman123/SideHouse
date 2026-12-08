@@ -7,6 +7,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const loadingMessage = document.getElementById('algorithmReportsLoading');
     const errorMessage = document.getElementById('algorithmReportsError');
     const monthHeading = document.getElementById('algorithmCalendarMonth');
+    const previousMonthButton = document.getElementById('algorithmPreviousMonth');
+    const nextMonthButton = document.getElementById('algorithmNextMonth');
     const calendarGrid = document.getElementById('algorithmCalendarGrid');
     const calendarDetails = document.getElementById('algorithmCalendarDetails');
     const weekdayMessage = document.getElementById('algorithmWeekdayMessage');
@@ -45,6 +47,9 @@ document.addEventListener('DOMContentLoaded', () => {
     let selectedRange = rangeSelect.value;
     let currentCalendarDays = [];
     let requestId = 0;
+    let calendarNavigationLoading = false;
+    let calendarLoadingStartedAt = 0;
+    let monthFocusTarget = null;
 
     function currentManilaMonth() {
         const parts = new Intl.DateTimeFormat('en', {
@@ -229,19 +234,27 @@ document.addEventListener('DOMContentLoaded', () => {
         }).format(new Date(Date.UTC(year, value - 1, 1)));
     }
 
-    function changeMonth(offset) {
+    function changeMonth(offset, button) {
+        if (calendarNavigationLoading) return;
+
         const [year, month] = displayedMonth.split('-').map(Number);
         const next = new Date(Date.UTC(year, month - 1 + offset, 1));
         displayedMonth = `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}`;
-        loadReport();
+        monthFocusTarget = button;
+        beginCalendarNavigation();
     }
 
-    function renderCalendar(calendar) {
-        currentCalendarDays = calendar.days || [];
-        monthHeading.textContent = monthLabel(calendar.month);
-        calendarGrid.setAttribute('aria-label', `Booking activity for ${monthLabel(calendar.month)}`);
-        calendarGrid.replaceChildren();
+    function setCalendarNavigationBusy(isBusy) {
+        calendarGrid.setAttribute('aria-busy', String(isBusy));
+        previousMonthButton.disabled = isBusy;
+        nextMonthButton.disabled = isBusy;
 
+        if (!isBusy && monthFocusTarget && monthFocusTarget.isConnected) {
+            monthFocusTarget.focus({ preventScroll: true });
+        }
+    }
+
+    function appendCalendarWeekdayHeader() {
         const headingRow = makeElement('div', 'algorithm-calendar-row');
         headingRow.setAttribute('role', 'row');
         const weekHeading = makeElement('span', 'algorithm-calendar-weekday', 'Wk');
@@ -254,17 +267,93 @@ document.addEventListener('DOMContentLoaded', () => {
             headingRow.appendChild(heading);
         });
         calendarGrid.appendChild(headingRow);
+    }
+
+    function renderCalendarSkeleton() {
+        calendarGrid.setAttribute('aria-label', `Loading booking activity for ${monthLabel(displayedMonth)}`);
+        calendarGrid.replaceChildren();
+        appendCalendarWeekdayHeader();
+
+        for (let week = 0; week < 6; week += 1) {
+            const row = makeElement('div', 'algorithm-calendar-row');
+            row.setAttribute('role', 'row');
+            const weekPlaceholder = makeElement('span', 'algorithm-calendar-skeleton-week');
+            weekPlaceholder.setAttribute('aria-hidden', 'true');
+            row.appendChild(weekPlaceholder);
+
+            for (let column = 0; column < 7; column += 1) {
+                const square = makeElement('span', 'algorithm-calendar-skeleton-day');
+                square.setAttribute('aria-hidden', 'true');
+                row.appendChild(square);
+            }
+
+            calendarGrid.appendChild(row);
+        }
+    }
+
+    function renderCalendarError() {
+        calendarGrid.setAttribute('aria-label', `Calendar error for ${monthLabel(displayedMonth)}`);
+        calendarGrid.replaceChildren();
+
+        const errorPanel = makeElement('div', 'algorithm-calendar-load-error');
+        errorPanel.setAttribute('role', 'alert');
+        errorPanel.appendChild(makeElement('p', '', `Could not load ${monthLabel(displayedMonth)}.`));
+        const retryButton = makeElement('button', 'algorithm-calendar-retry', 'Try again');
+        retryButton.type = 'button';
+        retryButton.addEventListener('click', beginCalendarNavigation);
+        errorPanel.appendChild(retryButton);
+        calendarGrid.appendChild(errorPanel);
+        calendarDetails.textContent = 'Calendar could not be loaded.';
+    }
+
+    function beginCalendarNavigation() {
+        calendarNavigationLoading = true;
+        calendarLoadingStartedAt = Date.now();
+        monthHeading.textContent = monthLabel(displayedMonth);
+        calendarDetails.textContent = 'Loading calendar';
+        setCalendarNavigationBusy(true);
+        renderCalendarSkeleton();
+        loadReport();
+    }
+
+    async function waitForCalendarSkeletonMinimum() {
+        const remaining = calendarLoadingStartedAt + 250 - Date.now();
+        if (remaining > 0) {
+            await new Promise((resolve) => window.setTimeout(resolve, remaining));
+        }
+    }
+
+    function renderCalendar(calendar) {
+        currentCalendarDays = calendar.days || [];
+        monthHeading.textContent = monthLabel(calendar.month);
+        calendarGrid.setAttribute('aria-label', `Booking activity for ${monthLabel(calendar.month)}`);
+        calendarGrid.replaceChildren();
+        appendCalendarWeekdayHeader();
 
         const daysByDate = new Map(currentCalendarDays.map((day) => [day.date, day]));
         const [year, month] = calendar.month.split('-').map(Number);
         const firstWeekday = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
         const mondayOffset = (firstWeekday + 6) % 7;
         const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-        const weekCount = Math.ceil((mondayOffset + daysInMonth) / 7);
 
-        for (let week = 0; week < weekCount; week += 1) {
+        for (let week = 0; week < 6; week += 1) {
             const row = makeElement('div', 'algorithm-calendar-row');
             row.setAttribute('role', 'row');
+            const weekHasDates = week * 7 - mondayOffset + 1 <= daysInMonth
+                && (week + 1) * 7 - mondayOffset >= 1;
+            if (!weekHasDates) {
+                row.setAttribute('aria-hidden', 'true');
+                const emptyWeek = makeElement('span', 'algorithm-calendar-empty');
+                emptyWeek.setAttribute('role', 'presentation');
+                row.appendChild(emptyWeek);
+                for (let column = 0; column < 7; column += 1) {
+                    const empty = makeElement('span', 'algorithm-calendar-empty');
+                    empty.setAttribute('role', 'presentation');
+                    row.appendChild(empty);
+                }
+                calendarGrid.appendChild(row);
+                continue;
+            }
             row.dataset.weekRowIndex = String(week);
             const weekButton = makeElement('button', 'algorithm-week-select', `W${week + 1}`);
             weekButton.type = 'button';
@@ -452,12 +541,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function loadReport() {
         const currentRequest = ++requestId;
+        const keepCalendarSkeleton = calendarNavigationLoading;
         const url = new URL(reportUrl, window.location.href);
         url.searchParams.set('range', selectedRange);
         url.searchParams.set('month', displayedMonth);
         url.searchParams.set('players_range', playersRange.value);
         page.setAttribute('aria-busy', 'true');
-        loadingMessage.hidden = false;
+        loadingMessage.hidden = keepCalendarSkeleton;
         errorMessage.hidden = true;
 
         try {
@@ -466,6 +556,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             if (!response.ok) throw new Error('Report request failed.');
             const data = await response.json();
+            if (keepCalendarSkeleton) await waitForCalendarSkeletonMinimum();
             if (currentRequest !== requestId) return;
 
             renderCalendar(data.calendar);
@@ -478,13 +569,22 @@ document.addEventListener('DOMContentLoaded', () => {
             renderCancellations(data.cancellations);
             calendarDetails.textContent = 'Select a day or week to see its booking counts and booked hours.';
         } catch (error) {
+            if (keepCalendarSkeleton) await waitForCalendarSkeletonMinimum();
             if (currentRequest !== requestId) return;
             console.error(error);
-            errorMessage.hidden = false;
+            if (keepCalendarSkeleton) {
+                renderCalendarError();
+            } else {
+                errorMessage.hidden = false;
+            }
         } finally {
             if (currentRequest === requestId) {
                 loadingMessage.hidden = true;
                 page.setAttribute('aria-busy', 'false');
+                if (keepCalendarSkeleton) {
+                    calendarNavigationLoading = false;
+                    setCalendarNavigationBusy(false);
+                }
             }
         }
     }
@@ -505,8 +605,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (weekRow) showWeekDetails(weekRow.dataset.weekRowIndex);
     });
 
-    document.getElementById('algorithmPreviousMonth').addEventListener('click', () => changeMonth(-1));
-    document.getElementById('algorithmNextMonth').addEventListener('click', () => changeMonth(1));
+    previousMonthButton.addEventListener('click', () => changeMonth(-1, previousMonthButton));
+    nextMonthButton.addEventListener('click', () => changeMonth(1, nextMonthButton));
     rangeSelect.addEventListener('change', () => {
         selectedRange = rangeSelect.value;
         loadReport();

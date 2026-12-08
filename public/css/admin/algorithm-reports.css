@@ -118,6 +118,11 @@ html.admin-layout-shell .algorithm-month-navigation button:active:not(:disabled)
     color: var(--brand);
 }
 
+html.admin-layout-shell .algorithm-month-navigation button:disabled {
+    cursor: wait;
+    opacity: 0.7;
+}
+
 html.admin-layout-shell .algorithm-month-navigation h4 {
     min-width: 128px;
     margin: 0;
@@ -208,6 +213,12 @@ html.admin-layout-shell .algorithm-week-select {
     cursor: pointer;
 }
 
+html.admin-layout-shell .algorithm-calendar-skeleton-week {
+    display: grid;
+    min-width: 0;
+    place-items: center;
+}
+
 html.admin-layout-shell .algorithm-week-select:active:not(:disabled),
 html.admin-layout-shell .algorithm-week-select.is-selected {
     border-color: var(--brand);
@@ -215,7 +226,8 @@ html.admin-layout-shell .algorithm-week-select.is-selected {
 }
 
 html.admin-layout-shell .algorithm-calendar-day,
-html.admin-layout-shell .algorithm-calendar-empty {
+html.admin-layout-shell .algorithm-calendar-empty,
+html.admin-layout-shell .algorithm-calendar-skeleton-day {
     display: grid;
     min-width: 0;
     aspect-ratio: 1;
@@ -224,6 +236,28 @@ html.admin-layout-shell .algorithm-calendar-empty {
     overflow: hidden;
     border: 1px solid var(--border);
     border-radius: var(--r-sm);
+}
+
+html.admin-layout-shell .algorithm-calendar-skeleton-day {
+    padding: 1px;
+    background: linear-gradient(
+        100deg,
+        color-mix(in srgb, var(--surface-2) 88%, var(--text-muted)) 20%,
+        color-mix(in srgb, var(--surface-2) 68%, var(--text)) 50%,
+        color-mix(in srgb, var(--surface-2) 88%, var(--text-muted)) 80%
+    );
+    background-size: 220% 100%;
+    animation: algorithm-calendar-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes algorithm-calendar-shimmer {
+    from {
+        background-position: 100% 0;
+    }
+
+    to {
+        background-position: -120% 0;
+    }
 }
 
 html.admin-layout-shell .algorithm-calendar-day {
@@ -266,6 +300,42 @@ html.admin-layout-shell .algorithm-calendar-day-count {
 html.admin-layout-shell .algorithm-calendar-empty {
     border-color: transparent;
     background: transparent;
+}
+
+html.admin-layout-shell .algorithm-calendar-load-error {
+    display: grid;
+    grid-column: 1 / -1;
+    min-height: 100%;
+    align-content: center;
+    justify-items: center;
+    gap: var(--s3);
+    padding: var(--s5);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+    color: var(--text);
+    text-align: center;
+}
+
+html.admin-layout-shell .algorithm-calendar-load-error p {
+    margin: 0;
+}
+
+html.admin-layout-shell .algorithm-calendar-retry {
+    min-height: 40px;
+    padding: var(--s2) var(--s4);
+    border: 1px solid var(--brand);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-weight: var(--font-weight-button);
+    cursor: pointer;
+}
+
+html.admin-layout-shell .algorithm-calendar-retry:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
 }
 
 html.admin-layout-shell .algorithm-calendar-details {
@@ -633,5 +703,10 @@ html.admin-layout-shell .algorithm-player-username {
         transition-duration: 0.01ms !important;
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
+    }
+
+    html.admin-layout-shell .algorithm-calendar-skeleton-day {
+        animation: none;
+        background: var(--surface-2);
     }
 }
