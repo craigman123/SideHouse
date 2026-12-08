@@ -1010,6 +1010,7 @@
         playersHost.replaceChildren();
         const tableWrap = document.createElement('div');
         tableWrap.className = 'open-play-results-roster-table-wrap';
+        tableWrap.dataset.cardView = 'off';
         tableWrap.setAttribute('role', 'region');
         tableWrap.setAttribute('tabindex', '0');
         tableWrap.setAttribute('aria-label', 'Open-play roster table');

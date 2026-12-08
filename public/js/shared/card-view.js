@@ -77,10 +77,19 @@
 
     function isEmptyOrSpanningRow(row) {
         if (row.classList.contains('empty-row')) return true;
-        if (row.cells.length === 1) {
-            const onlyCell = row.cells[0];
+        if (row.querySelector('.skeleton')) return true;
+        const cells = Array.from(row.cells);
+        if (cells.length === 1) {
+            const onlyCell = cells[0];
             if (onlyCell.classList.contains('empty-row')) return true;
             if (onlyCell.hasAttribute('colspan') && (onlyCell.colSpan || 1) > 1) return true;
+        }
+        if (cells.length > 1) {
+            const trailingEmpty = cells.slice(1).every((cell) => (
+                !(cell.textContent || '').trim()
+                && !cell.querySelector('button, a, input, select, textarea, svg, img, span')
+            ));
+            if (trailingEmpty) return true;
         }
         return false;
     }

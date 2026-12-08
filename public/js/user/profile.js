@@ -290,6 +290,33 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     syncProfileThemeSwitch();
 
+    const CARD_VIEW_KEY = 'sidehouse_card_view';
+    const profileCardViewSwitch = document.querySelector('[data-profile-card-view-switch]');
+
+    function isCardViewOn() {
+        return document.documentElement.dataset.cardView === 'on';
+    }
+
+    function syncProfileCardViewSwitch() {
+        if (!profileCardViewSwitch) return;
+        profileCardViewSwitch.setAttribute('aria-checked', String(isCardViewOn()));
+    }
+
+    profileCardViewSwitch?.addEventListener('click', () => {
+        const nextOn = !isCardViewOn();
+        if (nextOn) {
+            document.documentElement.dataset.cardView = 'on';
+        } else {
+            delete document.documentElement.dataset.cardView;
+        }
+        try {
+            localStorage.setItem(CARD_VIEW_KEY, nextOn ? 'on' : 'off');
+        } catch (_) {}
+        syncProfileCardViewSwitch();
+        showToast(nextOn ? 'Card view enabled.' : 'Card view disabled.', 'success');
+    });
+    syncProfileCardViewSwitch();
+
     /* ---------- Flash message toast (mirrors courts.js) ---------- */
 
     const flash = document.getElementById('flash-data');

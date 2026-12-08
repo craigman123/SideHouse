@@ -1,6 +1,6 @@
 /* Shared Table-to-Card View (active only in authenticated layouts when html[data-card-view="on"]) */
 
-html[data-card-view="on"] :is(.main, body) :is(.table-responsive, .equip-table-wrap, .user-ranks-table-wrap, .algorithm-table-scroll, .open-play-results-roster-table-wrap):has(> table:not([data-card-view="off"]):not([data-card-view="off"] table)) {
+html[data-card-view="on"] :is(.main, body) :is(.table-responsive, .equip-table-wrap, .user-ranks-table-wrap, .algorithm-table-scroll, .open-play-results-roster-table-wrap, .open-play-standings-table-wrap, #announcementsListWrap):has(> table:not([data-card-view="off"]):not([data-card-view="off"] table)) {
     overflow: visible;
     max-width: 100%;
     min-width: 0;
@@ -84,6 +84,20 @@ html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not
     }
 }
 
+html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr.is-highlighted {
+    border-color: var(--brand);
+    background: color-mix(in srgb, var(--brand) 14%, var(--surface));
+}
+
+html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr.is-highlighted > td {
+    border: 0;
+    background: transparent;
+}
+
+html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr.is-highlighted > td:first-child {
+    border-bottom: 1px solid var(--border);
+}
+
 html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr > td {
     display: flex;
     align-items: baseline;
@@ -135,7 +149,17 @@ html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not
     text-align: left;
 }
 
-html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr > td:not(:first-child):is(.actions-cell, [data-label="Actions" i], [data-label="Action" i], :has(button, a.btn, .btn, [class*="action"]), :last-child:has(a)) {
+html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr > td:not(:first-child):empty::after {
+    content: "\2014";
+    color: var(--text-muted);
+}
+
+html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr > td:not(:first-child) > button {
+    max-width: 100%;
+    text-align: right;
+}
+
+html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr > td:not(:first-child):is(.actions-cell, [data-label="Actions" i], [data-label="Action" i], :last-child):has(button, a) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -147,11 +171,11 @@ html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not
     text-align: left;
 }
 
-html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr > td:not(:first-child):is(.actions-cell, [data-label="Actions" i], [data-label="Action" i], :has(button, a.btn, .btn, [class*="action"]), :last-child:has(a))::before {
+html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr > td:not(:first-child):is(.actions-cell, [data-label="Actions" i], [data-label="Action" i], :last-child):has(button, a)::before {
     content: none;
 }
 
-html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr:is(.empty-row, :has(> td[colspan]:only-child), :has(> td.empty-row)) {
+html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr:is(.empty-row, :has(> td[colspan]:only-child), :has(> td.empty-row), :has(> td:nth-child(2)):not(:has(> td:not(:first-child):not(:empty)))):not(:has(.skeleton)) {
     grid-column: 1 / -1;
     align-items: center;
     justify-content: center;
@@ -160,8 +184,12 @@ html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not
     text-align: center;
 }
 
-html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr:is(.empty-row, :has(> td[colspan]:only-child), :has(> td.empty-row)) > td {
-    display: block;
+html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr:is(.empty-row, :has(> td[colspan]:only-child), :has(> td.empty-row), :has(> td:nth-child(2)):not(:has(> td:not(:first-child):not(:empty)))):not(:has(.skeleton)) > td:first-child {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--s3);
     width: 100%;
     padding: 0;
     margin: 0;
@@ -172,11 +200,27 @@ html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not
     text-align: center;
 }
 
-html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr:is(.empty-row, :has(> td[colspan]:only-child), :has(> td.empty-row)) > td::before {
+html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr:is(.empty-row, :has(> td[colspan]:only-child), :has(> td.empty-row), :has(> td:nth-child(2)):not(:has(> td:not(:first-child):not(:empty)))):not(:has(.skeleton)) > td:not(:first-child) {
+    display: none;
+}
+
+html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr:is(.empty-row, :has(> td[colspan]:only-child), :has(> td.empty-row), :has(> td:nth-child(2)):not(:has(> td:not(:first-child):not(:empty)))):not(:has(.skeleton)) > td::before {
+    content: none;
+}
+
+html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr:has(.skeleton) > td {
+    display: block;
+    width: 100%;
+    padding: var(--s1) 0;
+    border: 0;
+}
+
+html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr:has(.skeleton) > td::before {
     content: none;
 }
 
 html[data-card-view="on"] :is(.main, body) table:not([data-card-view="off"]):not([data-card-view="off"] table) > tbody > tr > td .skeleton {
+    width: 100%;
     min-width: 60%;
 }
 

@@ -129,6 +129,16 @@
                         <span class="switch-slider"></span>
                     </button>
                 </div>
+
+                <div class="preference-row">
+                    <div>
+                        <p class="preference-label">Card view</p>
+                        <p class="preference-sub">Display tables as cards instead of rows.</p>
+                    </div>
+                    <button type="button" class="switch switch-disabled" role="switch" data-profile-card-view-switch aria-checked="false" aria-label="Card view">
+                        <span class="switch-slider"></span>
+                    </button>
+                </div>
             </div>
 
             <div class="profile-section">
