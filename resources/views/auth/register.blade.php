@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="{{ asset('css/tokens.css') }}">
     <link rel="stylesheet" href="{{ asset('css/fonts.css') }}">
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+     <link rel="stylesheet" href="{{ asset('css/auth/auth-pages.css') }}?v={{ filemtime(public_path('css/auth/auth-pages.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/guest/theme-toggle.css') }}">
     <link rel="stylesheet" href="{{ asset('css/auth/auth-pages.css') }}?v={{ filemtime(public_path('css/auth/auth-pages.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/auth/password-reset.css') }}?v={{ filemtime(public_path('css/auth/password-reset.css')) }}">
@@ -100,7 +101,7 @@
                     <p class="password-match-hint" id="registerPasswordMatch" role="status" aria-live="polite" aria-atomic="true" hidden></p>
                 </div>
 
-                <button type="submit" class="btn-primary" id="registerSubmitBtn">Register</button>
+                <button type="submit" class="passkey-login-button" id="registerSubmitBtn">Register</button>
             </form>
 
             <div class="auth-footer">

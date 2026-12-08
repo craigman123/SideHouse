@@ -92,7 +92,7 @@
                     </div>
                 </div>
 
-                <button type="submit" class="btn-primary" id="loginSubmitBtn">Log In</button>
+                <button type="submit" class="passkey-login-button" id="loginSubmitBtn">Log In</button>
             </form>
 
             @if ($loginLane === 'customer')
