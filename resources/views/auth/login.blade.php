@@ -6,6 +6,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Login | Court Booking</title>
     <script src="{{ asset('js/guest/theme-toggle.js') }}"></script>
+    <link rel="stylesheet" href="{{ asset('css/landing/landing-search.css') }}">
     <link rel="stylesheet" href="{{ asset('css/tokens.css') }}">
     <link rel="stylesheet" href="{{ asset('css/fonts.css') }}">
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
@@ -134,7 +135,7 @@
 
             <section class="password-reset-step" data-password-reset-step="code" hidden>
                 <p>Enter the six-digit code sent to your email.</p>
-                <form data-password-reset-code-form>
+                <form data-password-reset-code-form class="booking-search-form">
                     <div class="password-reset-code-inputs" data-password-reset-code-input role="group" aria-label="6-digit verification code"></div>
                     <button class="btn-primary" type="submit">Verify code</button>
                 </form>
