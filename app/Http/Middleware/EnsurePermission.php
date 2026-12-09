@@ -21,6 +21,18 @@ class EnsurePermission
                 'action' => $request->route()?->getName(), 'permission' => $permission, 'reason' => 'The account role cannot perform this action.',
             ]);
         }
+        
+        if (! $allowed) {
+            \Log::warning('permission denied', [
+                'permission' => $permission,
+                'path' => $request->path(),
+                'user_id' => $authenticated?->user_id,
+                'guard' => \Auth::getDefaultDriver(),
+                'real_role' => $user ? app(UserAccessService::class)->realRole($user) : null,
+                'effective_role' => $user ? app(UserAccessService::class)->effectiveRole($user, $request) : null,
+            ]);
+        }
+
         abort_unless($allowed, 403, 'You do not have permission to manage user access.');
 
         return $next($request);
