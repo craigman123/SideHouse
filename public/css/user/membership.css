@@ -1241,8 +1241,8 @@
     }
 }
 
-@media (max-width: 1380px) {
-    .user-membership-page .membership-header {
+@media (min-width: 1380px) {
+    .membership-header {
         display: block; 
     }
 
