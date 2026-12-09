@@ -710,3 +710,9 @@ html.admin-layout-shell .algorithm-player-username {
         background: var(--surface-2);
     }
 }
+
+@media (max-width: 1400px) {
+    html.admin-layout-shell .algorithm-report-panel-header {
+        display: block;
+    }
+}
