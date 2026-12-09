@@ -50,8 +50,8 @@
 
 .user-access-primary { background: var(--brand); color: var(--on-brand, var(--text)); }
 .user-access-primary:hover:not(:disabled) { background: var(--brand-hover); transform: translateY(-1px); }
-.user-access-secondary { color: var(--text); background: transparent; border-color: var(--brand); }
-.user-access-secondary:hover:not(:disabled) { background: color-mix(in srgb, var(--brand), transparent 88%); }
+.user-access-secondary { color: var(--text); background: transparent; border-color: var(--danger); }
+.user-access-secondary:hover:not(:disabled) { background: color-mix(in srgb, var(--danger), transparent 88%); border-color: var(--danger);}
 .user-access-danger { color: var(--danger); background: transparent; border-color: var(--danger); }
 .user-access-danger:not(.btn-ghost-danger) { transition: color 0.3s, border-color 0.3s, background-color 0.3s; }
 .user-access-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger), transparent 90%); }

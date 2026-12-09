@@ -96,6 +96,7 @@ html.admin-layout-shell .customers-send-credit-button {
     width: auto;
     margin: 0;
     padding-inline: var(--s4);
+    border: 1px solid var(--brand);
 }
 
 html.admin-layout-shell .customers-send-credit-button svg {
@@ -970,4 +971,10 @@ html.staff-layout-shell .customers-search-wrap {
 }
 .send-credit-preview strong {
     font-size: 1rem;
+}
+
+@media (max-width: 1330px) {
+    html.admin-layout-shell .customers-header {
+        display: block;
+    }
 }
