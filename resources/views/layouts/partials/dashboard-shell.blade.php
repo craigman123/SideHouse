@@ -7,7 +7,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Side House')</title>
-    <script src="{{ asset('js/shared/dashboard-shell.js') . '?v=' . filemtime(public_path('js/shared/dashboard-shell.js')) }}"></script>
     <script src="{{ asset('js/guest/theme-toggle.js') . '?v=' . filemtime(public_path('js/guest/theme-toggle.js')) }}"></script>
     <script src="{{ asset('js/shared/card-view.js') . '?v=' . filemtime(public_path('js/shared/card-view.js')) }}"></script>
     <link rel="stylesheet" href="{{ asset('css/tokens.css') . '?v=' . filemtime(public_path('css/tokens.css')) }}">
@@ -29,6 +28,7 @@
     <link rel="stylesheet" href="{{ asset('css/shared/page-glow.css') . '?v=' . filemtime(public_path('css/shared/page-glow.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/shared/switch-access.css') . '?v=' . filemtime(public_path('css/shared/switch-access.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/shared/card-view.css') . '?v=' . filemtime(public_path('css/shared/card-view.css')) }}">
+    <script src="{{ asset('js/shared/dashboard-shell.js') . '?v=' . filemtime(public_path('js/shared/dashboard-shell.js')) }}"></script>
     <script src="{{ asset('js/shared/switch-access.js') . '?v=' . filemtime(public_path('js/shared/switch-access.js')) }}" defer></script>
 </head>
 <body>
@@ -79,8 +79,8 @@
                 <span class="profile-name">{{ auth()->user()->name ?? 'User' }}<span class="visually-hidden">, {{ ucfirst(auth()->user()->role ?? $shell['area']) }}</span></span>
             </a>
             <button type="button" id="adminSidebarCollapseToggle" class="admin-sidebar-collapse-toggle" aria-label="Collapse sidebar" aria-expanded="true" aria-controls="adminSidebar" title="Collapse sidebar">
-                <svg data-admin-sidebar-icon="collapse" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-                <svg data-admin-sidebar-icon="expand" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M19 12H5m6 6-6-6 6-6"/></svg>
+                <svg data-admin-sidebar-icon="collapse" xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v18h-2z"></path><path d="M2 8.01v7.98c0 .43.49.67.82.39L8 12 2.82 7.62c-.33-.28-.82-.04-.82.39Z"></path><path d="M21.18 7.62 16 12l5.18 4.38c.33.28.82.04.82-.39V8.01c0-.43-.49-.67-.82-.39Z"></path></svg>
+                <svg data-admin-sidebar-icon="expand" xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M11 3h2v18h-2z"></path><path d="M2 8.01v7.98c0 .43.49.67.82.39L8 12 2.82 7.62c-.33-.28-.82-.04-.82.39Z"></path><path d="M21.18 7.62 16 12l5.18 4.38c.33.28.82.04.82-.39V8.01c0-.43-.49-.67-.82-.39Z"></path></svg>
             </button>
         </div>
         <div class="sidebar-footer">&copy; {{ date('Y') }} Side House</div>

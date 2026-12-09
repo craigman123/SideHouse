@@ -2,6 +2,18 @@
     const root = document.documentElement;
     const key = `sidehouse-${root.dataset.shellArea || 'admin'}-sidebar-collapsed`;
 
+    function mobileBreakpoint() {
+        const raw = window.getComputedStyle(root).getPropertyValue('--dashboard-mobile-breakpoint').trim();
+        const parsed = Number.parseFloat(raw);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    }
+
+    function isDesktop() {
+        const breakpoint = mobileBreakpoint();
+        if (breakpoint <= 0) return false;
+        return !window.matchMedia(`(max-width: ${breakpoint}px)`).matches;
+    }
+
     function readCollapsed() {
         try {
             return localStorage.getItem(key) === 'true';
@@ -11,13 +23,13 @@
     }
 
     function applyCollapsed(collapsed) {
-        const desktop = window.matchMedia('(min-width: 801px)').matches;
+        const desktop = isDesktop();
         root.classList.toggle('is-admin-sidebar-collapsed', desktop && collapsed);
     }
 
     let collapsed = readCollapsed();
     applyCollapsed(collapsed);
-    let wasDesktop = window.matchMedia('(min-width: 801px)').matches;
+    let wasDesktop = isDesktop();
 
     document.addEventListener('DOMContentLoaded', function () {
         const button = document.getElementById('adminSidebarCollapseToggle');
@@ -34,9 +46,8 @@
         let drawerOpen = false;
         let previousBodyOverflow = '';
 
-        function isDesktop() {
-            return window.matchMedia('(min-width: 801px)').matches;
-        }
+        wasDesktop = isDesktop();
+        applyCollapsed(collapsed);
 
         function syncButton() {
             const desktop = isDesktop();
@@ -109,6 +120,12 @@
                 setDrawerOpen(false, true);
             });
         }
+
+        document.addEventListener('click', function (event) {
+            if (!drawerOpen || !sidebar || !mobileMenuButton) return;
+            if (sidebar.contains(event.target) || mobileMenuButton.contains(event.target)) return;
+            setDrawerOpen(false, true);
+        });
 
         if (sidebar) {
             sidebar.querySelectorAll('a[href]').forEach(function (link) {

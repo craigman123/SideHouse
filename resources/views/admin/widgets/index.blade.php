@@ -6,6 +6,7 @@
 @push('styles')
     <link rel="stylesheet" href="{{ asset('css/shared/dashboard-base.css') . '?v=' . filemtime(public_path('css/shared/dashboard-base.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/admin/admin-schedule.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/shared/polish-adjust.css') }}">
 @endpush
 
 @section('content')
@@ -27,7 +28,7 @@
                     <input type="checkbox" id="systemMonitorEnabled">
                     <span>Floating panel</span>
                 </label>
-                <button type="button" class="btn-secondary btn-ghost-danger" id="systemMonitorResetPosition">Reset position</button>
+                <button type="button" class="btn-secondary btn-ghost-danger final-polish-btn-primary-side" id="systemMonitorResetPosition">Reset position</button>
             </div>
             <div class="system-monitor-preview" id="systemMonitorPreview" aria-live="polite">
                 <div class="system-monitor-preview-heading">

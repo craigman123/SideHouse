@@ -1,3 +1,8 @@
+/* Shared mobile-drawer breakpoint paired with @media (max-width: 950px); read by dashboard-shell.js. */
+:root {
+    --dashboard-mobile-breakpoint: 950px;
+}
+
 html.admin-layout-shell,
 html.admin-layout-shell body {
     height: 100%;
@@ -250,6 +255,8 @@ html.user-layout-shell .sidebar-nav a.active > svg {
 
 html.admin-layout-shell .switch-access-icon,
 html.user-layout-shell .switch-access-icon {
+    transform-origin: center;
+    transform-box: fill-box;
     transition:
         transform var(--sidebar-icon-duration) var(--sidebar-icon-easing),
         color var(--sidebar-icon-duration) var(--sidebar-icon-easing);

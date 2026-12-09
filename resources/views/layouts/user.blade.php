@@ -106,8 +106,8 @@
                 <span class="profile-name">{{ ucfirst(explode(' ', $userName)[0]) }}</span>
             </a>
             <button type="button" class="sidebar-collapse-toggle" aria-label="Collapse sidebar" aria-expanded="true" aria-controls="userSidebar" title="Collapse sidebar">
-                <svg data-sidebar-icon="collapse" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg>
-                <svg data-sidebar-icon="expand" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg>
+                <svg data-sidebar-icon="collapse" xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v18h-2z"></path><path d="M2 8.01v7.98c0 .43.49.67.82.39L8 12 2.82 7.62c-.33-.28-.82-.04-.82.39Z"></path><path d="M21.18 7.62 16 12l5.18 4.38c.33.28.82.04.82-.39V8.01c0-.43-.49-.67-.82-.39Z"></path></svg>
+                <svg data-sidebar-icon="expand" xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M11 3h2v18h-2z"></path><path d="M2 8.01v7.98c0 .43.49.67.82.39L8 12 2.82 7.62c-.33-.28-.82-.04-.82.39Z"></path><path d="M21.18 7.62 16 12l5.18 4.38c.33.28.82.04.82-.39V8.01c0-.43-.49-.67-.82-.39Z"></path></svg>
             </button>
         </div>
 

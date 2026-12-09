@@ -540,7 +540,7 @@
                     <p id="receiptCheckDescription">Choose how you want to check this receipt.</p>
                 </div>
                 <button type="button" class="receipt-check-close" data-receipt-close aria-label="Close receipt checker">
-                    <span aria-hidden="true">&times;</span>
+                    <span class="final-polish-btn-secondary-side" aria-hidden="true">&times;</span>
                 </button>
             </header>
 
@@ -787,6 +787,7 @@
             'pricingRules' => $pricingRules ?? app(\App\Services\BookingPricingService::class)->clientRules(),
         ];
     @endphp
+    <link rel="stylesheet" href="{{ asset('css/shared/polish-adjust.css') . '?v=' . filemtime(public_path('css/shared/polish-adjust.css')) }}">
     <script id="courtBoardData" type="application/json">{!! json_encode($courtBoardData, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) !!}</script>
     <script src="{{ asset('js/shared/booking-price-calculator.js') . '?v=' . filemtime(public_path('js/shared/booking-price-calculator.js')) }}" defer></script>
     <script src="{{ asset('js/shared/bookings-board-watchdog.js') . '?v=' . filemtime(public_path('js/shared/bookings-board-watchdog.js')) }}" defer></script>

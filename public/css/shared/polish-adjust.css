@@ -1,0 +1,19 @@
+.final-polish-btn-primary-side {
+    width: fit-content;
+    transition: all 0.2s ease-in-out;
+}
+
+.final-polish-btn-primary-side:hover {
+    background-color: var(--brand-hover);
+    color: var(--text);
+}
+
+.final-polish-btn-secondary-side {
+    width: fit-content;
+    transition: all 0.2s ease-in-out;
+}
+
+.final-polish-btn-secondary-side:hover {
+    border: 1px solid var(--danger);
+    color: var(--danger);
+}
