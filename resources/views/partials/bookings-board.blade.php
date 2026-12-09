@@ -540,7 +540,7 @@
                     <p id="receiptCheckDescription">Choose how you want to check this receipt.</p>
                 </div>
                 <button type="button" class="receipt-check-close" data-receipt-close aria-label="Close receipt checker">
-                    <span class="final-polish-btn-secondary-side" aria-hidden="true">&times;</span>
+                    <span aria-hidden="true">&times;</span>
                 </button>
             </header>
 

@@ -2298,7 +2298,6 @@ html[data-theme="light"] {
 .receipt-check-dialog button {
     min-height: 44px;
     padding: var(--s2) var(--s4);
-    border: 1px solid var(--brand);
     border-radius: var(--r-pill);
     background: transparent;
     color: var(--text);
@@ -2307,7 +2306,8 @@ html[data-theme="light"] {
     transition: color 150ms ease, background 150ms ease, border-color 150ms ease;
 }
 .receipt-check-dialog button:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--brand) 12%, transparent);
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+    color: var(--danger);
 }
 .receipt-check-dialog button:disabled {
     opacity: .5;
