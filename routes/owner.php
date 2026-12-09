@@ -76,4 +76,5 @@ Route::middleware(['auth', 'owner.only', 'admin.mfa', 'throttle.admin-management
             ->name('announcements.destroy');
         Route::get('/reports', 'reports')->name('reports');
         Route::get('/activity-logs', 'activityLogs')->name('activity-logs');
+        Route::get('equipment/data', [\App\Http\Controllers\Admin\EquipmentAvailabilityController::class, 'data'])->name('equipment.data');
     });
