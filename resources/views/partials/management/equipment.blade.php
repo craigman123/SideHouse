@@ -1,5 +1,11 @@
+@php
+    $equipDataUrl = request()->routeIs('owner.*')
+        ? route('owner.equipment.data')
+        : route('admin.equipment.availability.data');
+@endphp
+
 <div class="equip-page is-loading" id="equipPage"
-         data-equip-url="{{ route('admin.equipment.availability.data') }}"
+         data-equip-url="{{ $equipDataUrl }}"
          data-equip-update-base="{{ url('/equipment') }}"
          data-csrf="{{ csrf_token() }}">
 
