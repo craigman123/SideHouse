@@ -1335,7 +1335,7 @@ html {
     font-weight: 700;
 }
 
-@media (max-width: 800px) {
+@media (max-width: 1050px) {
     .stats-section{
         max-width: 100%;
     }

@@ -325,7 +325,7 @@ body {
     align-items: start;
     gap: 20px;
     max-width: 900px;
-    margin: 0 auto;
+    margin: 5px auto;
     padding: 0 20px 80px;
 }
 
@@ -454,8 +454,6 @@ body {
   .book-now-rate-peak-rate { color: gold; font-weight: 700; }
   .book-now-rate-peak-note { font-size: 1em; opacity: 0.75; }
 
-  .red-upper-border { border-top: 3px solid #d41717; }
-
 
 .times-roman {
     font-family: 'Times New Roman', Times, serif;
@@ -510,3 +508,6 @@ body {
     width: 100%;
     margin-top: var(--s2);
 }
+
+  .red-bottom-border { border-bottom: 3px solid #d41717 !important; }
+  .green-bottom-border { border-bottom: 3px solid #2ea44f !important; }

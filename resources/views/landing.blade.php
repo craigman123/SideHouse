@@ -469,9 +469,15 @@
                 <p>Reserve a single court for your game, ensuring you have the space you need with your friends, family, or team. In Side House Paddlers you are welcome!</p>
             </div>
 
-            <div class="feature-card fade-in red-upper-border" @if ($christmasThemeEnabled) data-christmas-snow-panel="feature" @endif>
+            <div class="feature-card fade-in red-bottom-border" @if ($christmasThemeEnabled) data-christmas-snow-panel="feature" @endif>
                 <div class="feature-icon">🛎️</div>
                 <h3>Reserve Special Dates</h3>
+                <p>Looking to mark an occasion that means a little more? Reserve the court exclusively for your group — a milestone celebration, a family gathering, or simply a day you'd like uninterrupted with the people who matter most. Our team can help tailor the space and timing to fit.</p>
+            </div>
+
+            <div class="feature-card fade-in green-bottom-border" @if ($christmasThemeEnabled) data-christmas-snow-panel="feature" @endif>
+                <div class="feature-icon">🔋</div>
+                <h3>Solar Lights</h3>
                 <p>Looking to mark an occasion that means a little more? Reserve the court exclusively for your group — a milestone celebration, a family gathering, or simply a day you'd like uninterrupted with the people who matter most. Our team can help tailor the space and timing to fit.</p>
             </div>
         </section>
@@ -611,7 +617,9 @@
                     </button>
                     <div class="faq-answer-wrap">
                         <div class="faq-answer">
-                            <p>To cancel or reschedule a booking, simply call us at <a href="tel:09335191862">0933 519 1863</a> or message us on Facebook Messenger (Side House Paddlers) as early as possible so we can free up the slot for other players. If a refund is due, just let us know which bank or e-wallet you paid with and we'll send it back to the same account.</p>
+                            <p>To cancel or reschedule a booking:
+                                1. Login as from your email since the email you used is bind to your booking. Caceling would convert your money into credits which you can use for booking later.
+                                2. Or simply call us at <a href="tel:09335191862">0933 519 1863</a> or message us on Facebook Messenger <a href="https://www.facebook.com/p/Side-House-Paddlers-61594010734013/"> Side House Paddlers </a> as early as possible so we can free up the slot for other players. If a refund is due, just let us know which bank or e-wallet you paid with and we'll send it back to the same account.</p>
                         </div>
                     </div>
                 </div>
