@@ -29,7 +29,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Access Denied | Court Booking</title>
-    <link rel="icon" href="public/images/tab_icon.png">
+    <link rel="icon" href="{{ asset('images/tab_icon.png') }}">
     <link rel="stylesheet" href="{{ asset('css/tokens.css') }}">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
