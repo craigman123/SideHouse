@@ -1716,3 +1716,13 @@ html.owner-layout-shell .memberships-giveaway-box {
     font-size: var(--font-size-small);
     line-height: var(--line-height-body);
 }
+
+@media (max-width: 1380px) {
+    .memberships-header {
+        display: block; 
+    }
+
+    .user-membership-page .membership-header-description {
+        margin: var(--s4) 0;
+    }
+}           
