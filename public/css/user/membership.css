@@ -1242,7 +1242,7 @@
 }
 
 @media (max-width: 1380px) {
-    .user-membership-page .memberships-header {
+    .user-membership-page .membership-perks-row .memberships-header {
         display: block; 
     }
 
