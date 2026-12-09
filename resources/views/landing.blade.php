@@ -57,13 +57,13 @@
                  @if (empty($guestCredit)) hidden @endif>
                 <div class="landing-credit-actions">
                     <button type="button" class="landing-credit-avatar" id="landingCreditAvatar"
-                            aria-label="Account" aria-expanded="false" aria-controls="landingCreditPopover">
+                            aria-label="Account" aria-expanded="false" aria-controls="landingCreditPopover" @if ($christmasThemeEnabled) data-christmas-snow-panel="credit" @endif>
                         <img id="landingCreditPicture" width="44" height="44" loading="lazy"
                              referrerpolicy="no-referrer" alt="" hidden>
                         <span id="landingCreditInitials" hidden></span>
                     </button>
                     <button type="button" class="landing-credit-total" id="landingCreditToggle"
-                            aria-expanded="false" aria-controls="landingCreditPopover">
+                            aria-expanded="false" aria-controls="landingCreditPopover" @if ($christmasThemeEnabled) data-christmas-snow-panel="credit" @endif>
                         <span id="landingCreditTotal">{{ number_format($guestCredit['total'] ?? 0, 0) }}</span> TC
                     </button>
                 </div>
