@@ -1101,7 +1101,7 @@ body > .landing-wrapper {
 
 #timePickerModal .modal-actions .btn-primary,
 #equipmentModal .modal-actions .btn-primary {
-    border: 1px solid transparent;
+    border: 1px solid var(--brand);
     background: transparent;
     color: var(--confirm-text);
 }
@@ -1159,8 +1159,8 @@ body > .landing-wrapper {
 @media (hover: hover) {
     #timePickerModal .modal-actions .btn-secondary:not(.btn-ghost-cancel):not(.modal-back):hover:not(:disabled),
     #equipmentModal .modal-actions .btn-secondary:not(.btn-ghost-cancel):not(.modal-back):hover:not(:disabled) {
-        border-color: var(--confirm-hover-border);
-        background: var(--confirm-hover-bg);
+        border-color: var(--danger);
+        background: var(--danger);
         color: var(--confirm-hover-text);
     }
 }
