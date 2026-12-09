@@ -61,6 +61,7 @@ html.admin-layout-shell .btn-primary-sm {
     border-color: var(--brand);
     background: var(--brand);
     color: var(--on-brand, var(--text));
+    min-width: 150px;
 }
 
 html.admin-layout-shell .btn-primary-sm:hover {
@@ -406,7 +407,6 @@ html.admin-layout-shell .equip-modal-close:active:not(:disabled) {
 html.admin-layout-shell .modal-actions,
 html.admin-layout-shell .equip-form-actions {
     display: flex;
-    flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--s3);
 }
@@ -536,7 +536,7 @@ html.admin-layout-shell .btn-ghost-danger:active:not(:disabled),
 html.admin-layout-shell .btn-icon.btn-ghost-danger:active:not(:disabled),
 html.admin-layout-shell .user-access-secondary.btn-ghost-danger:active:not(:disabled),
 html.admin-layout-shell .court-block-modal-actions .btn-ghost-danger:active:not(:disabled) {
-    border-color: transparent;
+    border-color: 1px solid var(--danger);
     background: var(--hover-bg);
     color: var(--danger-text);
 }
@@ -546,7 +546,7 @@ html.admin-layout-shell .court-block-modal-actions .btn-ghost-danger:active:not(
     html.admin-layout-shell .btn-icon.btn-ghost-danger:hover:not(:disabled),
     html.admin-layout-shell .user-access-secondary.btn-ghost-danger:hover:not(:disabled),
     html.admin-layout-shell .court-block-modal-actions .btn-ghost-danger:hover:not(:disabled) {
-        border-color: transparent;
+        border-color: 1px solid var(--danger);
         background: var(--hover-bg);
         color: var(--danger-text);
     }

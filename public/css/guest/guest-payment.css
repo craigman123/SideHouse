@@ -570,7 +570,7 @@ html:has(#guestEmailSwitchDialog[open]) body {
 }
 
 #paymentPage .modal-actions .btn-primary {
-    border-color: transparent;
+    border-color: 1px solid var(--brand);
     background: transparent;
     color: var(--confirm-text);
 }
@@ -856,7 +856,7 @@ html:has(#guestEmailSwitchDialog[open]) body {
 @media (hover: hover) {
     #paymentPage .payment-page-exit.btn-ghost-danger:hover:not(:disabled),
     #paymentPage .modal-actions .btn-ghost-danger:hover:not(:disabled) {
-        border-color: transparent;
+        border-color: 1px solid var(--danger);
         background: var(--hover-bg);
         color: var(--danger-text);
     }

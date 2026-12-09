@@ -289,7 +289,7 @@ body > .landing-wrapper {
 
 .landing-wrapper .book-now-section {
     box-sizing: border-box;
-    width: min(480px, calc(100% - 2 * var(--s4)));
+    width: min(500px, calc(100% - 2 * var(--s4)));
     max-width: none;
     margin: 0 auto var(--s8);
     padding: var(--s5) 0;
@@ -323,7 +323,7 @@ body > .landing-wrapper {
     width: 100%;
     max-width: none;
     margin: 0;
-    padding: var(--s5);
+    padding: var(--s3);
     border: 1px solid transparent;
     border-radius: var(--r-lg);
     background-image: linear-gradient(var(--surface), var(--surface)), var(--brand-grad);
@@ -342,7 +342,7 @@ body > .landing-wrapper {
     box-sizing: border-box;
     min-width: 0;
     min-height: 40px;
-    padding: var(--s2);
+    padding: 0;
     border: 1px solid var(--border);
     border-radius: var(--r-pill);
     color: var(--text-muted);
