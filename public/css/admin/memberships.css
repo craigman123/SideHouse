@@ -15,7 +15,7 @@
 .memberships-header-description {
     flex: 1 1 auto;
     min-width: 0;
-    margin: 0;
+    margin: var(--s4) 0;
     color: var(--text-muted);
     font-size: var(--font-size-small);
     line-height: var(--line-height-body);
