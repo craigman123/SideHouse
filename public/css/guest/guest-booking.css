@@ -1571,10 +1571,16 @@ body > .landing-wrapper {
 }
 
 @media (max-width: 480px) {
-    .landing-wrapper .nav-search-show { display: inline-flex; width: 44px; height: 44px; }
+    .landing-wrapper .nav-search-show { display: none;}
     .landing-wrapper .nav-toggle { flex-basis: 44px; width: 44px; height: 44px; }
     .landing-wrapper .nav-link-book { min-height: 44px; }
     .landing-wrapper .landing-nav-actions { gap: var(--s1); }
+}
+
+@media (max-width: 270px) {
+    .landing-wrapper .nav-link-book {
+        display: none; 
+    }
 }
 
 @media (max-width: 340px) {
