@@ -17,6 +17,7 @@ class UserDashboardController extends Controller
         $hasPasskeys = $userInfo->passkeys()->exists();
 
         $upcomingBookings = Booking::where('user_id', $userInfo->user_id)
+            ->with('slots')
             ->where('date', '>=', today()->toDateString())
             ->orderBy('date')
             ->orderBy('start_time')

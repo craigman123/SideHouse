@@ -736,6 +736,277 @@ class BookingCancellationTest extends TestCase
         $this->assertSame('pending', $booking->fresh()->status);
     }
 
+    public function test_customer_cancel_and_preview_enforce_strict_one_hour_cutoff_and_ui_visibility(): void
+    {
+        Queue::fake();
+        $tz = (string) config('app.timezone', 'Asia/Manila');
+        Carbon::setTestNow(Carbon::parse('2030-05-15 10:00:00', $tz));
+
+        $customer = $this->user('user');
+        $wallet = CreditWallet::query()->create([
+            'user_id' => $customer->user_id,
+            'given_balance' => 0,
+            'reserved_balance' => 0,
+        ]);
+
+        $moreThanOneHourRef = $this->paymentReference($customer, ['given_used' => 100]);
+        $moreThanOneHour = $this->booking([
+            'user_id' => $customer->user_id,
+            'payment_reference_id' => $moreThanOneHourRef->id,
+            'date' => '2030-05-15',
+            'start_time' => '11:00:01',
+            'end_time' => '12:00:00',
+            'status' => 'paid',
+            'given_used' => 100,
+        ]);
+
+        $exactlyOneHourRef = $this->paymentReference($customer, ['given_used' => 100]);
+        $exactlyOneHour = $this->booking([
+            'user_id' => $customer->user_id,
+            'payment_reference_id' => $exactlyOneHourRef->id,
+            'date' => '2030-05-15',
+            'start_time' => '11:00:00',
+            'end_time' => '12:00:00',
+            'status' => 'paid',
+            'given_used' => 100,
+        ]);
+
+        $lessThanOneHourRef = $this->paymentReference($customer, ['given_used' => 100]);
+        $lessThanOneHour = $this->booking([
+            'user_id' => $customer->user_id,
+            'payment_reference_id' => $lessThanOneHourRef->id,
+            'date' => '2030-05-15',
+            'start_time' => '10:30:00',
+            'end_time' => '11:30:00',
+            'status' => 'paid',
+            'given_used' => 100,
+        ]);
+
+        $pastStarted = $this->booking([
+            'user_id' => $customer->user_id,
+            'date' => '2030-05-15',
+            'start_time' => '09:30:00',
+            'end_time' => '10:30:00',
+            'status' => 'paid',
+        ]);
+
+        // Exactly 1:00:00 before start and <1 hour are blocked for preview, JSON cancel, and direct form POST.
+        foreach ([$exactlyOneHour, $lessThanOneHour] as $blocked) {
+            $this->postAs($customer, route('user.bookings.cancel.preview', ['booking' => $blocked->id]))
+                ->assertUnprocessable()
+                ->assertJsonPath('code', 'too_late_to_cancel')
+                ->assertJsonPath('message', 'Bookings can only be cancelled at least 1 hour before the start time.');
+
+            $this->postAs($customer, route('user.bookings.cancel', ['booking' => $blocked->id]))
+                ->assertUnprocessable()
+                ->assertJsonPath('code', 'too_late_to_cancel')
+                ->assertJsonPath('message', 'Bookings can only be cancelled at least 1 hour before the start time.');
+
+            $this->postFormAs($customer, route('user.bookings.cancel', ['booking' => $blocked->id]))
+                ->assertRedirect()
+                ->assertSessionHas('error', 'Bookings can only be cancelled at least 1 hour before the start time.');
+
+            $this->assertSame('paid', $blocked->fresh()->status);
+        }
+
+        // Past/started booking cannot be cancelled either.
+        $this->postAs($customer, route('user.bookings.cancel', ['booking' => $pastStarted->id]))
+            ->assertUnprocessable()
+            ->assertJsonPath('code', 'past');
+        $this->assertSame('paid', $pastStarted->fresh()->status);
+        Queue::assertNothingPushed();
+        $this->assertSame(0, $wallet->fresh()->given_balance);
+
+        // UI rendering on Overview and My Bookings:
+        // - >1h row shows Cancel button; upcoming <1h / =1h rows show closed note; past row shows neither.
+        $overviewHtml = $this->getAs($customer, route('user.dashboard'))
+            ->assertOk()
+            ->getContent();
+        $this->assertSame(1, substr_count($overviewHtml, 'data-cancel'));
+        $this->assertSame(2, substr_count($overviewHtml, 'Cancellation closed (less than 1 hour before start)'));
+
+        $myBookingsHtml = $this->getAs($customer, route('user.bookings'))
+            ->assertOk()
+            ->getContent();
+        $this->assertSame(1, substr_count($myBookingsHtml, 'data-cancel'));
+        $this->assertSame(2, substr_count($myBookingsHtml, 'Cancellation closed (less than 1 hour before start)'));
+
+        // Booking >1h ahead succeeds on both preview and cancel, refunds credit, and queues email.
+        $this->postAs($customer, route('user.bookings.cancel.preview', ['booking' => $moreThanOneHour->id]))
+            ->assertOk()
+            ->assertJsonPath('refunded_credit', 100);
+        $this->postAs($customer, route('user.bookings.cancel', ['booking' => $moreThanOneHour->id]))
+            ->assertOk();
+        $this->assertSame('cancelled', $moreThanOneHour->fresh()->status);
+        $this->assertSame(100, $wallet->fresh()->given_balance);
+        Queue::assertPushed(SendBookingCancellationEmail::class, 1);
+    }
+
+    public function test_multi_slot_and_multi_date_booking_uses_earliest_active_slot_for_one_hour_rule(): void
+    {
+        Queue::fake();
+        $tz = (string) config('app.timezone', 'Asia/Manila');
+        Carbon::setTestNow(Carbon::parse('2030-05-15 10:00:00', $tz));
+
+        $customer = $this->user('user');
+
+        // Active first slot is at 10:45 (< 1h), later slots are tomorrow -> blocked.
+        $blocked = $this->booking([
+            'user_id' => $customer->user_id,
+            'date' => '2030-05-15',
+            'start_time' => '10:30:00',
+            'end_time' => '12:00:00',
+            'status' => 'paid',
+        ]);
+        $blocked->slots()->create([
+            'court_id' => $blocked->court_id,
+            'date' => '2030-05-15',
+            'start_time' => '10:30:00',
+            'end_time' => '10:45:00',
+            'price' => 50,
+            'is_active' => false,
+        ]);
+        $blocked->slots()->create([
+            'court_id' => $blocked->court_id,
+            'date' => '2030-05-15',
+            'start_time' => '10:45:00',
+            'end_time' => '11:45:00',
+            'price' => 50,
+            'is_active' => true,
+        ]);
+        $blocked->slots()->create([
+            'court_id' => $blocked->court_id,
+            'date' => '2030-05-16',
+            'start_time' => '14:00:00',
+            'end_time' => '15:00:00',
+            'price' => 50,
+            'is_active' => true,
+        ]);
+
+        $this->postAs($customer, route('user.bookings.cancel', ['booking' => $blocked->id]))
+            ->assertUnprocessable()
+            ->assertJsonPath('code', 'too_late_to_cancel');
+        $this->assertSame('paid', $blocked->fresh()->status);
+
+        // Cancelled/inactive 10:30 slot ignored; earliest active slot is 12:00 (> 1h) -> allowed.
+        $allowed = $this->booking([
+            'user_id' => $customer->user_id,
+            'date' => '2030-05-15',
+            'start_time' => '10:30:00',
+            'end_time' => '13:00:00',
+            'status' => 'paid',
+        ]);
+        $allowed->slots()->create([
+            'court_id' => $allowed->court_id,
+            'date' => '2030-05-15',
+            'start_time' => '10:30:00',
+            'end_time' => '11:00:00',
+            'price' => 50,
+            'is_active' => false,
+        ]);
+        $allowed->slots()->create([
+            'court_id' => $allowed->court_id,
+            'date' => '2030-05-15',
+            'start_time' => '12:00:00',
+            'end_time' => '13:00:00',
+            'price' => 50,
+            'is_active' => true,
+        ]);
+
+        $this->postAs($customer, route('user.bookings.cancel', ['booking' => $allowed->id]))
+            ->assertOk();
+        $this->assertSame('cancelled', $allowed->fresh()->status);
+    }
+
+    public function test_open_play_registration_enforces_one_hour_cutoff_in_details_and_cancel(): void
+    {
+        Queue::fake();
+        $tz = (string) config('app.timezone', 'Asia/Manila');
+        Carbon::setTestNow(Carbon::parse('2030-05-15 10:00:00', $tz));
+
+        $admin = $this->user('admin');
+        $customer = $this->user('user');
+        $court = $this->court();
+
+        $soonOpenPlay = $this->openPlay($court, $admin, [
+            'block_date' => '2030-05-15',
+            'start_time' => '10:45:00',
+            'end_time' => '12:45:00',
+        ]);
+        $soonBooking = $this->booking([
+            'user_id' => $customer->user_id,
+            'court_id' => $court->id,
+            'court_block_id' => $soonOpenPlay->id,
+            'date' => '2030-05-15',
+            'start_time' => '10:45:00',
+            'end_time' => '12:45:00',
+            'status' => 'paid',
+        ]);
+
+        $this->getAs($customer, route('user.bookings.open-play.details', ['registration' => $soonBooking->id]))
+            ->assertOk()
+            ->assertJsonPath('can_cancel', false)
+            ->assertJsonPath('within_cancel_window', true);
+
+        $this->postAs($customer, route('user.bookings.cancel', ['booking' => $soonBooking->id]))
+            ->assertUnprocessable()
+            ->assertJsonPath('code', 'too_late_to_cancel');
+        $this->assertSame('paid', $soonBooking->fresh()->status);
+
+        $laterOpenPlay = $this->openPlay($court, $admin, [
+            'block_date' => '2030-05-15',
+            'start_time' => '12:00:00',
+            'end_time' => '14:00:00',
+        ]);
+        $laterBooking = $this->booking([
+            'user_id' => $customer->user_id,
+            'court_id' => $court->id,
+            'court_block_id' => $laterOpenPlay->id,
+            'date' => '2030-05-15',
+            'start_time' => '12:00:00',
+            'end_time' => '14:00:00',
+            'status' => 'paid',
+        ]);
+
+        $this->getAs($customer, route('user.bookings.open-play.details', ['registration' => $laterBooking->id]))
+            ->assertOk()
+            ->assertJsonPath('can_cancel', true)
+            ->assertJsonPath('within_cancel_window', false);
+
+        $this->postAs($customer, route('user.bookings.cancel', ['booking' => $laterBooking->id]))
+            ->assertOk();
+        $this->assertSame('cancelled', $laterBooking->fresh()->status);
+    }
+
+    public function test_staff_admin_and_owner_can_still_cancel_inside_the_one_hour_window(): void
+    {
+        Queue::fake();
+        $tz = (string) config('app.timezone', 'Asia/Manila');
+        Carbon::setTestNow(Carbon::parse('2030-05-15 10:00:00', $tz));
+
+        $customer = $this->user('user');
+        $actors = [
+            $this->user('staff', ['bookings.cancel']),
+            $this->user('admin'),
+            $this->user('owner'),
+        ];
+
+        foreach ($actors as $actor) {
+            $booking = $this->booking([
+                'user_id' => $customer->user_id,
+                'date' => '2030-05-15',
+                'start_time' => '10:30:00',
+                'end_time' => '11:30:00',
+                'status' => 'paid',
+            ]);
+
+            $this->postAs($actor, $this->cancelUri($actor, $booking))
+                ->assertOk()
+                ->assertJsonPath('message', 'Booking cancelled.');
+            $this->assertSame('cancelled', $booking->fresh()->status);
+        }
+    }
+
     private function user(string $role, ?array $permissions = null): User
     {
         self::$sequence++;
@@ -825,6 +1096,38 @@ class BookingCancellationTest extends TestCase
         ]);
 
         return $this->postJson($url, $payload);
+    }
+
+    private function postFormAs(User $actor, string $url, array $payload = []): TestResponse
+    {
+        $guard = config('auth.multi_guard')
+            ? ($actor->role === 'user' ? 'customer' : $actor->role)
+            : null;
+        $sessionGuard = config('auth.multi_guard') ? $guard : null;
+        $this->actingAs($actor, $guard)->withSession([
+            GuardSessionState::key('mfa_passed_at', $sessionGuard) => now()->timestamp,
+            GuardSessionState::key('mfa_passed_user_id', $sessionGuard) => $actor->user_id,
+            GuardSessionState::key('access_version_user_id', $sessionGuard) => $actor->user_id,
+            GuardSessionState::key('access_version', $sessionGuard) => 1,
+        ]);
+
+        return $this->from(route('user.bookings'))->post($url, $payload);
+    }
+
+    private function getAs(User $actor, string $url): TestResponse
+    {
+        $guard = config('auth.multi_guard')
+            ? ($actor->role === 'user' ? 'customer' : $actor->role)
+            : null;
+        $sessionGuard = config('auth.multi_guard') ? $guard : null;
+        $this->actingAs($actor, $guard)->withSession([
+            GuardSessionState::key('mfa_passed_at', $sessionGuard) => now()->timestamp,
+            GuardSessionState::key('mfa_passed_user_id', $sessionGuard) => $actor->user_id,
+            GuardSessionState::key('access_version_user_id', $sessionGuard) => $actor->user_id,
+            GuardSessionState::key('access_version', $sessionGuard) => 1,
+        ]);
+
+        return $this->get($url);
     }
 
     private function cancelUri(User $actor, Booking $booking): string

@@ -1240,13 +1240,3 @@
         transform: none;
     }
 }
-
-@media (max-width: 1380px) {
-    .memberships-header {
-        display: block; 
-    }
-
-    .user-membership-page .membership-header-description {
-        margin: var(--s4) 0;
-    }
-}

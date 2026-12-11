@@ -1410,7 +1410,7 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn
 }
 
 #timePickerModal .modal-box.modal-box-lg.modal-box-timepicker .modal-actions .btn-primary {
-    border: 1px solid transparent;
+    border: 1px solid var(--brand);
     background: transparent;
     color: var(--confirm-text);
     max-height: 44px;
@@ -1438,10 +1438,18 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn
 }
 
 @media (hover: hover) {
-    #timePickerModal .modal-box.modal-box-lg.modal-box-timepicker .modal-actions .btn-secondary:not(.btn-ghost-cancel):not(.modal-back):hover:not(:disabled) {
+    #timePickerModal .modal-box.modal-box-lg.modal-box-timepicker .modal-actions {
         border-color: var(--confirm-hover-border);
         background: var(--confirm-hover-bg);
         color: var(--confirm-hover-text);
+    }
+}
+
+@media (hover: hover) {
+    .btn-secondary:not(.btn-ghost-cancel):not(.modal-back):hover:not(:disabled) {
+        border-color: transparent;
+        background: var(--danger);
+        color: var(--text);
     }
 }
 

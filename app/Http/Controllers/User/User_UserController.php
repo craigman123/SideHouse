@@ -226,6 +226,7 @@ class User_UserController extends Controller
         $status = $request->query('status', 'all');
 
         $bookings = Booking::where('user_id', auth()->id())
+            ->with(['court', 'slots'])
             ->status($status)
             ->orderByDesc('date')
             ->orderByDesc('start_time')
@@ -631,7 +632,7 @@ class User_UserController extends Controller
     {
         abort_unless((int) $booking->user_id === (int) auth()->id(), 404);
 
-        $booking->loadMissing(['court', 'paymentReference.receipt']);
+        $booking->loadMissing(['court', 'slots', 'paymentReference.receipt']);
         $paymentReference = $booking->paymentReference;
         $receipt = $paymentReference?->receipt;
 
@@ -666,6 +667,8 @@ class User_UserController extends Controller
             'payment_reference' => $paymentReference?->payment_reference ?? $paymentReference?->id,
             'created_at' => $booking->created_at?->toIso8601String(),
             'qr_image_data' => $qrImageData,
+            'can_cancel' => $booking->canBeCancelledByCustomer(),
+            'within_cancel_window' => $booking->isWithinCustomerCancellationWindow(),
         ]);
     }
 
@@ -673,7 +676,7 @@ class User_UserController extends Controller
     {
         abort_unless((int) $registration->user_id === (int) auth()->id(), 404);
 
-        $registration->loadMissing(['court', 'courtBlock', 'paymentReference.receipt']);
+        $registration->loadMissing(['court', 'courtBlock', 'slots', 'paymentReference.receipt']);
         $openPlayBlock = $registration->courtBlock;
         abort_unless($openPlayBlock !== null && $openPlayBlock->type === 'open_play', 404);
 
@@ -692,8 +695,7 @@ class User_UserController extends Controller
         $qrImageData = $receipt?->receipt_token
             ? 'data:image/svg+xml;base64,' . base64_encode(\App\Support\QrCodeGenerator::svg($receipt->receipt_token))
             : $paymentReference?->qr_image_url;
-        $canCancel = in_array($registration->status, ['pending', 'paid', 'confirmed'], true)
-            && $start->isFuture();
+        $canCancel = $registration->canBeCancelledByCustomer();
 
         return response()->json([
             'booking_code' => $receipt?->receipt_number ?? 'Booking #' . $registration->id,
@@ -721,12 +723,17 @@ class User_UserController extends Controller
             'cancel_url' => route('user.bookings.cancel', ['booking' => $registration->id]),
             'cancel_preview_url' => route('user.bookings.cancel.preview', ['booking' => $registration->id]),
             'can_cancel' => $canCancel,
+            'within_cancel_window' => $registration->isWithinCustomerCancellationWindow(),
         ]);
     }
 
-    public function cancelBooking(Booking $booking)
+    public function cancelBooking(Request $request, Booking $booking)
     {
         if ((int) $booking->user_id !== (int) auth()->id()) {
+            if (! $request->expectsJson()) {
+                abort(403, 'This booking does not belong to you.');
+            }
+
             return response()->json([
                 'message' => 'This booking does not belong to you.',
                 'code' => 'not_owner',
@@ -741,8 +748,13 @@ class User_UserController extends Controller
             $message = match ($result['status']) {
                 'already_cancelled' => 'This booking is already cancelled.',
                 'past'      => 'Past bookings cannot be cancelled.',
+                'too_late_to_cancel' => $result['message'] ?? 'Bookings can only be cancelled at least 1 hour before the start time.',
                 default     => $result['message'] ?? 'This booking can no longer be cancelled.',
             };
+
+            if (! $request->expectsJson()) {
+                return redirect()->back()->with('error', $message);
+            }
 
             return response()->json(['message' => $message, 'code' => $result['status']], 422);
         }
@@ -757,6 +769,10 @@ class User_UserController extends Controller
         $message = $refundAmount > 0
             ? 'Booking cancelled. ₱' . number_format($refundGiven) . ' returned as given credit and ₱' . number_format($refundReserved) . ' returned as reserved credit.'
             : 'Booking cancelled.';
+
+        if (! $request->expectsJson()) {
+            return redirect()->back()->with('success', $message);
+        }
 
         return response()->json([
             'message' => $message,
@@ -783,6 +799,7 @@ class User_UserController extends Controller
             $message = match ($result['status']) {
                 'already_cancelled' => 'This booking is already cancelled.',
                 'past' => 'Past bookings cannot be cancelled.',
+                'too_late_to_cancel' => $result['message'] ?? 'Bookings can only be cancelled at least 1 hour before the start time.',
                 default => $result['message'] ?? 'This booking can no longer be cancelled.',
             };
 

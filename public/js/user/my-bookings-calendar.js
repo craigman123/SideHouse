@@ -486,6 +486,8 @@
                 button.disabled = interactionBusy || (actionModal && !actionModal.hidden);
                 button.addEventListener('click', () => startCancellation(details));
                 controls.append(button);
+            } else if (details.within_cancel_window === true) {
+                detailsActions.append(make('p', 'booking-action-hint', 'Cancellation closed (less than 1 hour before start)'));
             }
 
             const joinUrl = safeSameOriginHttpUrl(details.join_url);
@@ -509,7 +511,7 @@
             if (controls.childElementCount) detailsActions.append(controls);
             return;
         }
-        if (!isUpcomingBooking(details)) return;
+        if (details.can_cancel !== true && details.within_cancel_window !== true) return;
 
         const controls = make('div', 'booking-action-controls');
         const addButton = (label, className, handler) => {
@@ -525,8 +527,12 @@
             loading.setAttribute('aria-live', 'polite');
             detailsActions.append(loading);
         }
-        addButton('Cancel Booking', 'booking-action-button-danger', () => startCancellation(details));
-        detailsActions.append(controls);
+        if (details.can_cancel === true) {
+            addButton('Cancel Booking', 'booking-action-button-danger', () => startCancellation(details));
+            detailsActions.append(controls);
+        } else if (details.within_cancel_window === true) {
+            detailsActions.append(make('p', 'booking-action-hint', 'Cancellation closed (less than 1 hour before start)'));
+        }
     };
 
     const setInteractionBusy = (busy, label = '') => {

@@ -187,8 +187,21 @@ class BookingCancellationService
             ];
         }
 
-        if ($role === 'customer' && $booking->date->toDateString() < now('Asia/Manila')->toDateString()) {
-            return ['status' => 'past'];
+        if ($role === 'customer') {
+            $timezone = (string) config('app.timezone', 'Asia/Manila');
+            $now = now($timezone);
+            $startAt = $booking->startAt($timezone);
+
+            if ($startAt->lte($now)) {
+                return ['status' => 'past'];
+            }
+
+            if (! $booking->canBeCancelledByCustomer($now)) {
+                return [
+                    'status' => 'too_late_to_cancel',
+                    'message' => 'Bookings can only be cancelled at least 1 hour before the start time.',
+                ];
+            }
         }
 
         if ($role === 'staff') {

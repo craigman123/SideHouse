@@ -277,7 +277,13 @@
                                 </span>
                             </td>
                             <td class="actions-cell">
-                                <button type="button" class="btn-icon btn-delete btn-ghost-danger" data-cancel>Cancel</button>
+                                @if ($booking->canBeCancelledByCustomer())
+                                    <button type="button" class="btn-icon btn-delete btn-ghost-danger" data-cancel>Cancel</button>
+                                @elseif ($booking->isWithinCustomerCancellationWindow())
+                                    <span class="cell-muted cancel-closed-note">Cancellation closed (less than 1 hour before start)</span>
+                                @else
+                                    <span class="cell-muted">&mdash;</span>
+                                @endif
                             </td>
                         </tr>
                     @empty

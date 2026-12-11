@@ -404,6 +404,12 @@ html:not(.admin-layout-shell) body .content {
     line-height: var(--line-height-body);
 }
 
+.cancel-closed-note {
+    color: var(--text-muted);
+    font-size: var(--font-size-small);
+    line-height: var(--line-height-body);
+}
+
 @media (prefers-reduced-motion: reduce) {
     .google-btn-wrap { transition: none; }
 }

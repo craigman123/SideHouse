@@ -2,12 +2,16 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Booking extends Model
 {
     use HasFactory;
+
+    private const CUSTOMER_CANCELLABLE_STATUSES = ['pending', 'paid'];
 
     protected $fillable = [
         'user_id',
@@ -122,6 +126,70 @@ class Booking extends Model
             'reserved_credit' => $reserved,
             'cash_amount' => $cashAmount,
         ];
+    }
+
+    public function startAt(?string $timezone = null): CarbonImmutable
+    {
+        $tz = $timezone ?: (string) config('app.timezone', 'Asia/Manila');
+
+        $slots = $this->relationLoaded('slots')
+            ? $this->slots->filter(fn ($slot): bool => $slot->is_active === null || (bool) $slot->is_active)
+            : $this->slots()->where('is_active', true)->get(['date', 'start_time', 'is_active']);
+
+        $earliest = $slots
+            ->map(function ($slot) use ($tz): ?CarbonImmutable {
+                $slotDate = $slot->date?->toDateString();
+                if (! $slotDate) {
+                    return null;
+                }
+
+                return CarbonImmutable::parse($slotDate.' '.substr((string) $slot->start_time, 0, 8), $tz);
+            })
+            ->filter()
+            ->sortBy(fn (CarbonImmutable $dt): int => $dt->getTimestamp())
+            ->first();
+
+        if ($earliest !== null) {
+            return $earliest;
+        }
+
+        return CarbonImmutable::parse(
+            $this->date->toDateString().' '.substr((string) $this->start_time, 0, 8),
+            $tz
+        );
+    }
+
+    public function canBeCancelledByCustomer(?CarbonInterface $now = null): bool
+    {
+        if (! in_array($this->status, self::CUSTOMER_CANCELLABLE_STATUSES, true)) {
+            return false;
+        }
+
+        if ($this->status === 'pending' && $this->expires_at && $this->expires_at->isPast()) {
+            return false;
+        }
+
+        $tz = (string) config('app.timezone', 'Asia/Manila');
+        $current = $now ? CarbonImmutable::instance($now)->setTimezone($tz) : CarbonImmutable::now($tz);
+
+        return $this->startAt($tz)->gt($current->addHour());
+    }
+
+    public function isWithinCustomerCancellationWindow(?CarbonInterface $now = null): bool
+    {
+        if (! in_array($this->status, self::CUSTOMER_CANCELLABLE_STATUSES, true)) {
+            return false;
+        }
+
+        if ($this->status === 'pending' && $this->expires_at && $this->expires_at->isPast()) {
+            return false;
+        }
+
+        $tz = (string) config('app.timezone', 'Asia/Manila');
+        $current = $now ? CarbonImmutable::instance($now)->setTimezone($tz) : CarbonImmutable::now($tz);
+        $startAt = $this->startAt($tz);
+
+        return $startAt->gt($current) && $startAt->lte($current->addHour());
     }
 
     public function scopeStatus($query, $status)

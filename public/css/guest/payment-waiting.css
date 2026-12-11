@@ -616,7 +616,7 @@
 @media (hover: hover) {
     #waitingPage .wt-back.btn-ghost-danger:hover:not(:disabled),
     #waitingPage .wt-btn-cancel.btn-ghost-danger:hover:not(:disabled) {
-        border-color: transparent;
+        border-color: 1px solid var(--danger);
         background: var(--hover-bg);
         color: var(--danger-text);
     }

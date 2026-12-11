@@ -65,13 +65,11 @@
                 <tbody>
                     @forelse ($bookings as $booking)
                         @php
-                            // A booking is cancellable if it is pending or paid,
-                            // and the booking date is today or in the future.
-                            $isCancellable = in_array($booking->status, ['pending', 'paid'])
-                                && $booking->date->copy()->startOfDay()->gte(today());
                             $isExpired = $booking->status === 'pending'
                                 && $booking->expires_at
                                 && $booking->expires_at->isPast();
+                            $isCancellable = ! $isExpired && $booking->canBeCancelledByCustomer();
+                            $isWithinCancelWindow = ! $isExpired && $booking->isWithinCustomerCancellationWindow();
                             $displayStatus = $isExpired ? 'expired' : ($booking->status === 'paid' ? 'confirmed' : $booking->status);
                             $statusClass = $isExpired ? 'expired' : $booking->status;
                         @endphp
@@ -109,11 +107,17 @@
                                 @if ($booking->status === 'pending' && !$isExpired)
                                     <a class="booking-action booking-pay-action" href="{{ route('book.waiting', ['booking' => $booking->id]) }}">Pay now / View QR</a>
                                     @if ($isCancellable)
-                                    <button type="button" class="btn-icon btn-delete btn-ghost-danger" data-cancel>Cancel</button>
+                                        <button type="button" class="btn-icon btn-delete btn-ghost-danger" data-cancel>Cancel</button>
+                                    @elseif ($isWithinCancelWindow)
+                                        <span class="cell-muted cancel-closed-note">Cancellation closed (less than 1 hour before start)</span>
                                     @endif
-                                @elseif ($booking->status === 'paid' && $isCancellable)
+                                @elseif ($booking->status === 'paid')
                                     <a class="booking-action booking-pay-action" href="{{ route('book.receipt', ['booking' => $booking->id]) }}">View receipt</a>
-                                    <button type="button" class="btn-icon btn-delete btn-ghost-danger" data-cancel data-paid="1">Cancel &amp; Refund</button>
+                                    @if ($isCancellable)
+                                        <button type="button" class="btn-icon btn-delete btn-ghost-danger" data-cancel data-paid="1">Cancel &amp; Refund</button>
+                                    @elseif ($isWithinCancelWindow)
+                                        <span class="cell-muted cancel-closed-note">Cancellation closed (less than 1 hour before start)</span>
+                                    @endif
                                 @elseif ($isExpired)
                                     <a class="booking-action booking-retry-action" href="{{ route('book.index', ['openBooking' => 1, 'court_id' => $booking->court_id]) }}">Book again</a>
                                 @elseif ($booking->status === 'cancelled')
