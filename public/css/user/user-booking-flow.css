@@ -449,7 +449,7 @@ html[data-theme="light"] .user-booking-waiting-page .wt-confirm-overlay::backdro
 @media (hover: hover) {
     .user-booking-waiting-page .wt-confirm-stay:hover:not(:disabled),
     .user-booking-waiting-page .wt-confirm-accept-leave:hover:not(:disabled) {
-        border-color: transparent;
+        border-color: 1px solid var(--danger);
         background: var(--brand-hover);
         color: var(--text);
     }
