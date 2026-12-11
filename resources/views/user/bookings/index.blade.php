@@ -170,6 +170,7 @@
             aria-label="Booking calendar"
             data-calendar-today="{{ now('Asia/Manila')->toDateString() }}"
             data-busy-feed-url="{{ route('user.bookings.busy-feed') }}"
+            data-move-options-batch-url="{{ route('user.bookings.move-options.batch') }}"
             data-move-options-url="{{ route('user.bookings.move-options', ':id') }}"
             hidden
         >

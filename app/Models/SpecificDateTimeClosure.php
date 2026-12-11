@@ -8,6 +8,13 @@ class SpecificDateTimeClosure extends Model
 {
     protected $table = 'specific_date_time_closed'; 
 
+    protected static function booted(): void
+    {
+        $invalidate = fn () => app(\App\Services\BookingAvailabilityVersion::class)->bump();
+        static::saved($invalidate);
+        static::deleted($invalidate);
+    }
+
     protected $fillable = [
         'date',
         'time_closing',

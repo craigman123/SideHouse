@@ -12,11 +12,13 @@ use App\Models\SpecificDateTimeClosure;
 use App\Models\User;
 use App\Models\BusinessSetting;
 use App\Models\WeeklyCourtClosure;
+use App\Services\BookingAvailabilityVersion;
 use App\Support\GuardSessionState;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactionsManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
 class UserBookingRescheduleTest extends TestCase
@@ -417,6 +419,140 @@ class UserBookingRescheduleTest extends TestCase
             ->assertJsonPath('message', 'Booking is unchanged.');
     }
 
+    public function test_batch_move_options_returns_only_movable_upcoming_paid_bookings(): void
+    {
+        $user = $this->user();
+        $court = $this->court(100);
+        $price = $this->price($court, '11:00');
+        $movable = $this->booking($user, $court, [
+            'amount' => $price,
+            'cash_due' => $price,
+            'cash_paid' => $price,
+        ]);
+        $this->booking($user, $court, [
+            'status' => 'cancelled',
+            'amount' => $price,
+            'cash_due' => $price,
+            'cash_paid' => $price,
+        ]);
+        $past = $this->booking($user, $court, [
+            'date' => '2030-05-14',
+            'amount' => $price,
+            'cash_due' => $price,
+            'cash_paid' => $price,
+        ]);
+        WeeklyCourtClosure::create([
+            'weekday' => 5,
+            'court_id' => null,
+            'start_time' => '05:00',
+            'end_time' => '14:00',
+            'reason' => null,
+            'active' => true,
+        ]);
+
+        $response = $this->batchMoveOptionsAs($user, '2030-05-17', '2030-05-18')->assertOk();
+        $options = $response->json('options');
+        $this->assertArrayNotHasKey((string) $past->id, $options);
+        $this->assertArrayHasKey((string) $movable->id, $options);
+        foreach ($options[(string) $movable->id] as $slot) {
+            $this->assertFalse($slot['date'] === '2030-05-17'
+                && substr((string) $slot['start_time'], 0, 5) === '12:00');
+        }
+    }
+
+    public function test_batch_move_options_query_count_stays_flat_for_ten_bookings(): void
+    {
+        $user = $this->user();
+        $court = $this->court(100);
+        $price = $this->price($court, '11:00');
+        foreach (range(1, 10) as $index) {
+            $this->booking($user, $court, [
+                'date' => '2030-05-'.str_pad((string) (15 + $index), 2, '0', STR_PAD_LEFT),
+                'amount' => $price,
+                'cash_due' => $price,
+                'cash_paid' => $price,
+            ]);
+        }
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->batchMoveOptionsAs($user, '2030-05-16', '2030-05-30')->assertOk();
+        $queries = count(DB::getQueryLog());
+        DB::disableQueryLog();
+        $this->assertLessThanOrEqual(80, $queries);
+    }
+
+    public function test_availability_version_cache_invalidates_on_booking_block_closure_and_setting_changes(): void
+    {
+        $version = app(BookingAvailabilityVersion::class);
+        $start = $version->current();
+        $user = $this->user();
+        $court = $this->court(100);
+        $booking = $this->booking($user, $court);
+        $this->assertGreaterThan($start, $version->current());
+
+        $start = $version->current();
+        $booking->update(['date' => '2030-05-17']);
+        $this->assertGreaterThan($start, $version->current());
+
+        $start = $version->current();
+        $block = CourtBlock::create([
+            'court_id' => $court->id,
+            'type' => 'closed',
+            'title' => 'Closed',
+            'block_date' => '2030-05-17',
+            'start_time' => '09:00',
+            'end_time' => '10:00',
+            'created_by' => $user->user_id,
+        ]);
+        $this->assertGreaterThan($start, $version->current());
+
+        $start = $version->current();
+        $block->delete();
+        $this->assertGreaterThan($start, $version->current());
+
+        $start = $version->current();
+        $closure = CourtClosure::create([
+            'court_id' => $court->id,
+            'date' => '2030-05-18',
+            'reason' => 'Test closure',
+        ]);
+        $this->assertGreaterThan($start, $version->current());
+
+        $start = $version->current();
+        $closure->delete();
+        $this->assertGreaterThan($start, $version->current());
+
+        $start = $version->current();
+        BusinessSetting::current()->update(['closed_weekdays' => [5]]);
+        $this->assertGreaterThan($start, $version->current());
+
+        $start = $version->current();
+        $weekly = \App\Models\WeeklyCourtClosure::create([
+            'weekday' => 5,
+            'court_id' => $court->id,
+            'start_time' => '09:00',
+            'end_time' => '10:00',
+            'active' => true,
+        ]);
+        $this->assertGreaterThan($start, $version->current());
+
+        $start = $version->current();
+        $weekly->delete();
+        $this->assertGreaterThan($start, $version->current());
+
+        $start = $version->current();
+        $specific = SpecificDateTimeClosure::create([
+            'date' => '2030-05-19',
+            'time_closing' => '12:00',
+        ]);
+        $this->assertGreaterThan($start, $version->current());
+
+        $start = $version->current();
+        $specific->delete();
+        $this->assertGreaterThan($start, $version->current());
+    }
+
     public function test_real_friday_weekly_closure_rejects_08_to_09_preview_confirm_and_move_options(): void
     {
         $user = $this->user();
@@ -682,6 +818,19 @@ class UserBookingRescheduleTest extends TestCase
         $suffix = $preview ? '/reschedule/preview' : '/reschedule';
 
         return $this->postJson('/my-bookings/'.$booking->id.$suffix, $payload);
+    }
+
+    private function batchMoveOptionsAs(User $user, string $start, string $end)
+    {
+        $guard = config('auth.multi_guard') ? 'customer' : null;
+        $sessionGuard = config('auth.multi_guard') ? $guard : null;
+        $this->actingAs($user, $guard)->withSession([
+            GuardSessionState::key('mfa_passed_at', $sessionGuard) => now()->timestamp,
+            GuardSessionState::key('mfa_passed_user_id', $sessionGuard) => $user->user_id,
+            GuardSessionState::key('access_version_user_id', $sessionGuard) => $user->user_id,
+            GuardSessionState::key('access_version', $sessionGuard) => 1,
+        ]);
+        return $this->getJson('/my-bookings/move-options-batch?start='.$start.'&end='.$end);
     }
 
     private function moveOptionsAs(User $user, Booking $booking, string $start, string $end)

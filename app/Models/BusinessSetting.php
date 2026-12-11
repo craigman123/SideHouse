@@ -132,7 +132,13 @@ class BusinessSetting extends Model
     {
         // Any update from the admin Schedule page must be reflected on
         // the very next booking request, not up to an hour later.
-        static::saved(fn () => self::forgetCache());
-        static::deleted(fn () => self::forgetCache());
+        static::saved(function (): void {
+            self::forgetCache();
+            app(\App\Services\BookingAvailabilityVersion::class)->bump();
+        });
+        static::deleted(function (): void {
+            self::forgetCache();
+            app(\App\Services\BookingAvailabilityVersion::class)->bump();
+        });
     }
 }

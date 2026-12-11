@@ -9,6 +9,13 @@ class CourtClosure extends Model
 {
     use HasFactory;
 
+    protected static function booted(): void
+    {
+        $invalidate = fn () => app(\App\Services\BookingAvailabilityVersion::class)->bump();
+        static::saved($invalidate);
+        static::deleted($invalidate);
+    }
+
     protected $fillable = [
         'court_id',
         'date',

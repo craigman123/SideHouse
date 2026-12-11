@@ -98,6 +98,7 @@
         : 'Too many requests, try again in a few seconds.';
     const invalidMoveMessage = (code) => {
         if (code === 'conflict') return 'That time is already taken.';
+        if (code === 'closed') return 'That time is closed.';
         if (code === 'insufficient_credit') return 'Not enough credit to cover the extra cost.';
         if (code === 'past_slot') return 'That time has already passed.';
         if (code === 'open_play_fixed_time') return "Open play sessions have a fixed time and can't be moved.";
@@ -1975,19 +1976,18 @@
     }
     window.addEventListener('blur', cancelActiveCalendarDrag);
 
-    const fetchMoveOptions = (bookingId, start, end, cacheKey) => {
-        if (moveOptionsCache.has(cacheKey)) {
-            return Promise.resolve(moveOptionsCache.get(cacheKey));
+    const fetchBatchMoveOptions = (start, end) => {
+        const rangeKey = `${start}:${end}`;
+        const batchCacheKey = `batch:${rangeKey}`;
+        if (moveOptionsCache.has(batchCacheKey)) {
+            return Promise.resolve(moveOptionsCache.get(batchCacheKey));
         }
-        if (moveOptionsRequests.has(cacheKey)) {
-            return moveOptionsRequests.get(cacheKey);
+        if (moveOptionsRequests.has(batchCacheKey)) {
+            return moveOptionsRequests.get(batchCacheKey);
         }
 
-        const cacheVersion = moveOptionsCacheVersion;
-        const controller = new AbortController();
-        const template = calendarView.dataset.moveOptionsUrl || 'my-bookings/:id/move-options';
         const url = new URL(
-            template.replace(':id', encodeURIComponent(String(bookingId))),
+            calendarView.dataset.moveOptionsBatchUrl || 'my-bookings/move-options-batch',
             window.location.href
         );
         url.searchParams.set('start', start);
@@ -1997,23 +1997,90 @@
                 method: 'GET',
                 credentials: 'same-origin',
                 headers: { Accept: 'application/json' },
-            }, 'Move options response was not valid JSON.', controller.signal);
-            if (controller.signal.aborted) {
-                const abortError = new Error('Move options request was cancelled.');
-                abortError.name = 'AbortError';
-                throw abortError;
+            }, 'Move options response was not valid JSON.');
+            if (!payload || typeof payload.options !== 'object') {
+                throw new Error('Move options response was invalid.');
             }
-            if (!Array.isArray(payload.options)) throw new Error('Move options response was invalid.');
-            const options = payload.options.filter((option) =>
-                option && typeof option.date === 'string'
-                && typeof option.start_time === 'string'
-                && typeof option.needs_extra === 'boolean'
-            );
-            if (cacheVersion === moveOptionsCacheVersion) moveOptionsCache.set(cacheKey, options);
-            return options;
+            const byBooking = payload.options;
+            Object.entries(byBooking).forEach(([bookingId, rawOptions]) => {
+                if (!Array.isArray(rawOptions)) return;
+                const options = rawOptions
+                    .filter((option) => option
+                        && typeof option.date === 'string'
+                        && typeof option.start_time === 'string')
+                    .map((option) => ({
+                        date: option.date,
+                        start_time: option.start_time,
+                        needs_extra: typeof option.needs_extra === 'boolean'
+                            ? option.needs_extra
+                            : false,
+                    }));
+                moveOptionsCache.set(`${bookingId}:${rangeKey}`, options);
+            });
+            moveOptionsCache.set(batchCacheKey, byBooking);
+            return byBooking;
+        })();
+        moveOptionsRequests.set(batchCacheKey, request);
+        request.then(
+            () => {
+                if (moveOptionsRequests.get(batchCacheKey) === request) moveOptionsRequests.delete(batchCacheKey);
+            },
+            () => {
+                if (moveOptionsRequests.get(batchCacheKey) === request) moveOptionsRequests.delete(batchCacheKey);
+            }
+        );
+        return request;
+    };
+
+    const fetchMoveOptions = (bookingId, start, end, cacheKey) => {
+        if (moveOptionsCache.has(cacheKey)) {
+            return Promise.resolve(moveOptionsCache.get(cacheKey));
+        }
+        if (moveOptionsRequests.has(cacheKey)) {
+            return moveOptionsRequests.get(cacheKey);
+        }
+
+        const request = (async () => {
+            try {
+                const byBooking = await fetchBatchMoveOptions(start, end);
+                const options = byBooking[bookingId];
+                return Array.isArray(options)
+                    ? options.filter((option) => option && typeof option.date === 'string'
+                        && typeof option.start_time === 'string')
+                        .map((option) => ({
+                            date: option.date,
+                            start_time: option.start_time,
+                            needs_extra: typeof option.needs_extra === 'boolean' ? option.needs_extra : false,
+                        }))
+                    : [];
+            } catch (batchError) {
+                moveOptionsCache.delete(cacheKey);
+                const template = calendarView.dataset.moveOptionsUrl || 'my-bookings/:id/move-options';
+                const url = new URL(
+                    template.replace(':id', encodeURIComponent(String(bookingId))),
+                    window.location.href
+                );
+                url.searchParams.set('start', start);
+                url.searchParams.set('end', end);
+                const payload = await fetchJsonWithTimeout(url.toString(), {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json' },
+                }, 'Move options response was not valid JSON.');
+                if (!Array.isArray(payload.options)) throw batchError;
+                const options = payload.options
+                    .filter((option) => option && typeof option.date === 'string'
+                        && typeof option.start_time === 'string')
+                    .map((option) => ({
+                        date: option.date,
+                        start_time: option.start_time,
+                        needs_extra: typeof option.needs_extra === 'boolean' ? option.needs_extra : false,
+                    }));
+                moveOptionsCache.set(cacheKey, options);
+                return options;
+            }
         })();
         moveOptionsRequests.set(cacheKey, request);
-        moveOptionsControllers.set(cacheKey, controller);
         request.then(
             () => {
                 if (moveOptionsRequests.get(cacheKey) === request) {
@@ -2037,7 +2104,12 @@
         const end = toDateValue(addDays(range.start, range.count - 1));
         const rangeKey = `${start}:${end}`;
         if (state.moveOptionsRangeKey === rangeKey && state.moveOptionsStatus !== 'idle') {
-            return state.moveOptionsPromise || Promise.resolve();
+            if (state.moveOptionsStatus === 'error' && !state.moveOptionsRetried) {
+                state.moveOptionsRetried = true;
+                state.moveOptionsStatus = 'idle';
+            } else {
+                return state.moveOptionsPromise || Promise.resolve();
+            }
         }
 
         const sequence = ++state.moveOptionsSequence;
@@ -2152,6 +2224,16 @@
         busyRanges = data.busyRanges;
         grid.setAttribute('aria-busy', 'false');
         renderCalendar();
+        const range = visibleRange();
+        [-range.count, range.count].forEach((offset) => {
+            const adjacentStart = addDays(range.start, offset);
+            const adjacentEnd = addDays(adjacentStart, range.count - 1);
+            const adjacentStartValue = toDateValue(adjacentStart);
+            const adjacentEndValue = toDateValue(adjacentEnd);
+            const adjacentKey = `${adjacentStartValue}:${adjacentEndValue}`;
+            void fetchCalendarRange(adjacentStartValue, adjacentEndValue, adjacentKey).catch(() => {});
+            void fetchBatchMoveOptions(adjacentStartValue, adjacentEndValue).catch(() => {});
+        });
         if (bookingDrag?.started) {
             updateDragTarget(bookingDrag, dragHitPoint(bookingDrag));
             if (bookingDrag.moveOptionsRangeKey !== rangeKey) {
@@ -2235,12 +2317,28 @@
         const loadingToken = isBackgroundRefresh ? null : showCalendarLoading();
         try {
             const cached = calendarFeedCache.get(rangeKey);
-            if (cached) {
-                applyCalendarRange(cached, rangeKey, requestSequence);
-                return;
+            const feedPromise = cached
+                ? Promise.resolve(cached)
+                : fetchCalendarRange(start, end, rangeKey, signal);
+            const batchPromise = fetchBatchMoveOptions(start, end);
+            let batchReady = true;
+            let batchTimedOut = false;
+            const batchWithTimeout = Promise.race([
+                batchPromise.then(() => true),
+                new Promise((resolve) => window.setTimeout(() => {
+                    batchTimedOut = true;
+                    resolve(false);
+                }, 1500)),
+            ]);
+            const [data] = await Promise.all([feedPromise, batchWithTimeout]);
+            if (batchTimedOut) batchReady = false;
+            if (requestSequence === calendarRequestSequence && visibleRangeKey() === rangeKey) {
+                applyCalendarRange(data, rangeKey, requestSequence);
+                if (!batchReady) {
+                    void batchPromise.catch(() => {});
+                    if (!isBackgroundRefresh) setMoveHint('Move options are still loading…', false, false, false);
+                }
             }
-            const data = await fetchCalendarRange(start, end, rangeKey, signal);
-            applyCalendarRange(data, rangeKey, requestSequence);
         } catch (error) {
             if (requestSequence !== calendarRequestSequence || visibleRangeKey() !== rangeKey) return;
             if (signal?.aborted || error.name === 'AbortError') {
@@ -2286,6 +2384,7 @@
     const invalidMoveCodes = new Set([
         'insufficient_credit',
         'conflict',
+        'closed',
         'past_slot',
         'invalid_slot',
         'open_play_fixed_time',
@@ -2335,7 +2434,19 @@
 
         if (isInvalidMove) {
             setMoveHint('');
-            showToast(invalidMoveMessage(error.code), 'error');
+            showToast(error.message || invalidMoveMessage(error.code), 'error');
+            if (error.status === 422) {
+                const range = visibleRange();
+                const start = toDateValue(range.start);
+                const end = toDateValue(addDays(range.start, range.count - 1));
+                const rangeKey = `${start}:${end}`;
+                moveOptionsCache.delete(`batch:${rangeKey}`);
+                moveOptionsCache.delete(`${bookingId}:${rangeKey}`);
+                moveOptionsRequests.delete(`batch:${rangeKey}`);
+                moveOptionsRequests.delete(`${bookingId}:${rangeKey}`);
+                void fetchBatchMoveOptions(start, end).catch(() => {});
+                void refreshBookingViews(bookingId, false);
+            }
             return;
         }
 

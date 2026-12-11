@@ -22,6 +22,7 @@ use App\Services\BookingAvailabilityService;
 use App\Services\CourtBlockClosureAvailability;
 use App\Services\CourtConflictService;
 use App\Services\BookingRescheduleService;
+use App\Services\BookingAvailabilityVersion;
 use App\Services\CouponRedemptionService;
 use App\Services\LumiSuggestionService;
 use App\Services\OpenPlayAvailability;
@@ -35,6 +36,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -525,6 +527,68 @@ class User_UserController extends Controller
             'start' => $rangeStart->toDateString(),
             'end' => $rangeEnd->toDateString(),
             'busy_ranges' => $items,
+        ]);
+    }
+
+    public function batchMoveOptions(Request $request): JsonResponse
+    {
+        $range = $this->validatedMyBookingsRange($request);
+        if ($range instanceof JsonResponse) {
+            return $range;
+        }
+
+        $userId = (int) auth()->id();
+        $version = app(BookingAvailabilityVersion::class)->current();
+        $cacheKey = 'booking-move-options-batch:' . $userId . ':' . $range['start']->toDateString()
+            . ':' . $range['end']->toDateString() . ':v' . $version;
+
+        $optionsByBooking = Cache::remember($cacheKey, now()->addSeconds(45), function () use ($range, $userId): array {
+            $bookings = Booking::query()
+                ->where('user_id', $userId)
+                ->where('status', 'paid')
+                ->whereNull('court_block_id')
+                ->whereDate('date', '>=', now('Asia/Manila')->toDateString())
+                ->whereDate('date', '<=', $range['end']->toDateString())
+                ->with(['slots' => fn ($query) => $query
+                    ->where('is_active', true)
+                    ->orderBy('date')
+                    ->orderBy('start_time')])
+                ->orderBy('date')
+                ->orderBy('start_time')
+                ->limit(50)
+                ->get();
+
+            $result = [];
+            $reschedule = app(BookingRescheduleService::class);
+            foreach ($bookings as $booking) {
+                $oldDate = $booking->date->toDateString();
+                $oldStart = Carbon::parse($oldDate.' '.$booking->start_time, 'Asia/Manila');
+                if ($oldStart->lessThanOrEqualTo(Carbon::now('Asia/Manila'))) {
+                    continue;
+                }
+
+                $allowed = $reschedule->allowedSlots(
+                    $booking,
+                    $range['start']->copy()->startOfDay(),
+                    $range['end']->copy()->endOfDay(),
+                );
+                if ($allowed !== []) {
+                    $result[(string) $booking->id] = array_map(
+                        fn (array $slot): array => [
+                            'date' => $slot['date'],
+                            'start_time' => $slot['start_time'],
+                            'needs_extra' => false,
+                        ],
+                        $allowed,
+                    );
+                }
+            }
+            return $result;
+        });
+
+        return response()->json([
+            'availability_version' => $version,
+            'options' => $optionsByBooking,
         ]);
     }
 

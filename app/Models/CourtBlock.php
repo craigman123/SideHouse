@@ -6,6 +6,12 @@ use Illuminate\Database\Eloquent\Model;
 
 class CourtBlock extends Model
 {
+    protected static function booted(): void
+    {
+        $invalidate = fn () => app(\App\Services\BookingAvailabilityVersion::class)->bump();
+        static::saved($invalidate);
+        static::deleted($invalidate);
+    }
     protected $fillable = [
         'court_id',
         'type',
