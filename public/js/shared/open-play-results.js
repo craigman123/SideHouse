@@ -923,7 +923,7 @@
                 field: 'playerField',
                 fieldValue: 'guest_phone',
             });
-            phone.pattern = '^\\+?[0-9\\s().-]{7,20}$';
+            phone.pattern = '\\+?[0-9\\s\\(\\)\\.\\-]{7,20}';
             phone.dataset.guestContactField = '';
             phone.dataset.playerId = String(player.id);
             if (!player.guest_contact_loaded) {
