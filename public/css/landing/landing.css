@@ -511,3 +511,9 @@ body {
 
   .red-bottom-border { border-bottom: 3px solid #d41717 !important; }
   .green-bottom-border { border-bottom: 3px solid #2ea44f !important; }
+
+@media (max-width: 525px) {
+    .landing-credit-actions {
+        display: none;
+    }
+}
