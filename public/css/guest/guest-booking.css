@@ -1776,3 +1776,8 @@ body > .landing-wrapper {
         color: var(--danger-text);
     }
 }
+
+@media (max-width: 860px) {
+    .landing-wrapper .nav-title-landing {
+        display: none;
+}
