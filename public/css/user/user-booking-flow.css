@@ -1053,9 +1053,9 @@ html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn
 
 @media (hover: hover) {
     html.user-layout-shell.user-book-court-page #timePickerModal .modal-actions .btn-secondary:not(.btn-ghost-cancel):not(.modal-back):hover:not(:disabled) {
-        border-color: var(--confirm-hover-border);
-        background: var(--confirm-hover-bg);
-        color: var(--confirm-hover-text);
+        border-color: var(--danger);
+        background: transparent;
+        color: var(--danger);
     }
 }
 
