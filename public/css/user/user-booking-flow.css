@@ -451,7 +451,7 @@ html[data-theme="light"] .user-booking-waiting-page .wt-confirm-overlay::backdro
     .user-booking-waiting-page .wt-confirm-accept-leave:hover:not(:disabled) {
         border-color: 1px solid var(--danger);
         background: transparent;
-        color: var(--text);
+        color: var(--danger);
     }
 }
 
