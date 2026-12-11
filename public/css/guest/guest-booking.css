@@ -636,14 +636,10 @@ body > .landing-wrapper {
     }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 770px) {
     .landing-wrapper .landing-nav-wrap {
         left: var(--s3);
         right: var(--s3);
-    }
-
-    .landing-wrapper .landing-nav {
-        height: 80px;
     }
 
     .landing-wrapper .nav-logo {
