@@ -1344,7 +1344,7 @@ body.booking-calendar-dragging {
 }
 
 .my-bookings-page .booking-action-button-primary {
-    border-color: transparent;
+    border-color: 1px solid var(--brand);
     background: transparent;
     color: var(--confirm-text);
 }
