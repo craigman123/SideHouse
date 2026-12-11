@@ -424,6 +424,7 @@ html[data-theme="light"] .user-booking-waiting-page .wt-confirm-overlay::backdro
     font-weight: var(--font-weight-button);
     cursor: pointer;
     transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+    border: 1px solid var(--brand);
 }
 
 .user-booking-waiting-page .wt-confirm-stay {
@@ -449,8 +450,8 @@ html[data-theme="light"] .user-booking-waiting-page .wt-confirm-overlay::backdro
     .user-booking-waiting-page .wt-confirm-stay:hover:not(:disabled),
     .user-booking-waiting-page .wt-confirm-accept-leave:hover:not(:disabled) {
         border-color: transparent;
-        background: var(--hover-bg);
-        color: var(--danger-text);
+        background: var(--brand-hover);
+        color: var(--text);
     }
 }
 
