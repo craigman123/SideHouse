@@ -242,7 +242,7 @@ html[data-theme="light"] .guest-landing-page .landing-wrapper .feature-card-gear
     .landing-wrapper .landing-nav-actions { gap: var(--s1); }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 650px) {
     .landing-wrapper .landing-nav-wrap .guest-theme-toggle--landing { width: 44px; height: 44px; }
     .landing-wrapper .landing-nav-actions .floating-directions {
         width: 44px;
