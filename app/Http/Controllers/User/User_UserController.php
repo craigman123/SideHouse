@@ -21,6 +21,7 @@ use App\Services\CreditService;
 use App\Services\BookingAvailabilityService;
 use App\Services\CourtBlockClosureAvailability;
 use App\Services\CourtConflictService;
+use App\Services\BookingRescheduleService;
 use App\Services\CouponRedemptionService;
 use App\Services\LumiSuggestionService;
 use App\Services\OpenPlayAvailability;
@@ -316,6 +317,9 @@ class User_UserController extends Controller
         $userId = (int) auth()->id();
         $slotDateStart = $rangeStart->copy()->subDay()->toDateString();
         $slotDateEnd = $rangeEnd->toDateString();
+        $ignoreBookingId = $request->filled('ignore_booking_id')
+            ? (int) $request->input('ignore_booking_id')
+            : null;
         $courts = Court::query()->orderBy('id')->get(['id', 'name']);
         $busyRanges = [];
         $openPlayAvailability = app(OpenPlayAvailability::class);
@@ -404,7 +408,7 @@ class User_UserController extends Controller
         $slotBookings = Booking::query()
             ->whereNotIn('status', ['cancelled', 'expired'])
             ->whereNull('court_block_id')
-            ->where(fn ($query) => $query->whereNull('user_id')->orWhere('user_id', '!=', $userId))
+            ->when($ignoreBookingId !== null, fn ($query) => $query->where('id', '!=', $ignoreBookingId))
             ->whereHas('slots', fn ($query) => $query
                 ->where('is_active', true)
                 ->whereDate('date', '>=', $slotDateStart)
@@ -432,7 +436,7 @@ class User_UserController extends Controller
         $legacyBookings = Booking::query()
             ->whereNotIn('status', ['cancelled', 'expired'])
             ->whereNull('court_block_id')
-            ->where(fn ($query) => $query->whereNull('user_id')->orWhere('user_id', '!=', $userId))
+            ->when($ignoreBookingId !== null, fn ($query) => $query->where('id', '!=', $ignoreBookingId))
             ->whereDoesntHave('slots')
             ->whereDate('date', '>=', $slotDateStart)
             ->whereDate('date', '<=', $slotDateEnd)
@@ -470,6 +474,14 @@ class User_UserController extends Controller
 
         foreach ($courts as $court) {
             for ($day = $rangeStart->copy()->startOfDay(); $day->lessThanOrEqualTo($rangeEnd); $day->addDay()) {
+                if (in_array($day->dayOfWeek, BookingHours::closedWeekdays(), true)) {
+                    $appendRange(
+                        (int) $court->id,
+                        $day->copy()->startOfDay(),
+                        $day->copy()->addDay()->startOfDay(),
+                        'closed',
+                    );
+                }
                 foreach ($availability->closedRangesForDate((int) $court->id, $day->toDateString()) as $closedRange) {
                     $start = Carbon::parse($day->toDateString() . ' ' . $closedRange['start'], $timezone);
                     $end = Carbon::parse($day->toDateString() . ' ' . $closedRange['end'], $timezone);
@@ -541,32 +553,25 @@ class User_UserController extends Controller
         }
 
         $options = [];
-        $oldDate = $booking->date->toDateString();
-        $oldStartTime = substr((string) $booking->start_time, 0, 5);
-        for ($day = $range['start']->copy()->startOfDay(); $day->lessThanOrEqualTo($range['end']); $day->addDay()) {
-            foreach ($this->rescheduleStartTimesForDate($day) as $startTime) {
-                $date = $day->toDateString();
-                if ($date === $oldDate && $startTime === $oldStartTime) {
-                    continue;
+        $allowed = app(BookingRescheduleService::class)->allowedSlots(
+            $booking,
+            $range['start']->copy()->startOfDay(),
+            $range['end']->copy()->endOfDay(),
+        );
+        foreach ($allowed as $allowedSlot) {
+            $quote = $this->buildRescheduleQuote($booking, $allowedSlot, false);
+            if (isset($quote['code'])) {
+                if (in_array($quote['code'], $ineligibleCodes, true)) {
+                    return response()->json(['code' => $quote['code']], 422);
                 }
-
-                $quote = $this->buildRescheduleQuote($booking, [
-                    'date' => $date,
-                    'start_time' => $startTime,
-                ], false);
-                if (isset($quote['code'])) {
-                    if (in_array($quote['code'], $ineligibleCodes, true)) {
-                        return response()->json(['code' => $quote['code']], 422);
-                    }
-                    continue;
-                }
-
-                $options[] = [
-                    'date' => $date,
-                    'start_time' => $startTime,
-                    'needs_extra' => (int) $quote['extra'] > 0,
-                ];
+                continue;
             }
+
+            $options[] = [
+                'date' => $allowedSlot['date'],
+                'start_time' => $allowedSlot['start_time'],
+                'needs_extra' => (int) $quote['extra'] > 0,
+            ];
         }
 
         return response()->json(['options' => $options]);
@@ -836,6 +841,7 @@ class User_UserController extends Controller
         $response = [
             'preview' => $extra > 0,
             'unchanged' => $quote['unchanged'],
+            'message' => $quote['unchanged'] ? 'Booking is unchanged.' : null,
             'extra' => $extra,
             'reason' => $extra > 0 ? 'peak time' : null,
             'new_date' => $quote['new_start']->toDateString(),
@@ -886,6 +892,7 @@ class User_UserController extends Controller
             if ($quote['unchanged']) {
                 return [
                     'unchanged' => true,
+                    'message' => 'Booking is unchanged.',
                     'booking' => $locked,
                     'given_balance' => $quote['given_balance'],
                     'reserved_balance' => $quote['reserved_balance'],
@@ -1011,7 +1018,7 @@ class User_UserController extends Controller
         $updated = $result['booking'];
 
         return response()->json([
-            'message' => $result['unchanged'] ? 'Booking is already at that time.' : 'Booking rescheduled.',
+            'message' => $result['unchanged'] ? 'Booking is unchanged.' : 'Booking rescheduled.',
             'unchanged' => $result['unchanged'],
             'booking' => [
                 'id' => $updated->id,
@@ -1097,6 +1104,11 @@ class User_UserController extends Controller
         }
         $newEnd = $newStart->copy()->addSeconds($durationSeconds);
 
+        $availability = app(BookingRescheduleService::class)->isSlotAvailable($booking, $newStart, $lockRows);
+        if (! $availability['ok']) {
+            return ['code' => $availability['code']];
+        }
+
         $courtQuery = Court::query()->whereKey($booking->court_id);
         if ($lockRows) {
             $courtQuery->lockForUpdate();
@@ -1145,19 +1157,6 @@ class User_UserController extends Controller
                     'end' => $newStart->copy()->addSeconds($offset + $windowDuration),
                     'price' => 0.0,
                 ];
-            }
-        }
-
-        foreach ($windows as $window) {
-            $conflict = app(CourtConflictService::class)->findConflict(
-                (int) $court->id,
-                $window['start']->toDateString(),
-                $window['start']->format('H:i:s'),
-                $window['end']->format('H:i:s'),
-                (int) $booking->id,
-            );
-            if ($conflict !== null) {
-                return ['code' => 'conflict'];
             }
         }
 

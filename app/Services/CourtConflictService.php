@@ -24,7 +24,9 @@ class CourtConflictService
         ?int $ignoreBookingId = null,
         ?int $ignoreBlockId = null,
         bool $includeBookingConflicts = true,
-        array $ignoreBookingIds = []
+        array $ignoreBookingIds = [],
+        bool $ignoreWeeklyClosures = false,
+        bool $lockRows = false,
     ): ?array {
         if ($ignoreBookingId !== null) $ignoreBookingIds[] = $ignoreBookingId;
         $ignoreBookingIds = array_values(array_unique(array_map('intval', $ignoreBookingIds)));
@@ -77,6 +79,30 @@ class CourtConflictService
             ];
         }
 
+        if (! $ignoreWeeklyClosures) {
+            $closedOverlap = app(CourtBlockClosureAvailability::class)->firstClosedOverlap(
+                $courtId,
+                $start,
+                $end,
+                $ignoreBlockId,
+                false,
+                $lockRows,
+            );
+            if ($closedOverlap !== null) {
+                $isWeekly = $closedOverlap instanceof \App\Models\WeeklyCourtClosure;
+                return [
+                    'type' => $isWeekly ? 'weekly_court_closure' : $closedOverlap->type,
+                    'id' => $closedOverlap->id,
+                    'title' => $isWeekly
+                        ? ($closedOverlap->reason ?: 'Weekly court closure')
+                        : ($closedOverlap->title ?? $closedOverlap->reason ?? 'Court closed'),
+                    'date' => $isWeekly ? null : $closedOverlap->block_date?->toDateString(),
+                    'start_time' => $isWeekly ? $closedOverlap->start_time : $closedOverlap->start_time,
+                    'end_time' => $isWeekly ? $closedOverlap->end_time : $closedOverlap->end_time,
+                ];
+            }
+        }
+
         foreach ($segments as $segment) {
             if (BookingHours::isClosed($courtId, $segment['date'])) {
                 $closure = BookingHours::closureFor($courtId, $segment['date']);
@@ -124,6 +150,7 @@ class CourtConflictService
                     if ($ignoreBookingIds !== []) $query->whereNotIn('id', $ignoreBookingIds);
                 })
                 ->with('booking')
+                ->when($lockRows, fn ($query) => $query->lockForUpdate())
                 ->first() : null;
 
             if ($slot) {
@@ -151,6 +178,7 @@ class CourtConflictService
                 ->whereNull('court_block_id')
                 ->whereDoesntHave('slots')
                 ->when($ignoreBookingIds !== [], fn ($query) => $query->whereNotIn('id', $ignoreBookingIds))
+                ->when($lockRows, fn ($query) => $query->lockForUpdate())
                 ->get() : collect();
 
             foreach ($legacyBookings as $legacyBooking) {
@@ -181,6 +209,7 @@ class CourtConflictService
             ->when($ignoreBlockId !== null, fn ($query) => $query->where('id', '!=', $ignoreBlockId))
             ->whereDate('block_date', '>=', $firstDate->subDay()->toDateString())
             ->whereDate('block_date', '<=', $lastDate->toDateString())
+            ->when($lockRows, fn ($query) => $query->lockForUpdate())
             ->get();
 
         foreach ($blocks as $block) {
@@ -208,6 +237,7 @@ class CourtConflictService
             ->where(function ($query) use ($courtId) {
                 $query->whereNull('court_id')->orWhere('court_id', $courtId);
             })
+            ->when($lockRows, fn ($query) => $query->lockForUpdate())
             ->first();
 
         if ($closures) {

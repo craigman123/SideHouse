@@ -95,6 +95,11 @@ class CourtBlockController extends Controller
                     $validated['block_date'],
                     $validated['start_time'],
                     $validated['end_time'],
+                    null,
+                    null,
+                    true,
+                    [],
+                    true,
                 );
 
                 if ($conflict !== null) {
@@ -310,6 +315,7 @@ class CourtBlockController extends Controller
                             (int) $locked->id,
                             true,
                             $participantIds,
+                            true,
                         );
                         if ($conflict !== null) {
                             $conflictingPlayerIds[] = (int) $participant->id;

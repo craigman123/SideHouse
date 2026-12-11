@@ -438,6 +438,23 @@
         return { range: busyRange, start, end };
     };
 
+    const UNAVAILABLE_BUSY_TYPES = new Set(['closed', 'blocked', 'maintenance']);
+    const overlapsUnavailableBusy = (date, startMinutes, durationMinutes) => {
+        const endMinutes = startMinutes + durationMinutes;
+        const base = parseDate(date);
+        return [0, 1].some((dayOffset) => {
+            const dayValue = toDateValue(addDays(base, dayOffset));
+            const shift = dayOffset * 1440;
+            return busyRanges.some((range) => {
+                if (!UNAVAILABLE_BUSY_TYPES.has(range.type)) return false;
+                const segment = busySegmentForDate(range, dayValue);
+                return Boolean(segment)
+                    && startMinutes < segment.end + shift
+                    && endMinutes > segment.start + shift;
+            });
+        });
+    };
+
     const isOpenPlayBooking = (booking) => {
         if (!booking || String(booking.status || '').toLowerCase() === 'cancelled') return false;
         if (booking.is_open_play === true) return true;
@@ -1323,10 +1340,14 @@
         if (shakeId) shakeBooking(shakeId);
     };
 
-    const getMoveOption = (state, date, startTime) => state.moveOptions?.find((option) =>
-        String(option.date).slice(0, 10) === date
-        && String(option.start_time).slice(0, 5) === String(startTime).slice(0, 5)
+    const getMoveOption = (state, date, startTime) => {
+    const option = state.moveOptions?.find((item) =>
+        String(item.date).slice(0, 10) === date
+        && String(item.start_time).slice(0, 5) === String(startTime).slice(0, 5)
     ) || null;
+        return option && !overlapsUnavailableBusy(date, toMinutes(startTime), state.durationMinutes)
+            ? option : null;
+    };
 
     const cancelMoveOptionsRequest = (state) => {
         const requestKey = `${String(state.booking.id)}:${state.moveOptionsRangeKey}`;
@@ -1369,6 +1390,7 @@
         state.moveOptions.forEach((option) => {
             const date = String(option.date).slice(0, 10);
             const startTime = String(option.start_time).slice(0, 5);
+            if (overlapsUnavailableBusy(date, toMinutes(startTime), state.durationMinutes)) return;
             if (isMonthView && startTime !== String(state.booking.start).slice(0, 5)) return;
             if (!isMonthView && toMinutes(startTime) % 60 !== 0) return;
             const start = toMinutes(startTime);
@@ -1408,7 +1430,8 @@
                 const slotStart = toMinutes(slot.dataset.slotTime);
                 return slotStart <= startMinutes && slotStart + 60 > startMinutes;
             })
-            : cells[Math.floor((point.clientY - firstCellRect.top) / firstCellRect.height)];
+            : cells[Math.min(cells.length - 1, Math.max(0,
+                Math.round((point.clientY - firstCellRect.top) / firstCellRect.height)))];
         if (!cell) {
             clearDragTarget(state);
             return;
@@ -1432,13 +1455,14 @@
             const targetEnd = targetStart + duration * 60000;
             return targetStart < otherEnd && targetEnd > otherStart;
         });
+        const isBlocked = overlapsUnavailableBusy(date, targetStartMinutes, duration);
         const optionRangeMatches = state.moveOptionsRangeKey === visibleRangeKey();
         const optionsLoaded = state.moveOptionsStatus === 'loaded'
             && optionRangeMatches
             && Array.isArray(state.moveOptions)
             && state.moveOptions.length > 0;
         const moveOption = optionsLoaded ? getMoveOption(state, date, startTime) : null;
-        const isInvalid = isPast || isConflict;
+        const isInvalid = isPast || isConflict || isBlocked;
         const skipTargetHighlight = optionsLoaded && !moveOption;
 
         clearDragHighlights();
@@ -1458,6 +1482,7 @@
             start_time: startTime,
             isPast,
             isConflict,
+            isBlocked,
             isAllowed: Boolean(moveOption),
             needsExtra: Boolean(moveOption?.needs_extra),
         };
@@ -2079,6 +2104,9 @@
         const cacheVersion = calendarCacheVersion;
         const bookingsUrl = new URL('my-bookings/calendar-feed', window.location.href);
         const busyUrl = new URL(calendarView.dataset.busyFeedUrl || 'my-bookings/busy-feed', window.location.href);
+        if (bookingDrag?.booking?.id) {
+            busyUrl.searchParams.set('ignore_booking_id', String(bookingDrag.booking.id));
+        }
         [bookingsUrl, busyUrl].forEach((url) => {
             url.searchParams.set('start', start);
             url.searchParams.set('end', end);

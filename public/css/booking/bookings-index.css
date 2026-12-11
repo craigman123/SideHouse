@@ -934,11 +934,6 @@ html[data-theme="light"] .my-bookings-page .booking-pay-action { color: var(--on
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning) 78%, transparent);
 }
 
-.my-bookings-page .my-bookings-calendar .court-month-hour-cell:is(.is-move-option-allowed, .is-move-option-extra) {
-    position: relative;
-    z-index: 1;
-}
-
 .my-bookings-page .my-bookings-calendar {
     --my-bookings-busy-booked-fill: color-mix(in srgb, var(--info) 40%, color-mix(in srgb, var(--brand) 30%, var(--surface)));
     --my-bookings-busy-booked-border: color-mix(in srgb, var(--info) 70%, var(--brand));

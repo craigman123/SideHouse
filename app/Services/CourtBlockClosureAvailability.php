@@ -53,7 +53,14 @@ class CourtBlockClosureAvailability
         return collect($specific)->concat($weekly)->all();
     }
 
-    public function firstClosedOverlap(int $courtId, DateTimeInterface $start, DateTimeInterface $end, ?int $ignoreBlockId = null): ?object
+    public function firstClosedOverlap(
+        int $courtId,
+        DateTimeInterface $start,
+        DateTimeInterface $end,
+        ?int $ignoreBlockId = null,
+        bool $ignoreWeeklyClosures = false,
+        bool $lockRows = false,
+    ): ?object
     {
         $start = CarbonImmutable::instance($start)->setTimezone('Asia/Manila');
         $end = CarbonImmutable::instance($end)->setTimezone('Asia/Manila');
@@ -63,17 +70,20 @@ class CourtBlockClosureAvailability
             ->when($ignoreBlockId !== null, fn ($query) => $query->where('id', '!=', $ignoreBlockId))
             ->whereDate('block_date', '>=', $start->startOfDay()->subDay()->toDateString())
             ->whereDate('block_date', '<=', $end->startOfDay()->toDateString())
-            ->orderBy('block_date')->orderBy('start_time')->get();
+            ->orderBy('block_date')->orderBy('start_time')
+            ->when($lockRows, fn ($query) => $query->lockForUpdate())
+            ->get();
 
         foreach ($blocks as $block) {
             [$blockStart, $blockEnd] = $this->blockInterval($block);
             if ($start->lessThan($blockEnd) && $end->greaterThan($blockStart)) return $block;
         }
 
-        for ($day = $start->startOfDay()->subDay(); $day->lessThanOrEqualTo($end->startOfDay()); $day = $day->addDay()) {
+        if (! $ignoreWeeklyClosures) for ($day = $start->startOfDay()->subDay(); $day->lessThanOrEqualTo($end->startOfDay()); $day = $day->addDay()) {
             $weekday = $day->dayOfWeek;
             $rules = WeeklyCourtClosure::query()->where('active', true)->where('weekday', $weekday)
                 ->where(fn ($query) => $query->whereNull('court_id')->orWhere('court_id', $courtId))
+                ->when($lockRows, fn ($query) => $query->lockForUpdate())
                 ->get();
             foreach ($rules as $rule) {
                 [$ruleStart, $ruleEnd] = $this->weeklyInterval($rule, $day->toDateString());

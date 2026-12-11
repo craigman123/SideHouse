@@ -10,6 +10,7 @@ use App\Models\CourtBlock;
 use App\Models\CourtClosure;
 use App\Models\SpecificDateTimeClosure;
 use App\Models\User;
+use App\Models\WeeklyCourtClosure;
 use App\Services\CourtConflictService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -101,6 +102,39 @@ class CourtConflictServiceTest extends TestCase
 
         $this->assertSame('closed', $conflict['type']);
         $this->assertSame('Overnight closure', $conflict['title']);
+    }
+
+    public function test_weekly_closure_blocks_new_customer_booking_but_can_be_ignored_by_explicit_caller(): void
+    {
+        WeeklyCourtClosure::create([
+            'weekday' => 5,
+            'court_id' => null,
+            'start_time' => '05:00',
+            'end_time' => '14:00',
+            'reason' => 'Friday closure',
+            'active' => true,
+        ]);
+
+        $conflict = app(CourtConflictService::class)->findConflict(
+            $this->court->id,
+            '2030-05-17',
+            '12:00',
+            '13:00',
+        );
+        $this->assertSame('weekly_court_closure', $conflict['type']);
+
+        $ignored = app(CourtConflictService::class)->findConflict(
+            $this->court->id,
+            '2030-05-17',
+            '12:00',
+            '13:00',
+            null,
+            null,
+            true,
+            [],
+            true,
+        );
+        $this->assertNotSame('weekly_court_closure', $ignored['type'] ?? null);
     }
 
     public function test_specific_date_closing_cutoff_is_reported_as_the_conflict(): void
